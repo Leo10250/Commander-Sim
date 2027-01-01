@@ -46,7 +46,15 @@ test('forty troops at a flag keep the capture reason clear and lose bars after h
     const world=new World()
     await world.mount(document.querySelector('main')!)
     const command=new Command(document.createElement('div'),()=>false,()=>{},()=>{})
-    command.draw=(g,s,ox,oy,z)=>deadSigns(g,s,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,()=>{})
+    let cover=0
+    command.draw=(g,s,ox,oy,z)=>{
+      deadSigns(g,s,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,()=>{})
+      // The commander is on the lower canvas. Wings and ground shadows
+      // on the upper one must both leave the face clear in dense ranks.
+      const face=new DOMPoint(ox+s.heroes[0].x*z,oy+(s.heroes[0].y*TILT-16)*z).matrixTransform(g.getTransform())
+      const {data}=g.getImageData(Math.round(face.x)-2,Math.round(face.y)-2,5,5)
+      cover=Math.max(...data.filter((_,i)=>i%4===3))
+    }
     const brush=CanvasRenderingContext2D.prototype,fill=brush.fillRect,letter=brush.fillText
     const bars:string[]=[],words:string[]=[]
     brush.fillRect=function(x,y,w,h){
@@ -70,12 +78,12 @@ test('forty troops at a flag keep the capture reason clear and lose bars after h
       world.zoomBy(distant?-1:.7)
       bars.length=words.length=0
       world.paint(performance.now(),{...neutral(),aim:0},0,true,k=>k,true,false,false,[],command)
-      return {bars:bars.sort(),words}
+      return {bars:bars.sort(),words,cover}
     }
     Object.assign(window,{paint})
   })
   const paint=(hurt:boolean,distant=false)=>page.evaluate(args=>(window as unknown as {
-    paint(hurt:boolean,distant:boolean):{bars:string[];words:string[]}
+    paint(hurt:boolean,distant:boolean):{bars:string[];words:string[];cover:number}
   }).paint(args.hurt,args.distant),{hurt,distant})
   const healthy=await paint(false)
   await shot(page,'troops-full')
@@ -87,13 +95,14 @@ test('forty troops at a flag keep the capture reason clear and lose bars after h
   const compact=await paint(false,true)
   await shot(page,'troops-compact')
   expect(healthy.bars).toEqual([])
+  expect(healthy.cover).toBeLessThan(32)
   expect(hit.bars).toEqual(['specialist','summon','troop','troop'])
   expect(healed.bars).toEqual([])
   expect(compact.bars).toEqual([])
   for(const frame of [healthy,hit,healed,compact]){
     const words=frame.words.join(' ')
     expect(words).toMatch(/33%/)
-    expect(words).toMatch(/40\/6/)
+    expect(words).toMatch(/Ground 40 \(min 6\)|地面兵 40（至少 6）/)
     expect(words).toMatch(/Hold the ring|守住占领圈/)
     expect(words).not.toMatch(/Guards 0|守军 0/)
   }

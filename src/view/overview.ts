@@ -1,4 +1,5 @@
 import { captureReadout } from './capture'
+import { cityNews, cityStatus, knownTown, relations } from './citySigns'
 import { SHARES, type Assignment, type Share } from '../game/content'
 import { FERRY_SITE, crossingPlan } from '../game/ferry'
 import { hasCamp, PIERS } from '../game/map'
@@ -42,6 +43,13 @@ import { missionOutcome, squadComposition, squadState } from './squadHud'
 import './overview.css'
 
 function townReport(f: Frame, s: Side, town: FrontierTown) {
+  const j=f.basin?.journey,terms=relations(town,j)
+  if(terms)return {
+    label:join(cityStatus(town,j),terms.state==='neutral'&&say('Neutral','中立')),
+    benefit:cityNews(f,town)??'',
+    note:terms.state==='war'?say('A treaty can reopen trade.','议和后可恢复通商。'):
+      say('Troops may stand by without declaring war.','可派部队驻足，不会宣战。'),
+  }
   if (f.basin?.journey?.realms && visibility(f,s,town)!==2) return {
     label: join(townRank(town), town.population + say(' residents', ' 人')),
     benefit: cultureName(town),
@@ -117,6 +125,7 @@ export function overviewMarkup() {
       <div class="chart-detail" tabindex="0">
         <h3 id="destination"></h3>
         <p class="chart-control"></p>
+        ${button('diplomacy',say('Diplomacy & trade','外交与通商'))}
         <p class="chart-effect"></p>
         <p class="chart-note"></p>
         <p class="chart-warning"></p>
@@ -160,6 +169,7 @@ const set = (el: Element, value: string) => {
 const reviewLabel = () => say('Review changes', '查看变更')
 
 export class Overview {
+  onDiplomacy?:(town:number)=>void
   private box: HTMLElement
   private map: CampaignMap
   private atlas = new RouteAtlas()
@@ -395,6 +405,14 @@ export class Overview {
       return
     }
     if (this.ticket) return
+    if(name==='diplomacy'){
+      const town=Number(this.btn(name).dataset.town)
+      if(this.onDiplomacy&&Number.isInteger(town)){
+        this.close()
+        this.onDiplomacy(town)
+      }
+      return
+    }
     if (name === 'next' || name === 'previous') this.cycle(name === 'next' ? 1 : -1)
     if (name === 'lead') {
       this.scout = false
@@ -569,7 +587,7 @@ export class Overview {
       this.introduced = false
     }
     const tip = this.root.querySelector<HTMLElement>('#chart-tip')
-    if (tip) tip.hidden = this.introduced || !f.basin || f.tick > 90 * 60 || f.outcome !== null
+    if (tip) tip.hidden = this.introduced || !f.basin || !hasCamp(f.basin, foe(this.side)) || f.tick > 90 * 60 || f.outcome !== null
     this.auto = auto
     this.lastFrame = f
     if (this.ticket && f.ack.last >= this.ticket) {
@@ -612,7 +630,14 @@ export class Overview {
     const r = this.atlas.compare(v, s, p.goal, charted ? p.units : [], p.passage, f.armies[foe(s)], f.tick)
     const fire = p.goal.mission === 'return' ? -1 : chartFire(f,s,p.goal)
     const find=p.goal.mission==='return' ? -1 : wildAt(f,s,p.goal)
-    const town = seen ? chartTown(v, p.goal.site, find) : undefined
+    const candidate=chartTown(v,p.goal.site,find)
+    // A claim from beyond the fog identifies its sender, not its garrison.
+    const town=candidate&&knownTown(f,candidate,s)?candidate:undefined
+    const terms=town&&!storm?relations(town,v.journey):undefined
+    const talk=this.btn('diplomacy')
+    talk.hidden=!this.onDiplomacy||!terms?.known
+    talk.disabled=!!this.ticket
+    if(town&&!talk.hidden)talk.dataset.town=String(town.id)
     const report = storm?stormOrder(f,e!,seal):town ? townReport(f, s, town) : find>=0 ? wildReport(f,s,find) : fire >= 0 ? {
       label: lit(f,s,fire) ? say('Lit · Permanent vision', '已点燃 · 永久视野') : say('Unlit · +6 civilization points', '未点燃 · +6 文明点数'),
       benefit: say('Bring your commander or troops to the watchfire. Once lit, it keeps the surrounding land visible.', '统帅或部队靠近即可点燃烽火台，永久照亮周围区域。'),
@@ -631,7 +656,7 @@ export class Overview {
     const inspecting = !!(c.inspect && q)
     const free = !q || c.op === 'reinforce'
     const sending = p.order.op !== 'recall'
-    const target = storm?stormLink(f,storm):town ? townName(town) : find>=0 ? wildName(wildPlaces()[find].kind) : fire >= 0 ? say('Watchfire', '烽火台') : scout ? (seen ? say('Scout the area', '侦察此地') : say('Uncharted land', '未知领土')) :
+    const target = storm ? stormLink(f,storm) : town ? townName(town) : find>=0 ? wildName(wildPlaces(v)[find].kind) : fire >= 0 ? say('Watchfire', '烽火台') : scout ? (seen ? say('Scout the area', '侦察此地') : say('Uncharted land', '未知领土')) :
       !seen ? say('Uncharted land', '未知领土') : targetLabel(v, s, p.goal)
     const travel = sending && !inspecting && !!p.units.length && !ageChanged
     const failed = !!p.blocked || (charted && travel && !!route.risk)
@@ -649,7 +674,8 @@ export class Overview {
     this.write(
       'camps',
       join(
-        visibility(f,s,CAMPS[foe(s)]) ? say('Enemy camp located','已找到敌方主营') : say('Find the enemy camp','寻找敌方主营'),
+        !hasCamp(v,foe(s)) ? say('Rival defeated','敌国已败') :
+          visibility(f,s,CAMPS[foe(s)]) ? say('Enemy camp located','已找到敌方主营') : say('Find the enemy camp','寻找敌方主营'),
         hasCamp(v, s) && say('Our camp ', '我方主营 ') + pct(f.camps[s] / CAMP_HP),
       ),
     )
@@ -740,7 +766,8 @@ export class Overview {
       'ending',
       inspecting
         ? say('Pick a new destination, reinforce or recall', '选择新目标、增援或召回')
-        : storm?say('Hold 4s · Returns on reopening','驻守 4 秒 · 通路后自动返回'):missionOutcome(p),
+        : storm?say('Hold 4s · Returns on reopening','驻守 4 秒 · 通路后自动返回'):
+        terms&&!scout&&p.goal.mission==='guard'?say('Stand by · No attack','驻足 · 不主动攻击'):missionOutcome(p),
     )
     this.write('way', scout ? say('10% of free troops · Wide vision', '空闲士兵的 10% · 广阔视野') :
       distant ? say('Last known location','上次发现的位置') :

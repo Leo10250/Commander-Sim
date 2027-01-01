@@ -108,6 +108,8 @@
 #overview button:disabled {
   opacity: 0.69;
 }
+#overview [data-atlas=diplomacy] {width:100%;color:var(--map-aqua);border-color:#498c84}
+#overview [data-atlas=diplomacy][hidden] {display:none}
 #overview button:is([aria-pressed='true'], [aria-expanded='true']) {
   background: #165255;
   color: #adffec;

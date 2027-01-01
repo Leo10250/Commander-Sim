@@ -45,7 +45,7 @@ const BUCKETS = 100
 type Flow = { cost: Uint16Array; next: Uint8Array; buckets: number[][]; low: number; high: number }
 type Face = { p: Structure; e: Section; left: number; right: number; top: number; bottom: number }
 type Terrain = Pick<BasinView, 'buildings' | 'freeze'> & {
-  journey?: { founded?: boolean; realms?: boolean; walking?: { breaches: {y:number}[] } }
+  journey?: { founded?: boolean; realms?: boolean; peaceAt?: number; walking?: { breaches: {y:number}[] } }
 }
 const terrain: Uint8Array[] = []
 let terrainSeed = ''
@@ -59,8 +59,8 @@ class Routes {
     this.limit = 40 + v.buildings.length
     const at = { x: 0, y: 0 }
     const season = Number(v.freeze)
-    const home = hasCamp(v, 0)
-    const seed = atlas.key + (v.journey ? '/'+landscapeVersion()+'/'+iceFord+'/'+Number(home) : '')
+    const home = hasCamp(v, 0), rival = hasCamp(v, 1)
+    const seed = atlas.key + (v.journey ? '/'+landscapeVersion()+'/'+iceFord+'/'+Number(home)+Number(rival) : '')
     if (terrainSeed !== seed) {
       terrainSeed = seed
       terrain.length = 0
@@ -75,7 +75,7 @@ class Routes {
           at.x > FIELD.width - 34 ||
           at.y > FIELD.height - 34 ||
           isWater(at, v.freeze) ||
-          (home && dist2(CAMPS[0], at) < 79 ** 2) || dist2(CAMPS[1], at) < 79 ** 2
+          (home && dist2(CAMPS[0], at) < 79 ** 2) || (rival && dist2(CAMPS[1], at) < 79 ** 2)
         )
           this.fees[i] = WALL
         else if (v.journey) {
@@ -252,7 +252,7 @@ export class Navigation {
     let sig = atlas.key + (this.v.freeze ? 'i' : 'r'),
       active = false
     if(this.v.journey){
-      sig+=':'+landscapeVersion()+'/'+iceFord+'/'+Number(hasCamp(this.v, 0))
+      sig+=':'+landscapeVersion()+'/'+iceFord+'/'+Number(hasCamp(this.v, 0))+Number(hasCamp(this.v, 1))
       for(const gap of this.v.journey.walking?.breaches??[])sig+='~'+gap.y
     }
     if(sig!==this.groundKey){

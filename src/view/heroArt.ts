@@ -45,9 +45,9 @@ function wing(g:Brush,p:Palette,rank:number,fast:boolean,beat:number) {
       // The next column is to the left. Keep the previous feather's
       // highlight visible instead of repainting it with the outline.
       rect(g,ink,x-1,y-1,2,w+2)
-      rect(g,p.d,x,y,1,w)
-      if(w>1)rect(g,p.m,x,y,1,w-1)
-      if(w>2)rect(g,p.h,x,y,1,2)
+      rect(g,p.z,x,y,1,w)
+      if(w>1)rect(g,p.t,x,y,1,w-1)
+      if(w>2)rect(g,p.a,x,y,1,2)
       if(rank>=9 && w>3)rect(g,p.w,x,y,1,1)
     }
   }

@@ -1,4 +1,5 @@
 import { colors, lights, oval, rect, stamp, type Brush } from './art'
+import { playerPennant } from './townFlags'
 
 // Offsets in the single civilian sheet. Every tile is 24 px square,
 // with ground at (12,19). The wheel tracks rotate about the tile centre.
@@ -22,7 +23,9 @@ export const tile = {
   rail: 23,
   rune: 24,
   bone: 25,
-  count: 26,
+  captain: 26,
+  shared: 28,
+  count: 29,
 } as const
 const ink = '#533b33',
   brown = '#945333',
@@ -32,14 +35,26 @@ const ink = '#533b33',
 const shadow = '#34574264'
 const slate = '#73646a'
 
-function boundary(g: Brush, seat: number) {
-  const cloth = seat < 0 ? '#d8b87b' : colors[seat]
-  const trim = seat < 0 ? white : lights[seat]
+function boundary(g: Brush, index: number) {
   oval(g, shadow, -1, 0, 8, 3)
   rect(g, ink, -6, -17, 3, 18)
   rect(g, beam, -5, -16, 1, 15)
   rect(g, ink, -7, -18, 5, 3)
   rect(g, straw, -6, -18, 3, 2)
+  if (index >= tile.captain) {
+    playerPennant(g, -3, -16, index === tile.captain + 1 ? 1 : 0, 14, 9, 0, index === tile.shared)
+  } else {
+    boundaryCloth(g, index - tile.owned)
+  }
+  rect(g, ink, -8, -4, 7, 6)
+  rect(g, slate, -7, -4, 5, 5)
+  rect(g, '#dfbd90', -7, -4, 5, 1)
+  rect(g, '#9a836c', -7, -2, 3, 2)
+  for (const x of [-9, 0, 3]) rect(g, '#7e963e', x, -2, 2, 3)
+}
+function boundaryCloth(g: Brush, seat: number) {
+  const cloth = seat < 0 ? '#d8b87b' : colors[seat]
+  const trim = seat < 0 ? white : lights[seat]
   for (let y = 0; y < 9; y++) {
     // A plain cloth for an unclaimed road, a taper for Blue, a fork
     // and twin trim for Red. The silhouette also works in greyscale.
@@ -54,11 +69,6 @@ function boundary(g: Brush, seat: number) {
   } else if (seat === 1) {
     for (const x of [-1, 2]) rect(g, white, x, -14, 1, 5)
   }
-  rect(g, ink, -8, -4, 7, 6)
-  rect(g, slate, -7, -4, 5, 5)
-  rect(g, '#dfbd90', -7, -4, 5, 1)
-  rect(g, '#9a836c', -7, -2, 3, 2)
-  for (const x of [-9, 0, 3]) rect(g, '#7e963e', x, -2, 2, 3)
 }
 function lead(g: Brush) {
   oval(g, shadow, 0, 0, 11, 3)
@@ -194,7 +204,7 @@ export function wayfinding(g: Brush, side: number) {
   for (let i: number = tile.neutral; i < tile.count; i++) {
     g.save()
     g.translate(i * side + 12, 19)
-    if (i < tile.disputed) boundary(g, i - tile.owned)
+    if (i < tile.disputed || i >= tile.captain) boundary(g, i)
     else if (i === tile.disputed) {
       for (let j = 0; j < 10; j++) {
         rect(g, ink, j - 9, -6, 1, 5)

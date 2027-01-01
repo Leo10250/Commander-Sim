@@ -9,22 +9,24 @@ import { draftHorse, seated, shaft, teamPose, wagon, wagonScale, type peopleAtla
 import { fieldLabels, labelFits, originalMasks } from './fieldLabels'
 import type { Draw } from './frontierLife'
 import { wagonCanvas, wagonCloth, wagonFlagKey } from './playerWagon'
+import { playerColor } from './playerColors'
+import { buildingTrim, type BuildingTrim } from './townFlags'
 import { townName } from './frontierText'
 import { goodColor, goodName } from './wealthNames'
 import { vigilCaption, vigilObjective } from './roadVigilArt'
 
 const ink='#211932', gold='#ffc645', white='#ffffe5', oak='#7f4032', amber='#dd8540'
-const ice='#93feff', blue='#2873c8', deep='#213c78'
-const colors={k:ink,w:white,g:gold,i:ice,d:deep,b:blue,o:oak,t:amber}
+const ice='#93feff'
+const colors={k:ink,w:white,g:gold,i:'#d6e2e7',d:'#525263',b:'#929ba4',o:oak,t:amber}
 
 // The little two-peak pennant marks the same wagon on both sides of
 // the mountain and flies above the stall that receives its first load.
-function peaks(g:Brush,x:number,y:number){
+function peaks(g:Brush,x:number,y:number,dye:BuildingTrim=buildingTrim(-1)){
   shaft(g,x,y,0,-25,gold)
   stamp(g,[
     'kkkkkkkkkkkkk','kggggggggggk.','kbbbbbbbbbk..','kbbbwbwbbbk..','kbbwwwwwbbbk.',
     'kbwiwiwiwwbk.','kwiwiidiwiwk.','kbidddddidk..','kggggggggggk.','kkkkkkkkkkkkk',
-  ],x+1,y-24,colors)
+  ],x+1,y-24,{...colors,b:dye.base,d:dye.dark,i:dye.light})
 }
 
 function steel(g:Brush,x:number,y:number){
@@ -44,7 +46,7 @@ function drawLoad(g:Brush,road:MountainRoad,view:number,stride:number,seat?:Side
   g.translate(0,-Number(stride%4===2))
   if(seat!==undefined){
     wagonCloth(g,seat,view,'tall',flag,flip)
-    peaks(g,-x+1,-16)
+    peaks(g,-x+1,-16,playerColor(seat))
   }
   g.translate(x+1,-13)
   if(!supplies(road)){
@@ -97,11 +99,12 @@ export function drawMountainCart(g:Brush,road:MountainRoad,dir:number,travel:num
   if(hy<0)cargo()
 }
 
-let stall:Texture|undefined
-export function paintTradeStall(g:Brush){
+// The receiving town can change hands even while its wagon is stopped.
+const stalls=new Map<BuildingTrim,Texture>()
+export function paintTradeStall(g:Brush,trim=buildingTrim(-1)){
   oval(g,'#38244166',0,1,30,9)
   oval(g,'#da984f',0,1,28,7)
-  peaks(g,-15,-19)
+  peaks(g,-15,-19,trim)
   rect(g,ink,-18,-21,37,22)
   rect(g,oak,-16,-20,33,20)
   for(const dx of [-17,15])rect(g,amber,dx,-20,3,20)
@@ -116,29 +119,31 @@ export function paintTradeStall(g:Brush){
     rect(g,ink,-w-1,y-27,2*w+3,4)
     for(let i=0;i<7;i++){
       const x=Math.round(w*(2*i/7-1))
-      rect(g,i%2?white:y<3?ice:blue,x,y-26,Math.ceil(2*w/7),2)
+      rect(g,i%2?white:y<3?trim.light:trim.base,x,y-26,Math.ceil(2*w/7),2)
     }
   }
   for(let i=0;i<7;i++){
     const x=i*6-20
     rect(g,ink,x-1,-17,8,5)
-    rect(g,i%2?white:deep,x,-17,6,4)
-    rect(g,i%2?gold:ice,x,-17,6,1)
+    rect(g,i%2?white:trim.dark,x,-17,6,4)
+    rect(g,i%2?gold:trim.light,x,-17,6,1)
   }
 }
-function tradeStall(){
+function tradeStall(trim:BuildingTrim){
+  const stall=stalls.get(trim)
   if(stall)return stall
   const g=canvas(64,64)
   g.translate(32,48)
-  paintTradeStall(g)
-  stall=Texture.from(g.canvas)
-  stall.source.scaleMode='nearest'
-  return stall
+  paintTradeStall(g,trim)
+  const texture=Texture.from(g.canvas)
+  texture.source.scaleMode='nearest'
+  stalls.set(trim,texture)
+  return texture
 }
 
 export function drawTradeStall(road:MountainRoad,tick:number,x:number,y:number,z:number,quiet:boolean,
-  a:ReturnType<typeof peopleAtlas>,draw:Draw){
-  draw(tradeStall(),x,y,z*2)
+  a:ReturnType<typeof peopleAtlas>,draw:Draw,trim:BuildingTrim){
+  draw(tradeStall(trim),x,y,z*2)
   if(road.stopped&&road.stopped!=='raid'||z<.46)return
   const frame=quiet?0:Math.floor(tick/7)%8
   const migrant=road.settled!==undefined&&road.guest

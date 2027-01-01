@@ -101,7 +101,14 @@ export class Unliving {
       t.state==='blight' && this.hostiles.some(m=>dist2(m,p)<490**2)))
   }
   emit(kind:Rite,p:Vec,q:Vec,wind:number,live:number,radius:number,ally=false):RiteCue{
-    const cue={...xy(p),kind,at:this.now,tx:q.x,ty:q.y,wind,live,radius,ally}
+    const cue:RiteCue={...xy(p),kind,at:this.now,tx:q.x,ty:q.y,wind,live,radius,ally}
+    if(ally&&this.b.game.partner){
+      if(p===this.b.game.heroes[0])cue.captain=this.b.game.seatId
+      else if('undead' in p)cue.captain=(p as Dead).undead?.captain
+      else if('formation' in p)cue.captain=(p as Infantry).captain
+      else if('captain' in p)cue.captain=(p as Bell).captain
+      else cue.captain=this.b.game.actingCaptain
+    }
     const list=this.view.cues
     if(list.length>=132)list.shift()
     list.push(cue)
@@ -165,6 +172,7 @@ export class Unliving {
   }
   remember(p:Vec,kind:Kind,info:Partial<Memory>={}){
     const g:Grave={...xy(p),gear:0,side:-1,...info,kind,at:this.now,id:++this.serial}
+    if(g.side===0&&this.b.game.partner)g.captain??=this.b.game.seatId
     const list=this.view.graves
     if(list.length>=144){
       const expired=list.find(v=>!v.name && !v.vesper && !v.claimed)

@@ -14,9 +14,9 @@ const devices=[
   ['w..w..w','wwwwwww','wwwwwww','ww...ww','w.....w','w.....w','ww...ww'],
 ]
 
-const roofs=new Map<number,HTMLCanvasElement>()
+const roofs=new Map<string,HTMLCanvasElement>()
 export function guildCanopy(g:Brush,house:number,color:string,endOn:boolean,rich:boolean){
-  const key=house*4+Number(endOn)*2+Number(rich)
+  const key=color+'/'+(house*4+Number(endOn)*2+Number(rich))
   let roof=roofs.get(key)
   if(!roof){
     const tile=canvas(43,40),span=endOn?13:18,peak=rich?-46:-40
@@ -61,11 +61,11 @@ export function guildCanopy(g:Brush,house:number,color:string,endOn:boolean,rich
   g.drawImage(roof,-21,-52)
 }
 
-const pennants=new Map<number,HTMLCanvasElement>()
+const pennants=new Map<string,HTMLCanvasElement>()
 
 // Only the forked tails wave. The house's seal stays readable in motion.
 export function guildFlag(g:Brush,y:number,t:number,house:number,color:string){
-  const wave=Math.round(Math.sin(t*.12)),key=house*3+wave
+  const wave=Math.round(Math.sin(t*.12)),key=color+'/'+(house*3+wave)
   let flag=pennants.get(key)
   if(!flag){
     const length=23,height=15,tile=canvas(length,height+2)

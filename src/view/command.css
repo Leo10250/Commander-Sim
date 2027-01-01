@@ -211,10 +211,20 @@
   content:'';position:absolute;inset:0 0 auto;height:3px;background:var(--site-banner,none)
 }
 #command-view .command-sites button:hover { background:#35465b }
+#command-view .command-city {position:absolute;transform:translate(-50%,-100%);display:flex;align-items:stretch;gap:3px}
+#command-view .command-city[hidden],#command-view .command-city button[hidden] {display:none}
+#command-view .command-city button {position:relative;transform:none}
+#command-view .command-city [data-negotiate] {
+  display:flex;align-items:center;justify-content:center;color:#96f1db;border-color:#498c84;
+  padding:.38em .57em;min-height:36px;min-width:42px;font-size:.95em
+}
+#command-view .command-city [data-negotiate]::after {display:none}
 #command-view .command-sites .ico { grid-row:1/3 }
 #command-view .command-sites small { color:#ecf6ff; font-size:.75em }
 #field-orders.distant #command-view .command-sites button { padding:4px; font-size:12px; display:flex }
 #field-orders.distant .command-sites :is(.ico,small) { display:none }
+#field-orders.distant #command-view .command-city [data-site] {display:grid;grid-template-columns:auto;gap:2px}
+#field-orders.distant #command-view .command-city small {display:block;font-size:.85em}
 #command-view .command-sites button:not(.coronation) .crown,
 #command-view .command-sites .coronation .ico { display:none }
 #field-orders #command-view .command-sites button.coronation,

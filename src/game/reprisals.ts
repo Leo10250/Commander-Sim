@@ -57,9 +57,10 @@ export function reportCrime(b:Basin,raid:RaidView):void{
   const {captain,id,merchant,from:town}=raid
   const disputes=view.disputes??=[]
   const prior=disputes.find(d=>(!b.realms||d.captain===captain)&&d.town===town)
-  if(prior&&id<=prior.id)return
+  if(prior&&id<=(prior.captain===captain?prior.id:prior.otherRaid??0))return
   const price=raid.looted?6+view.merchants[merchant].tier*2:2
   if(prior&&(prior.state!=='settled'||now<prior.until)){
+    if(prior.captain!==captain)prior.otherRaid=prior.id
     prior.id=id
     prior.captain=captain
     prior.merchant=merchant
@@ -112,7 +113,7 @@ function quarry(b:Basin,d:Dispute,m:Mob,h:Fighter):Fighter|Infantry{
 
 function pursue(b:Basin,d:Dispute,m:Mob){
   const j=b.journey!,h=b.game.captain(d.captain)
-  if(!h.hp||h.back||!b.wild.free(m)||j.war.held(m)||j.sky.held(m))return
+  if(!h.hp||h.back||h.away||!b.wild.free(m)||j.war.held(m)||j.sky.held(m))return
   const target=quarry(b,d,m,h)
   if(dist2(m,target)>46**2||b.wild.sheltered(m,target)){
     const p=b.navigation.roam(m,target),step=Math.min(18,Math.sqrt(dist2(m,p)))

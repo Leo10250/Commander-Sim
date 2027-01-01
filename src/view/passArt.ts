@@ -120,7 +120,7 @@ export function figure(g:Brush,u:PassHero|PassTroop|PassFoe,t:number,i:number,te
       {k:ink,a:'#30debf',w:'#eaffff'})
     if(dye)f.palette=companyCloth[dye.seat]
     sprite(f,kind,enemy?1:0,pose,hero,false,outfit?.era??1,outfit,hero?worn:undefined,phase,actor?.look,pitch)
-    if(dye&&!hero)companyMark(f,dye.seat)
+    if(dye&&!hero)companyMark(f,dye.seat,kind)
     if(leader)marshal(f,pose,phase,true)
     if(hero){
       const marked=canvas(80,80)

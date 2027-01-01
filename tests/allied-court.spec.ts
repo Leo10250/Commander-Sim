@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Frame } from '../src/game/model'
-import { act, fixture, newPlayer, stage } from './players'
+import { act, bankTalents, fixture, newPlayer, stage } from './players'
 
 // Read the incoming frame on each computer, including the guest's personal pack.
 type Client = typeof window & { courtFrame: Frame }
@@ -68,6 +68,7 @@ test('Allied rulers can visit each other’s guild masters without sharing town 
   const host = await newPlayer(browser), guest = await newPlayer(browser, true)
   try {
     await Promise.all([host,guest].map(observeCourt))
+    await Promise.all([host,guest].map(bankTalents))
     await fixture(host, `
       const towns = b.frontier.towns.slice(0,2)
       b.creatures = b.creatures.filter(m => towns.every(t => Math.hypot(m.x-t.x,m.y-t.y)>400))

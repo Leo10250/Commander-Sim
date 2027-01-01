@@ -1,4 +1,4 @@
-import { deathPin } from './deathMark'
+import { mapDeathPin } from './deathMark'
 import { captureReadout } from './capture'
 import { cityAlert, cityNews, cityStatus, knownTown } from './citySigns'
 import { SETTLEMENTS } from '../game/kingdom'
@@ -89,8 +89,12 @@ function headline(f:Frame,town:FrontierTown,ceremony=false) {
   }
   if(ceremony)return town.danger?say('Families taking shelter','居民避难中'):''
   if(other)return other==='war'?say('Clear the defenders · F at the flag','击退守军 · 到旗帜旁按 F'):say('At peace','和平共处')
+  // The victory banner covers the new city. Released towns changed hands
+  // on the same tick, but were not captured by the defeated army.
+  if(changed && changed===v.journey?.peaceAt && tick-changed<170)
+    return town.owner<0?say('Independent','独立'):''
   if(home && f.soloGrowth && town.wild>=0&&!town.city){
-    const kind=wildPlaces()[town.wild].kind, trained=v.wilderness![town.wild].trained
+    const kind=wildPlaces(v)[town.wild].kind, trained=v.wilderness![town.wild].trained
     // Trained survives recapture. An old pledge must never promise a
     // second company or take credit for every recruit the town ever sent.
     if(trained<availableRecruits(f,kind) || (enlisted && tick-enlisted<135 && town.recruits===trained))
@@ -320,7 +324,7 @@ export class Realm {
     this.node('.town-meter div').style.width=(unseen?0:rate)+'%'
     const extra=q.quarter?' + '+townRole({...q,culture:q.quarter}):''
     const awaiting=!q.city && q.wild>=0 && f.soloGrowth && q.owner!==0 ?
-      availableRecruits(f,wildPlaces()[q.wild].kind)-f.basin!.wilderness![q.wild].trained : 0
+      availableRecruits(f,wildPlaces(f.basin)[q.wild].kind)-f.basin!.wilderness![q.wild].trained : 0
     const source=supplier(f,q)
     this.set('.town-gift',unseen?say('Uncharted · Send scouts','未知区域 · 派遣斥候'):
       source?.held?join(say('Rival draft','敌军征兵'),sourceGoods(source,!!f.basin?.journey?.conquest?.rival?.convoys)):
@@ -408,7 +412,7 @@ export class Realm {
     }
     vigilMarks(g,f,w,h)
     const h0=f.heroes[0]
-    if (h0.lastDeath) deathPin(g, x(h0.lastDeath), y(h0.lastDeath), { x: x(h0), y: y(h0) })
+    mapDeathPin(g,f,0)
     const partner=chartPartner(f)
     if (partner) otherPin(g,f,{x:x(partner),y:y(partner)},{x:x(h0),y:y(h0)})
     heroPin(g,x(h0),y(h0),playerColor(localSeat(f)).base)
@@ -472,7 +476,7 @@ export class Realm {
         g.ellipse(x,y,radius*z,radius*z*TILT,0,-Math.PI/2,2*Math.PI*progress-Math.PI/2)
         g.stroke()
       }
-      if(!paused&&!this.active && x>0 && x<innerWidth) {
+      if(!paused&&!this.active && x>0 && x<innerWidth && !(town.royalCamp && this.hud.classList.contains('celebrating'))) {
         // Leave room for the new roof and banners. A siege still interrupts.
         const j=f.basin.journey
         const remembered=j?.realms && visibility(f,0,town)!==2 && town.owner===0
@@ -498,13 +502,15 @@ export class Realm {
           g.restore()
           // Keep the name anchored to the roof. If only the second line
           // is crowded, skip routine details. Give a warning both lines.
-          const urgent=capture||town.danger||progress>0||supply||council||town.city||town.changed&&f.tick-town.changed<170
+          const urgent=capture||town.danger||progress>0||supply||council||town.city&&cityAlert(town,j)||town.changed&&f.tick-town.changed<170
           const half=Math.max(title,sub)
           let spot:Vec|undefined,detail=false
           if(original){
             spot={x:city?townLabelX(city,x,h,half,innerWidth):x,y:h}
             detail=!!sub
-          }else for(const ty of town.city?[h,h-62,h+62,h+124]:urgent?[h,h-62]:[h]){
+          // A discovery toast already introduces a free city. Keep its
+          // skyline clear until there is room above it for the name.
+          }else for(const ty of town.city&&urgent?[h,h-62,h+62,h+124]:urgent||town.city?[h,h-62]:[h]){
             const tx=clamp(city?townLabelX(city,x,ty,half,innerWidth):x,half+6,innerWidth-half-6)
             if(ty<14||!labelFits(used,{left:tx-title,right:tx+title,top:ty-14,bottom:ty+14}))continue
             detail=!!sub&&labelFits(used,{left:tx-sub,right:tx+sub,top:ty+14,bottom:ty+42})

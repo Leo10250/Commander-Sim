@@ -1,10 +1,13 @@
 import { colors, darks, lights, oval, rect, stamp, type Brush, type Pose } from './art'
+import { companyCloth } from './companyArt'
 import type { Side } from '../game/model'
 
 type Point=[number,number]
 const outline='#180f2a', bone='#fff6bd', brass='#ffb334'
 const skins={
   sapphire:['#22245e','#224cab','#2596e3','#6bf7fc','#40205a','#823374','#ee6688'],
+  topaz:['#492735','#bd8118','#ffe42b','#fff69d','#683629','#ad6914','#efb414'],
+  bronze:['#482537','#974c30','#df8742','#ffe1a4','#622f30','#8c4332','#efa053'],
   ruby:['#551733','#ad233f','#f14a37','#ff9c52','#41214e','#94356a','#ff7d66'],
   coal:['#251d40','#46346d','#8463a4','#e5baff','#81243a','#ed461d','#ffac28'],
   ember:['#371435','#912540','#e13331','#ffac43','#561535','#bc2332','#ff722c'],
@@ -39,10 +42,12 @@ function fill(g:Brush,c:string,p:Point[]) {
 export function skyDragon(g:Brush,id:string,s:Side,pose:Pose,frame:number,era:number,tier:number) {
   const wild=id==='drake', fire=id==='fireDrake', wyvern=id==='scout', rider=id==='mountedDragon'||wyvern
   const major=!wild&&!fire&&!wyvern
-  const [dark,mid,scale,glint,web,sail,rib]=wild?skins.wild:fire?s?skins.ember:skins.coal:
-    wyvern?s?skins.violet:skins.reef:s?skins.ruby:skins.sapphire
   const dye=wild||s?undefined:g.palette
-  const membrane=dye?.[darks[0]]??sail,vein=dye?.[colors[0]]??rib
+  const company=dye===companyCloth[1]?skins.topaz:dye===companyCloth.neutral?skins.bronze:
+    dye===companyCloth.enemy?skins.ruby:dye?skins.sapphire:undefined
+  const [dark,mid,scale,glint,web,sail,rib]=company??(wild?skins.wild:fire?s?skins.ember:skins.coal:
+    wyvern?s?skins.violet:skins.reef:s?skins.ruby:skins.sapphire)
+  const membrane=dye?.[darks[0]]??sail,vein=dye===companyCloth.shared?dye[lights[0]]:dye?.[colors[0]]??rib
   const tint=s?'#ff5059':dye?.[colors[0]]??'#1785ff',light=s?'#ffc185':dye?.[lights[0]]??'#81f6ff'
   const p={'#':outline,d:dark,m:mid,c:scale,l:glint,b:brass,w:bone,h:'#af522c',r:'#711730',f:'#ff5920',a:tint,t:light}
   const beat=frame*Math.PI/4

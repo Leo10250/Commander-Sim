@@ -9,6 +9,7 @@ import { rate } from '../game/economy'
 import { t } from '../i18n'
 import { fieldName, homeMark, isLead, leads, localActivity, ownerText } from './expedition'
 import { siteProduction } from './siteYield'
+import { siteSeat } from './playerColors'
 
 const mark = `<svg viewBox="0 0 20 20" aria-hidden="true" shape-rendering="crispEdges"><path fill="#5c3526" d="M2 16h2v-2h2v-2h2v-2h2V8h3v4h-2v2H9v2H7v2H5v2H2z"/><path fill="#ffa850" d="M2 15h2v-2h2v-2h2V9h2V7h3v3h-2v2H9v2H7v2H5v2H2z"/><path fill="#91abb5" d="M3 4h2V2h6v2h3v2h2v2h3v4h-2v2h-4v-2h-2v-2H9V8H7V6H3z"/><path fill="#fff2c3" d="M2 4V2h2V1h7v2h3v2h-4V4H6v1H2zm11 6 4-4 2 2-4 4z"/></svg>`
 export const place = (label: string, act: string, attr = '', cls = '') =>
@@ -34,8 +35,8 @@ export const buildingTools = () => `<nav id="build-launch" hidden>
  <div class="work-feedback" role="status" hidden></div>
  <footer>${say('← → Site　 ↑ ↓ Item　 Tab Group　 Enter Act', '← → 据点　 ↑ ↓ 项目　 Tab 切换　 Enter 确定')}</footer>
 </aside>`
-export const art = (id: string, era: number, s: number) =>
-  `<i data-art="${id}" data-side="${s}" data-era="${era}"></i>`
+export const art = (id: string, era: number, s: number, seat?: Side) =>
+  `<i data-art="${id}" data-side="${s}" data-era="${era}"${seat === undefined ? '' : ' data-owner-seat="' + seat + '"'}></i>`
 export const pressed = (yes: boolean) => `aria-pressed="${yes}"`
 export const off = (disabled: boolean) => (disabled ? ' disabled' : '')
 const allLabel = () => say('All sites', '全部据点')
@@ -280,7 +281,7 @@ export function leadCards(f: Frame, s: Side, selected: number) {
       const live = v.journey ? !!output?.status : p.owner === s
       const name = fieldName(v, i)
       return place(
-        art(image, 0, p.owner) + `<span>${name}</span><small>${label}</small>`,
+        art(image, 0, p.owner, siteSeat(v,i)) + `<span>${name}</span><small>${label}</small>`,
         'lead/' + i,
         `${pressed(i === selected)} aria-label="${join(name, owner, label !== owner && label)}"`,
         !v.journey && p.spent ? 'claimed' : live ? 'live' : 'lead',
@@ -288,11 +289,23 @@ export function leadCards(f: Frame, s: Side, selected: number) {
     })
     .join('')
 }
-export function rowCard(f: Frame, s: Side, row: Row, selected: boolean, all: boolean) {
+// A besieged town can have an entire ring of walls with the same delay.
+// State that reason once and show what differs between the damaged buildings.
+export function commonRepair(rows: Row[]) {
+  const repairs = rows.filter(r => r.state === 'alert' && r.category === t('mend'))
+  if (repairs.length < 2 || !repairs.every(r => r.badge === repairs[0].badge)) return
+  const badge = repairs[0].badge
+  return join(say(repairs.length + ' repairs', repairs.length + ' 处待修'), badge !== t('mend') && badge)
+}
+
+export function rowCard(f: Frame, s: Side, row: Row, selected: boolean, all: boolean, groupRepairs = false) {
   const v = f.basin!
   const title = `<span>${row.title}</span>`,
     icon = art(row.art, v.teams[s].era, s)
   const site = all ? join(siteName(v, row.site), row.category) : row.category
+  const repair = groupRepairs && row.state === 'alert' && row.category === t('mend') && row.existing !== undefined
+    ? v.buildings[row.existing] : undefined
+  const condition = repair ? say('HP ', '耐久 ') + Math.ceil(repair.hp) + '/' + repair.max : ''
   const badge =
     row.badge === t('noCrew')
       ? say('No crew', '无人可派')
@@ -300,9 +313,9 @@ export function rowCard(f: Frame, s: Side, row: Row, selected: boolean, all: boo
         ? say('Repair first', '先修复')
         : row.badge
   return place(
-    icon + (all || row.key === row.art ? `<em>${site}</em>` : '') + title + `<small>${badge}</small>`,
+    icon + (all || row.key === row.art ? `<em>${site}</em>` : '') + title + `<small>${condition || badge}</small>`,
     'pick/' + row.key,
-    `${pressed(selected)} aria-label="${join(!row.chooseSite && siteName(v, row.site), !row.chooseSite && stateName(v, s, row.site), row.category, row.title, row.badge)}"`,
+    `${pressed(selected)} aria-label="${join(!row.chooseSite && siteName(v, row.site), !row.chooseSite && stateName(v, s, row.site), row.category, row.title, row.badge, condition)}"`,
     row.state,
   )
 }

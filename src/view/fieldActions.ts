@@ -5,7 +5,7 @@ import { hireTarget, receivingSquad, workshopYard } from '../game/workshop'
 import { kinArt } from './kinFigures'
 import { rites, hornOffer } from './crownChoices'
 import { highwayChoices } from './highwayChoices'
-import { merchantEmbargo } from './highwayStatus'
+import { embargoAdvice } from './highwayStatus'
 import { merchantChoices } from './merchantChoices'
 import { complete } from '../game/forgotten'
 import { rushHands, rushOffer, rushPrizes, rushReward, rushTarget } from '../game/goldrush'
@@ -116,9 +116,10 @@ function trade(f: Frame): FieldAction | undefined {
       detail:say('Transfer the port to your kingdom','商港归入你的王国'),confirm:say('Claim port','占领商港')}
   const merchant=patron(w.princes,h)
   if (merchant?.good && !w.princes.merchants.some(m=>m.contract!==undefined)) {
-    if(merchantEmbargo(f,merchant))return {spot:merchant,id:'embargo/'+merchant.id,
+    const blocked=embargoAdvice(f,merchant)
+    if(blocked)return {spot:merchant,id:'embargo/'+merchant.id,
       label:merchant.name+say(' · Trade suspended',' · 停止交易'),unavailable:true,
-      detail:say('Resolve the dispute before trading or accepting an escort contract.','请先与对方和解，再交易或接护送委托。'),
+      detail:blocked,
       confirm:say('Back','返回')}
     const town=townName(towns[merchant.to])
     const q=merchant.quote, item=q?.gift

@@ -1,17 +1,21 @@
-import { expect, test } from '@playwright/test'
-import { act, newPlayer, stage } from './players'
+import { expect, test, type Page } from '@playwright/test'
+import { act, fixture, newPlayer, shot, stage } from './players'
+
+async function embark(host:Page,guest:Page){
+  await act(host,'expedition').click()
+  await act(guest,'join').tap()
+  await guest.locator('#code').fill(await host.locator('#room-code').innerText())
+  await guest.locator('#codeform button').tap()
+  await act(guest,'ready').tap()
+  await act(host,'start').click()
+}
 
 test('two new adventurers see how to find their first companions before they can command troops',async({browser})=>{
   const host=await newPlayer(browser)
   const guest=await browser.newPage({locale:'zh-CN',hasTouch:true,isMobile:true,viewport:{width:390,height:844}})
   try{
     await guest.goto('./')
-    await act(host,'expedition').click()
-    await act(guest,'join').tap()
-    await guest.locator('#code').fill(await host.locator('#room-code').innerText())
-    await guest.locator('#codeform button').tap()
-    await act(guest,'ready').tap()
-    await act(host,'start').click()
+    await embark(host,guest)
     for(const p of [host,guest]){
       await stage(p,'game')
       await expect(p.locator('#road-goal')).toBeVisible()
@@ -27,6 +31,126 @@ test('two new adventurers see how to find their first companions before they can
       await expect(p.locator('#paths')).toBeVisible()
       await expect(p.locator('#command-view')).toBeHidden()
     }
+  }finally{
+    await Promise.all([guest.close(),host.close()])
+  }
+})
+
+test('a co-ruler settling a city claim invalidates the other open reply without charging twice',async({browser})=>{
+  test.skip(!!process.env.PLAY_URL,'Local worker checkpoint')
+  const host=await newPlayer(browser)
+  const guest=await browser.newPage({locale:'zh-CN',hasTouch:true,isMobile:true,viewport:{width:390,height:844}})
+  try{
+    await guest.goto('./')
+    await fixture(host,`
+      const harbor=b.frontier.towns.find(t=>t.city?.kind==='harbor')
+      const fort=b.frontier.towns.find(t=>t.city?.kind==='citadel')
+      Object.assign(harbor.city.relations[0],{known:true,state:'claim',revision:1,price:8,until:battle.tick+3600})
+      Object.assign(fort.city.relations[0],{known:true,state:'war',revision:2,price:20})
+      b.journey.nations.crown.view.coins=24
+    `,351)
+    await embark(host,guest)
+    for(const p of [host,guest]){
+      await stage(p,'game')
+      await expect(p.locator('#road-goal')).toBeVisible()
+      await p.keyboard.press('p')
+      await expect(p.locator('#trails-key')).toHaveAttribute('aria-pressed','true')
+      await expect(p.locator('#wealth-key')).toContainText(p===host?'Claim':'索赔')
+      if(p===host)await p.keyboard.press('w')
+      else await p.locator('#wealth-key').tap()
+      await expect(p.locator('.city-talk.claim')).toContainText(p===host?'Whitesail':'白帆城')
+    }
+    await shot(guest,'city-claim-phone')
+    await guest.locator('[data-city-choice*="/refuse/"]').tap()
+    await expect(guest.locator('.city-review')).toContainText('两位共治者')
+    await shot(guest,'city-refuse-phone')
+    await host.keyboard.press('1')
+    await expect(host.locator('.city-review')).toContainText('24 → 16 coins')
+    await host.keyboard.press('Escape')
+    await expect(host.locator('.city-review')).toHaveCount(0)
+    await host.locator('[data-city-choice*="/pay/"]').click()
+    await shot(host,'city-settle')
+    await host.keyboard.press('f')
+    await expect(host.locator('#paths')).toBeHidden()
+    await expect(guest.locator('.city-review')).toHaveCount(0)
+    await expect(guest.locator('.city-talk.neutral')).toContainText('白帆城')
+    await expect(guest.locator('.city-heading')).toContainText('16 金币')
+    await expect(guest.locator('[data-city-choice*="/truce/"]')).toBeDisabled()
+    await expect(guest.locator('.city-short')).toContainText('还差 4 金币')
+    await guest.keyboard.press('f')
+    await expect(guest.locator('#paths')).toBeVisible()
+    await guest.locator('.city-talk.neutral [data-city-track]').tap()
+    await expect(guest.locator('#road-goal')).toContainText('白帆城')
+    await host.keyboard.press('p')
+    await host.keyboard.press('w')
+    await expect(host.locator('.city-heading')).toContainText('16 coins')
+    await expect(host.locator('.city-talk.neutral')).toContainText('Whitesail')
+  }finally{
+    await Promise.all([guest.close(),host.close()])
+  }
+})
+
+test('a reply made remotely also invalidates a co-ruler’s open decision beside the city',async({browser})=>{
+  test.skip(!!process.env.PLAY_URL,'Local worker checkpoint')
+  const host=await newPlayer(browser)
+  const guest=await browser.newPage({locale:'zh-CN',hasTouch:true,isMobile:true,viewport:{width:390,height:844}})
+  try{
+    await guest.goto('./')
+    await fixture(host,`
+      const harbor=b.frontier.towns.find(t=>t.city?.kind==='harbor')
+      Object.assign(harbor.city.relations[0],{known:true,state:'claim',revision:1,price:8,until:battle.tick+3600})
+      Object.assign(battle.partner,{x:harbor.x+110,y:harbor.y+40})
+      b.journey.founded=true
+      b.journey.nations.crown.view.coins=8
+    `,351)
+    await embark(host,guest)
+    await expect(guest.locator('#road-use')).toBeVisible()
+    await guest.keyboard.press('f')
+    const panel=guest.locator('#road-modal')
+    const refuse=panel.locator('[data-option]').filter({hasText:'拒赔开战'})
+    await expect(refuse).toBeVisible()
+    await shot(guest,'city-nearby-mixed')
+    await refuse.tap()
+    const confirm=panel.locator('[data-road=confirm]')
+    await confirm.tap()
+    await expect(confirm).toContainText('拒赔开战')
+    await expect(panel).toContainText('两位共治者')
+    await shot(guest,'city-refuse-nearby')
+    await panel.locator('[data-road=close]').tap()
+    await expect(refuse).toHaveAttribute('aria-pressed','true')
+    const supplies=panel.locator('[data-option]').filter({hasText:'购买物资'})
+    await supplies.tap()
+    await expect(supplies).toHaveAttribute('aria-pressed','true')
+    await expect(confirm).not.toContainText('拒赔开战')
+    await refuse.tap()
+    await confirm.tap()
+    await expect(confirm).toContainText('拒赔开战')
+    await host.keyboard.press('p')
+    await host.keyboard.press('w')
+    await host.locator('[data-city-choice*="/pay/"]').click()
+    await host.locator('[data-city-confirm]').click()
+    await expect(confirm).toBeDisabled()
+    await expect(panel).toContainText('交涉条件已变')
+    await guest.keyboard.press('f')
+    await expect(panel).toBeVisible()
+    await guest.keyboard.press('Escape')
+    await guest.keyboard.press('Escape')
+    await expect(panel).not.toBeVisible()
+    await guest.keyboard.press('f')
+    const declare=panel.locator('[data-option]').filter({hasText:'宣战'})
+    await expect(declare).toHaveAttribute('aria-pressed','false')
+    await shot(guest,'city-neutral-nearby')
+    await guest.keyboard.press('Escape')
+    await guest.keyboard.press('p')
+    await guest.keyboard.press('w')
+    await guest.locator('.city-talk.neutral [data-city-track]').tap()
+    await expect(guest.locator('#paths')).not.toBeVisible()
+    await guest.keyboard.press('f')
+    await expect(declare).toHaveAttribute('aria-pressed','true')
+    await confirm.tap()
+    await expect(panel).toContainText('商路中断')
+    await panel.locator('[data-road=close]').tap()
+    await expect(declare).toHaveAttribute('aria-pressed','true')
   }finally{
     await Promise.all([guest.close(),host.close()])
   }

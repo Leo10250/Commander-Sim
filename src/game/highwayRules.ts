@@ -22,6 +22,8 @@ export type RaidView={
 export type Dispute={
   id:number; captain:Side; merchant:number; town:number; state:'claim'|'war'|'settled'
   price:number; until:number; offenses:number; hunters?:number[]
+  // Two co-rulers' raids can finish in the opposite order to their starts.
+  otherRaid?:number
 }
 export type RaidRecord={
   kind:'robbery'; state:'attack'|'loot'|'reported'|'escaped'|'secret'|'aborted'
@@ -30,7 +32,8 @@ export type RaidRecord={
 
 // No separate banner in co-rule. Both players see the same claim, may
 // settle it from the same purse, and share any resulting restrictions.
-export function tradeEmbargoed(t:FrontierTown,princes:PrincesView,tick:number,kingdom?:Side){
+export function tradeEmbargoed(t:FrontierTown|undefined,princes:PrincesView,tick:number,kingdom?:Side){
+  if(!t)return false
   return cityRelation(t,kingdom??0)?.state==='war'||!!princes.disputes?.some(d=>d.town===t.id&&d.state==='war'&&tick<d.until&&
     (kingdom===undefined||d.captain===kingdom))
 }

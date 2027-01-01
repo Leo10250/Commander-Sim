@@ -1,6 +1,19 @@
 import { test, expect, type Page } from '@playwright/test'
 import { act, clearSkillHover, fixture, newPlayer, shot, stage } from './players'
 
+// Battles with delayed orders need an actual field party. Normal new rooms
+// have no followers. Recruit through each captain's own command context.
+const fieldParty=`
+  for(const seat of [0,1]) battle.asCaptain(seat,()=>{
+    const hero=battle.heroes[0]
+    if(!battle.basin.journey.join(hero,'shield'))throw Error('Could not recruit the first guard')
+  })
+`
+const startWithGuards=async(h:Page)=>{
+  test.skip(!!process.env.PLAY_URL,'This scenario recruits both guards in a local worker before the first packet')
+  await fixture(h,fieldParty,351)
+}
+
 async function embark(h:Page, g:Page, beforeFirstFrame?:()=>Promise<void>) {
   await shot(h,'world-title')
   await act(h,'expedition').click()
@@ -26,14 +39,7 @@ test('Unknown World room code, independent menus, map and guest reconnect',async
   const h = await newPlayer(browser)
   const g = await newPlayer(browser,true)
   await embark(h,g)
-  for (const p of [h,g]) await expect(p.locator('[data-force-menu] b')).toHaveText('2')
-  await g.keyboard.press('2')
-  await expect(g.locator('[data-order=hold]')).toHaveAttribute('aria-pressed','true')
-  await expect(h.locator('[data-order=follow]')).toHaveAttribute('aria-pressed','true')
-  await h.keyboard.press('3')
-  await expect(h.locator('[data-order=charge]')).toHaveAttribute('aria-pressed','true')
-  await expect(g.locator('[data-order=hold]')).toHaveAttribute('aria-pressed','true')
-  await h.keyboard.press('1')
+  for(const p of [h,g])await expect(p.locator('[data-force-menu]')).toBeHidden()
   await shot(h,'world-start')
   await g.keyboard.press('m')
   await expect(g.locator('#overview')).toBeVisible()
@@ -52,14 +58,32 @@ test('Unknown World room code, independent menus, map and guest reconnect',async
   await shot(g,'world-away')
   await g.reload()
   await expect(g.locator('#road-goal')).toBeVisible()
-  await expect(g.locator('[data-order=hold]')).toHaveAttribute('aria-pressed','true')
-  await g.keyboard.press('1')
-  await expect(g.locator('[data-order=follow]')).toHaveAttribute('aria-pressed','true')
+  await expect(g.locator('[data-force-menu]')).toBeHidden()
   await g.keyboard.press('u')
   await expect(g.locator('#armory')).toBeVisible()
   await expect(h.locator('#armory')).toBeHidden()
   await g.close()
   await h.close()
+})
+
+test('after recruitment the captains retain independent orders across a guest reconnect',async({browser})=>{
+  const h=await newPlayer(browser),g=await newPlayer(browser,true)
+  await startWithGuards(h)
+  await embark(h,g)
+  for(const p of [h,g])await expect(p.locator('[data-force-menu] b')).toHaveText('1')
+  await g.keyboard.press('2')
+  await expect(g.locator('[data-order=hold]')).toHaveAttribute('aria-pressed','true')
+  await expect(h.locator('[data-order=follow]')).toHaveAttribute('aria-pressed','true')
+  await h.keyboard.press('3')
+  await expect(h.locator('[data-order=charge]')).toHaveAttribute('aria-pressed','true')
+  await expect(g.locator('[data-order=hold]')).toHaveAttribute('aria-pressed','true')
+  await h.keyboard.press('1')
+  await g.reload()
+  await expect(g.locator('#road-goal')).toBeVisible()
+  await expect(g.locator('[data-order=hold]')).toHaveAttribute('aria-pressed','true')
+  await g.keyboard.press('1')
+  await expect(g.locator('[data-order=follow]')).toHaveAttribute('aria-pressed','true')
+  await Promise.all([g.close(),h.close()])
 })
 
 test('auto-attack stays on through Enter and live orders for both captains',async({browser})=>{
@@ -162,6 +186,7 @@ test('guest keeps walking when the host is hidden and worker timers slow to 1 Hz
     const source=await response.text()
     // Simulate a browser that batches background timers to one per second.
     const body='const setInterval=(fn)=>self.setInterval(fn,1000);\n'+source.replace('msg.scenario','{...msg.scenario,seed:351}')
+      .replace(/solo\s*=\s*msg\.solo;?/,`$&;\n${fieldParty}`)
     await route.fulfill({response,body})
   })
   await g.evaluate(async()=>{
@@ -250,8 +275,8 @@ test('guest at a cleared Black Bell can free the town and recruit its defenders'
   await g.locator('[data-option]').filter({hasText:'解放居民'}).click()
   await shot(g,'guest-bell-choice')
   await g.locator('[data-road=confirm]').click()
-  await expect(g.locator('[data-force-menu] b')).toHaveText('5')
-  await expect(h.locator('[data-force-menu] b')).toHaveText('2')
+  await expect(g.locator('[data-force-menu] b')).toHaveText('3')
+  await expect(h.locator('[data-force-menu]')).toBeHidden()
   await g.close()
   await h.close()
 })
@@ -402,13 +427,17 @@ test('distant guest picks up two Wizard relics and spends just one on Rush',asyn
   const skill=g.locator('[data-skill=rush] .skill-name')
   await expect(g.locator('#road-use')).toContainText('法师遗物')
   await g.keyboard.press('f')
-  await expect(skill).toHaveText('法术')
+  const uses = g.locator('[data-skill=rush] i')
+  await expect(skill).toHaveText('法术突进')
+  await expect(uses).toHaveText('×1')
   await g.keyboard.press('f')
-  await expect(skill).toContainText('×2')
+  await expect(uses).toHaveText('×2')
+  await expect(skill).toHaveText('法术突进')
   await expect(h.locator('[data-skill=rush] .skill-name')).toHaveText('Rush')
   await shot(g,'world-spells')
   await g.keyboard.press('e')
-  await expect(skill).toHaveText('法术')
+  await expect(uses).toHaveText('×1')
+  await expect(skill).toHaveText('法术突进')
   await g.close()
   await h.close()
 })
@@ -424,7 +453,7 @@ test('guest commands a large personal garrison and sends it back after founding'
   await embark(h,g)
   await expect(g.locator('#road-use')).toContainText('法师遗物')
   await g.keyboard.press('f')
-  await expect(g.locator('[data-skill=rush] .skill-name')).toHaveText('法术')
+  await expect(g.locator('[data-skill=rush] .skill-name')).toHaveText('法术突进')
   const count=g.locator('#force-picker [data-force=all] b')
   const hostCount=h.locator('[data-force-menu] b')
   const oldHost=await hostCount.innerText()

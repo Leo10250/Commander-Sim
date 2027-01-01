@@ -37,6 +37,9 @@ export const needs:Record<Hybrid,Good>={
   mercy:'fruit',garden:'spores',relic:'timber',glass:'glass',bolt:'scrap',warden:'timber'
 }
 const specialty={forge:'steel',raider:'storm',orc:'timber',orchard:'fruit'} as const
+export const townStore=(t:FrontierTown):Exchange=>({
+  town:t.id,stock:{[specialty[t.culture]]:4},specialty:specialty[t.culture],exports:0,
+})
 export const STORE_LIMIT=9
 const normalOutput={period:900,units:1},charterOutput={period:300,units:2}
 export const localOutput=(chartered:boolean)=>chartered?charterOutput:normalOutput
@@ -79,7 +82,7 @@ export class Nations {
     this.frost=new Winterglass(b)
     this.hostCrown=new Charters(b)
     this.view={
-      stores:this.towns.map(t=>({town:t.id,stock:{[specialty[t.culture]]:4},specialty:specialty[t.culture],exports:0})),
+      stores:this.towns.map(townStore),
       riches:this.riches.view,princes:this.princes.view,rush:this.rush.view,frost:this.frost.view,crown:this.crown.view,
     }
   }

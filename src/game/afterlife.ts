@@ -34,7 +34,7 @@ export function mobileDead(m:Dead,bells:Bell[],seat:Side){
   return m.hp>0&&m.undead.ally&&(m.undead.captain??0)===seat&&!boundCaller(m,bells)
 }
 export type Rite='raise'|'burn'|'sever'|'recall'|'bite'|'bind'|'purify'|'return'|'claim'|'siphon'|'crush'|'beam'|'volley'|'call'|'sweep'|'grasp'|'build'|'fall'|'curse'|'ward'|'crown'|'shock'
-export type RiteCue=Vec & {kind:Rite; at:number; tx:number; ty:number; wind:number; live:number; radius:number; ally:boolean; source?:number}
+export type RiteCue=Vec & {kind:Rite; at:number; tx:number; ty:number; wind:number; live:number; radius:number; ally:boolean; source?:number; captain?:Side}
 export type UnlivingView={
   bells:Bell[]; graves:Grave[]; allies:Dead[]; cues:RiteCue[]; crown:CrownView
   /** Snapshot of actual army capacity, irrespective of first-life slots. */

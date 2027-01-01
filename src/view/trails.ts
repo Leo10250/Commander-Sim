@@ -236,7 +236,7 @@ export function kingdom(f: Frame, pinned?: string): Entry {
     const oath=j.heart?.coronation?.kind
     if(j.founding&&oath){
       const order=royalOrder(oath)
-      if(j.conquest){
+      if(j.conquest || j.peaceAt!==undefined){
         const goal=campaignGoal(f)
         return {...goal,story:goal.story+'\n'+home+' · '+districtName(oath)+' · R '+order.name+' · '+order.effect}
       }

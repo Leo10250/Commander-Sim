@@ -55,6 +55,9 @@
 }
 @media(max-width:760px) {
   #field-orders #road-modal .town-desk .by-place [data-cross-works] {min-height:42px}
+  #field-orders #road-modal .town-desk .by-place>nav:lang(zh):has(>button:nth-child(5):last-child) {
+    grid-template-columns:repeat(5,minmax(0,1fr))
+  }
   .by-place .local-group {gap:.2em .55em}
   .by-place .local-group small {flex:1 1 65%;font-size:.88em}
   .by-place .local-plots {grid-template-columns:repeat(2,minmax(0,1fr));gap:.44em}
@@ -88,7 +91,7 @@
 #field-orders #road-modal #office .work-tabs button:not(:hover,[aria-pressed=true]) {background:none}
 #road-modal #office .work-sites {display:flex;gap:.45em;overflow-x:auto}
 #road-modal #office .work-sites button {flex:1 0 4.2em}
-#road-modal #office .work-rows {max-height:none;gap:.65em}
+#road-modal #office .work-rows {gap:.65em}
 #field-orders #road-modal #office .work-rows [aria-pressed=true] :is(em,small) {color:var(--accent)}
 #road-modal #office .work-destinations {gap:.55em}
 #road-modal #office .work-destinations strong {color:#e8f1fa}
@@ -144,14 +147,12 @@
   #road-modal #office .work-links button {flex:1}
   #road-modal #office .work-policies {display:grid;grid-template-columns:1fr 1fr}
   #road-modal #office footer {display:none}
-  #road-modal #office .work-rows {min-height:8.9em}
   #app #hud #road-modal #office[data-section=build] .work-rows button {padding:.4em;min-height:5em}
   #app #hud #road-modal #office[data-section=build] .work-rows [data-art] {width:3.4em}
 }
 @media(max-height:650px) {
   #app #hud #road-modal .kingdom-desk #office {gap:.45em}
   #field-orders #road-modal #office .work-insight {padding:.55em .7em;gap:.1em}
-  #road-modal #office .work-rows {flex:none;min-height:0;max-height:38vh}
   #road-modal #office .work-bottom {gap:.45em}
   #road-modal #office footer {display:none}
 }
@@ -183,4 +184,75 @@
   #app #hud #road-modal #office.kingdom-build .work-rows [data-art] {display:none}
   #road-modal #office.kingdom-build .work-bottom {grid-area:3/2/5/3;margin-top:0;display:grid}
   #road-modal #office.kingdom-build .work-destinations {margin:0}
+}
+
+/* The embedded sheet has one vertical scroll surface. The field's compact
+   standalone office keeps its separate list and description scrollers. */
+#app #hud #road-modal .kingdom-desk #office {
+  overscroll-behavior-y:contain;overflow-anchor:none;scroll-padding-block:5px;
+  scrollbar-color:#637c94 transparent;
+}
+#app #hud #road-modal .kingdom-desk #office :is(.work-rows,.work-insight) {
+  overflow:visible;overscroll-behavior:auto;max-height:none;flex:none;min-height:0;
+}
+#app #hud #road-modal .kingdom-desk #office .work-sites:not([hidden]) {
+  display:flex;margin-inline:0;overscroll-behavior-x:contain
+}
+#road-modal #office .work-links {flex-wrap:wrap}
+#road-modal #office .work-insight {overflow-wrap:anywhere}
+#road-modal #office .work-rows button {scroll-margin-block:.35em}
+
+@media(min-width:761px) {
+  #app #hud #road-modal .kingdom-desk #office[data-mode=normal]:not(.kingdom-build,:has(.work-feedback button)) {
+    display:grid;align-content:start;align-items:center;
+    grid-template-columns:minmax(0,31fr) minmax(0,30fr) minmax(18em,39fr);
+    grid-template-rows:repeat(6,max-content);gap:.65em 1em;
+    & header {grid-area:1/1;flex-wrap:wrap;line-height:1.25}
+    & .work-policies {grid-area:1/2/2/-1;gap:.4em}
+    & .work-policies button {line-height:1.2;min-height:3.15em}
+    & .work-sites {grid-area:2/1/3/-1}
+    & .work-sites button {min-height:3.65em;padding:.25em .45em .4em}
+    & .work-site {grid-area:3/1/4/3;max-height:none;line-height:1.4}
+    & .work-tabs {grid-area:3/3}
+    & .work-banner {grid-area:4/1/5/3;justify-content:start;font-size:.92em}
+    & .work-rows {grid-area:5/1/6/3;align-self:start;gap:.5em}
+    & .work-bottom {
+      grid-area:4/3/6/-1;align-self:start;position:sticky;top:0;
+      display:flex;flex-direction:column;margin:0;gap:.65em;
+      border:1px solid #ffffff17;background:#0c1828;padding:.8em;border-radius:13px;
+    }
+    & .work-insight {padding:0;gap:.38em;line-height:1.38}
+    & .work-insight strong {display:block}
+    & .work-links {justify-content:stretch;gap:.4em}
+    & .work-links button {flex:1 1 auto;padding:.5em .75em;max-width:none}
+    & .work-details button {order:1;align-self:stretch}
+    & :is(footer,.work-feedback) {grid-area:6/1/7/-1}
+    &[data-section=all] .work-tabs {grid-column:1/-1}
+    &[data-section=build] .work-rows {grid-template-columns:repeat(2,minmax(0,1fr))}
+    &[data-section=build] .work-rows button {flex-direction:row;padding:.48em;justify-content:start;gap:.6em}
+    &[data-section=build] .work-rows [data-art] {width:3.4em;height:3em;flex:none}
+    &[data-section=build] .work-rows small {margin-left:auto}
+  }
+}
+@media(max-width:760px) {
+  #app #hud #road-modal .kingdom-desk #office [data-office^="pick/"] {min-height:44px}
+  #app #hud #road-modal .kingdom-desk #office .work-bottom {margin:0;min-height:auto}
+  #app #hud #road-modal .kingdom-desk #office .work-insight strong {display:block}
+  #app #hud #road-modal .kingdom-desk #office .work-links button {max-width:none;flex:1 1 auto}
+}
+@media(min-width:520px) and (max-width:760px) and (max-height:500px) {
+  #app #hud #road-modal .kingdom-desk #office[data-mode=normal]:not(.kingdom-build,:has(.work-feedback button)) {
+    display:grid;grid-template-columns:minmax(0,29fr) minmax(0,27fr) minmax(0,44fr);
+    grid-auto-rows:max-content;align-content:start;
+    & > * {grid-column:1/-1}
+    & header {grid-area:1/1;flex-direction:column;align-items:start;gap:0;font-size:.88em}
+    & .work-count {margin:0}
+    & .work-count button {padding-inline:.28em}
+    & .work-policies {grid-area:1/2/2/-1;display:flex}
+    & .work-site {grid-column:1/3;max-height:none}
+    & .work-tabs:not(:has([data-office=local])) {grid-column:3}
+    & .work-policies button {min-height:40px;line-height:1.15}
+    & .work-rows {grid-template-columns:repeat(2,minmax(0,1fr))}
+    &[data-section=all] .work-rows {grid-template-columns:minmax(0,1fr)}
+  }
 }

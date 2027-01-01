@@ -6,13 +6,17 @@ import { wildPlaces } from './wilderness'
 // Campaign v1 and v2 both number services by traversing a seeded world.
 // Reserve the retired references at their old positions in that traversal
 // only. The live world and new saves contain no instructor wagons.
-export function trainingLayout(game:Battle,older?:LegacyLayout):LegacyLayout{
+export function trainingLayout(game:Battle,older?:LegacyLayout,beforeRoyalCamp=false):LegacyLayout{
   const b=game.basin!,guilds=b.journey!.guilds,towns=b.frontier!.towns
+  // Versions 1 and 2 predate the extra household. Keep its new callbacks,
+  // but omit them while matching the old graph's seeded object numbers.
+  const extra=(o:object,k:string)=>beforeRoyalCamp&&o===b.frontier&&k==='royalHouseholds'
   const slots=Number(guilds.view.houses.some(q=>q.source!==undefined))+
     Number(towns.some(t=>t.culture==='forge')&&wildPlaces().some(p=>p.kind==='lair'))+
     Number(towns.some(t=>t.culture==='raider'&&t.id!==0&&dist2(game.heroes[0],t)>1300**2))
   return {
     visit(o,k,add){
+      if(extra(o,k))return
       if(o===guilds&&k==='roster'){
         add(new Set())
         add(new WeakMap())
@@ -22,7 +26,7 @@ export function trainingLayout(game:Battle,older?:LegacyLayout):LegacyLayout{
       else add(Reflect.get(o,k))
     },
     key:(o,k)=>older?.key(o,k)??k,
-    keep:(o,k)=>older?.keep(o,k)??false,
+    keep:(o,k)=>extra(o,k)||!!older?.keep(o,k),
     finish:()=>older?.finish()
   }
 }

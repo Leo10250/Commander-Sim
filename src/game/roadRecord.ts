@@ -10,7 +10,7 @@ export type HireIssue='camp'|'company'|'roster'|'reserves'|'recover'|'space'|'su
 export type RoadEvent =
   | import('./cityStates').CityReport
   | import('./stormRules').StormReport
-  | {kind:'victory';freed:number}
+  | {kind:'victory';freed:number;town?:number;captain?:import('./model').Side}
   | import('./peopleRules').PeopleNews
   | import('./estateRules').EstateNews
   | import('./tide').TideReport

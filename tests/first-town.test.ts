@@ -3,6 +3,7 @@ import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { healAmount, maxHealth } from '../src/game/vitals'
+import { patrolPosts } from '../src/game/workshop'
 import { pack, unpackSolo } from '../src/game/wire'
 
 function pledge(id = 0) {
@@ -111,13 +112,23 @@ test('Winning the fight at the square counts as a defense', () => {
 })
 
 test('Before coronation, workshop specialists wait for the player to hire them', () => {
-  const { j, t, advance } = pledge()
+  const { b, h, j, t, advance } = pledge()
   const workshops = j.guilds
   workshops.receive(t, 'stone')
   advance(480)
   const house=workshops.house(t.id)!
   assert.ok(house.established)
   assert.equal(j.followers, 1)
+  // A finished workshop cannot teach the commander an unseen specialty.
+  workshops.act(false)
+  assert.equal(house.made, 0)
+  const patrol=patrolPosts(j.wealth.riches.fields,j.unliving.view.bells).find(p=>p.role===house.unit)!
+  Object.assign(h,{x:patrol.x,y:patrol.y})
+  b.survey[0].refresh(b,0)
+  advance(12)
+  assert(workshops.observed().includes(house.unit))
+  assert.equal(j.followers, 1)
+  Object.assign(h,{x:t.x,y:t.y})
   workshops.act(false)
   assert.equal(j.followers, 2)
   assert.equal(house.made, 1)

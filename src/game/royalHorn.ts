@@ -1,4 +1,5 @@
 import type { Basin } from './basin'
+import { hostileCreatures, hostileGuard } from './cityWatch'
 import { TYPES } from './content'
 import { dist2, facing, type Vec } from './model'
 import { maxHealth } from './vitals'
@@ -54,7 +55,7 @@ export class Pursuit {
   private seek(){
     const b=this.b,h=b.game.heroes[0]
     let target:WarTarget|undefined,best=1
-    for(const p of [b.game.heroes[1],...b.units(1),...b.creatures]){
+    for(const p of [b.game.heroes[1],...b.units(1),...hostileCreatures(b,0)]){
       if(!p.hp||dist2(h,p)>420**2||!this.hostile(p))continue
       const wounded=fraction(p)
       if(wounded>=best||b.fight.blocked(h,p,0))continue
@@ -108,7 +109,7 @@ export class Pursuit {
     }
     const p=this.quarry.body
     if(this.quarry.life!==life(p)||!this.hostile(p)||dist2(h,p)>500**2||
-        'id'in p&&p.hp&&!this.b.creatures.includes(p))return this.end('expired')
+        'id'in p&&p.hp&&!this.b.creatures.includes(p)&&!hostileGuard(this.b,p,0))return this.end('expired')
     v.mark=point(p)
     if(p.hp&&now>=this.next)this.volley(p)
     return !!p.hp||this.end('slain')

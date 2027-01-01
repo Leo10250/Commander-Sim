@@ -10,6 +10,7 @@ for (const cn of [true, false]) {
         const u = b.journey.unliving
         u.view.graves.length = 0
         u.crown.take(h)
+        if (!u.rite(false,'throne')) throw new Error('The Crown must be accepted before invoking it')
         Object.assign(u.crown.view, { stage: 4, raised: 15 })
         for (let i = 0; i < 9; i++) u.remember(h, 'pike')
         h.invuln = 999

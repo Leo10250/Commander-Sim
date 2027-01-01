@@ -1,21 +1,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Battle } from '../src/game/battle'
+import { cityRelation, diplomacy, provokeCity } from '../src/game/cityStates'
 import { defaultPlan } from '../src/game/content'
 import type { LegionView } from '../src/game/legion'
 import { SIDES, type Side } from '../src/game/model'
 import type { MountainPass } from '../src/game/mountainPass'
 import type { Offensive } from '../src/game/offensive'
 import { pack, unpackExpedition } from '../src/game/wire'
+import { cityActions, cityBook, cityQuote, cityRoutes } from '../src/view/cityDiplomacy'
 import { supportRoutes, sharedLegion } from '../src/view/legionSupport'
 import { offensiveBlock } from '../src/view/offensiveBook'
 import { passCard } from '../src/view/passCards'
 import { pastTrail, tales, TrailTracker } from '../src/view/trails'
 import { withEscorts } from './fieldParty'
 
-function campaign(kingdoms?:'peace'|'war'){
+function campaign(kingdoms?:'peace'|'war',borderlands?:true){
   const game=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,
-    plans:[defaultPlan(),defaultPlan()],kingdoms},true)
+    plans:[defaultPlan(),defaultPlan()],kingdoms,borderlands},true)
   withEscorts(game)
   const frame=(seat:Side)=>game.asCaptain(seat,()=>{
     const f=unpackExpedition(pack(game))
@@ -30,6 +32,68 @@ function campaign(kingdoms?:'peace'|'war'){
   })
   return {game,frame}
 }
+
+test('city orders are bound to one set of terms, including a simultaneous co-ruler reply',()=>{
+  const {game,frame}=campaign(undefined,true)
+  const b=game.basin!,j=b.journey!,city=b.frontier!.towns.find(t=>t.city?.kind==='harbor')!
+  const state=cityRelation(city,0)!
+  assert.equal(cityBook(frame(0)),'')
+  assert.deepEqual(cityRoutes(frame(1)),[])
+  state.known=true
+  assert.deepEqual(cityActions(frame(1),city),[],'a neutral city cannot be attacked before founding')
+  const tracker=new TrailTracker()
+  tracker.select(cityRoutes(frame(1))[0])
+  j.founded=true
+  j.nations.crown.view.coins=24
+  const declaration=cityActions(frame(0),city)[0]
+  assert.equal(cityRoutes(frame(1))[0].action,declaration.id)
+  assert.ok(declaration.warning)
+  assert.equal(declaration.message?.type,'diplomacy')
+  assert.ok(provokeCity(b,city.id,0))
+  assert.equal(cityQuote(frame(1),declaration.id),undefined)
+  const pay=cityActions(frame(1),city)[0]
+  assert.equal(cityRoutes(frame(1))[0].action,pay.id)
+  assert.equal(pay.message?.type,'diplomacy')
+  const quote=cityQuote(frame(1),pay.id)!
+  assert.equal(quote.order.price,8)
+  assert.ok(diplomacy(b,quote.order))
+  assert.equal(cityQuote(frame(1),pay.id),undefined)
+  game.asCaptain(1,()=>diplomacy(b,quote.order))
+  assert.equal(j.nations.crown.view.coins,16)
+  assert.equal(state.state,'neutral')
+  const [offer]=cityActions(frame(0),city)
+  assert.equal(cityRoutes(frame(1))[0].action,offer.id)
+  assert.notEqual(offer.id,declaration.id)
+  assert.ok(diplomacy(b,cityQuote(frame(0),offer.id)!.order))
+  assert.equal(state.state,'war')
+  const [treaty]=cityActions(frame(1),city)
+  assert.match(treaty.id,/\/truce\//)
+  assert.ok(diplomacy(b,cityQuote(frame(1),treaty.id)!.order))
+  assert.equal(state.state,'neutral')
+  assert.equal(j.nations.crown.view.coins,0)
+  tracker.update(frame(1))
+  assert.equal(tracker.pinned,'city/'+city.id)
+  city.owner=0
+  tracker.update(frame(1))
+  assert.equal(tracker.pinned,undefined)
+})
+
+for(const mode of ['peace','war'] as const)test(mode+' · each kingdom discovers its own diplomatic offers',()=>{
+  const {game,frame}=campaign(mode,true)
+  const b=game.basin!,city=b.frontier!.towns.find(t=>t.city?.kind==='citadel')!
+  assert.ok(provokeCity(b,city.id,0))
+  assert.match(cityBook(frame(0)),/class="city-talk claim"/)
+  assert.equal(cityBook(frame(1)),'')
+  assert.equal(cityRoutes(frame(1)).length,0)
+  cityRelation(city,1)!.known=true
+  const guest=frame(1)
+  assert.match(cityBook(guest),/class="city-talk neutral"/)
+  const claim=cityActions(frame(0),city)[0]
+  assert.equal(claim.unavailable,true)
+  assert.equal(claim.message,undefined)
+  assert.match(claim.detail!,/8 coins|8 金币/)
+  assert.equal(cityQuote(guest,claim.id),undefined)
+})
 
 test('co-rulers can track a same-colour partner company without giving it an order',()=>{
   const {frame}=campaign()

@@ -3,10 +3,10 @@ import { healingField } from './supportArt'
 import { wildPlaces, wildTier, wildRecruits, wildReward, localStarfall, CLAIM_RADIUS, SPRING_RADIUS, WILD_AGGRO, type WildPlace, type WildState } from '../game/wilderness'
 import { CAMPS, FIELD, TILT, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
-import { online } from '../game/map'
+import { hasCamp, online } from '../game/map'
 import { say, join } from './insight'
 import { t } from '../i18n'
-import { chartTownColor, mapText, townPin } from './mapPlayers'
+import { chartTownColor, cityAnchor, mapText, townPin } from './mapPlayers'
 import { cityNews, cityStatus, knownTown, relations } from './citySigns'
 import { townName, townOwner } from './frontierText'
 import { playerColor, wildSeat } from './playerColors'
@@ -64,7 +64,7 @@ export function wildRewardText(f:Frame,s:Side,kind:Kind,trained?:number,relic=tr
   if (!trained && f.basin?.journey?.opening) return say(`${role} preparing to join`,`${role}正准备出发`)
   return say(`${role}s joined · ${trained}/${size}`,`${role}加入 · ${trained}/${size}`)
 }
-export const wildAt=(f:Frame,s:Side,p:Vec)=>wildPlaces().findIndex((q,i)=>
+export const wildAt=(f:Frame,s:Side,p:Vec)=>wildPlaces(f.basin).findIndex((q,i)=>
   !!f.basin?.wilderness?.[i] && dist2(q,p)<=CLAIM_RADIUS**2 && (visibility(f,s,q)>0||
     (!s&&!!relations(f.basin.frontier?.towns.find(t=>t.wild===i),f.basin.journey)?.known)))
 
@@ -74,7 +74,9 @@ function guarded(kind:Kind,state:WildState,live:boolean){
 // The last known camp still carries risk in fog. A visible breach or
 // a disabled bastion is a real opening and removes the warning.
 function campRisk(f:Frame,s:Side){
-  const e=foe(s), visibilityAtCamp=visibility(f,s,CAMPS[e])
+  const e=foe(s)
+  if(!hasCamp(f.basin,e))return false
+  const visibilityAtCamp=visibility(f,s,CAMPS[e])
   if(!visibilityAtCamp)return false
   if(visibilityAtCamp===1)return true
   if(f.exposed[e])return false
@@ -95,7 +97,7 @@ function otherClaim(f:Frame,s:Side,i:number){
 }
 
 export function wildReport(f:Frame,s:Side,i:number){
-  const p=wildPlaces()[i], v=f.basin!, d=v.wilderness![i]
+  const v=f.basin!, p=wildPlaces(v)[i], d=v.wilderness![i]
   const live=visibility(f,s,p)===2
   const t=v.teams[s]
   const other=live && otherClaim(f,s,i)
@@ -170,15 +172,28 @@ export function wildMarks(g:CanvasRenderingContext2D,f:Frame,s:Side,w:number,h:n
     ring(g,camp,CAMP_BOW_RANGE,sx,sy,danger,mini?1:2)
     g.setLineDash([])
   }
-  for(const [i,p] of wildPlaces().entries()){
+  for(const [i,p] of wildPlaces(v).entries()){
     const d=v.wilderness[i], seen=visibility(f,s,p)
     if(!d)continue
     const town=v.frontier?.towns.find(t=>t.wild===i)
     if(town?.city){
-      if(knownTown(f,town,s))townPin(g,f,town,p.x*sx,p.y*sy,mini?5:13)
+      if(!knownTown(f,town,s))continue
+      const x=p.x*sx,y=p.y*sy
+      const a=mini?{x,y}:cityAnchor(f,town,w,h)
+      if(Math.hypot(a.x-x,a.y-y)>1){
+        g.save()
+        g.beginPath();g.moveTo(x,y);g.lineTo(a.x,a.y)
+        g.strokeStyle=ink;g.lineWidth=4;g.stroke()
+        g.strokeStyle=chartTownColor(f,town);g.lineWidth=2;g.stroke()
+        g.restore()
+      }
+      townPin(g,f,town,a.x,a.y,mini?5:13)
       continue
     }
     if(!seen)continue
+    // The chart paints the keep in its ruler's colours. Its camp resource
+    // type would otherwise stamp a red raider flag over the captured town.
+    if(town?.royalCamp&&!mini)continue
     const live=seen===2,c=town ? chartTownColor(f,town) : color(f,i,p,d,s,live)
     const x=Math.round(p.x*sx),y=Math.round(p.y*sy)
     g.save()
@@ -243,7 +258,7 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     ring(g,camp,CAMP_BOW_RANGE,1,TILT,'#ff674fd4',2/z)
     g.setLineDash([])
   }
-  for(const [i,p] of wildPlaces().entries()){
+  for(const [i,p] of wildPlaces(v).entries()){
     const x=p.x*z+ox,y=p.y*TILT*z+oy,m=WILD_AGGRO*z
     if(x< -m||x>w+m||y< -m||y>h+m)continue
     const seen=visibility(f,s,p), d=v.wilderness[i]

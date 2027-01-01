@@ -47,6 +47,7 @@ import {
 } from './worksList'
 import {
   art,
+  commonRepair,
   destinations,
   eraLabel,
   leadCards,
@@ -61,9 +62,7 @@ import {
 } from './workCards'
 import { forecast } from './workForecast'
 import { raidLocations } from './raidMap'
-import { theme } from './homestead'
-import { thumbnail } from './scenery'
-import { showKingdom } from './construction'
+import { showKingdom, worksThumbnail } from './construction'
 import { t } from '../i18n'
 
 export { buildingTools } from './workCards'
@@ -261,7 +260,8 @@ export class Office {
     const top = el.scrollTop
     el.innerHTML = html
     for (const p of el.querySelectorAll<HTMLElement>('[data-art]')) {
-      p.innerHTML = thumbnail(p.dataset.art as Building, Number(p.dataset.side), Number(p.dataset.era), this.f?.basin && Number(p.dataset.side) >= 0 ? theme(this.f.basin.teams[Number(p.dataset.side)]) : null)
+      const owner = p.dataset.ownerSeat === undefined ? undefined : Number(p.dataset.ownerSeat) as Side
+      p.innerHTML = worksThumbnail(this.f!,p.dataset.art as Building,Number(p.dataset.side),Number(p.dataset.era),owner)
     }
     if (top) el.scrollTop = top
   }
@@ -275,6 +275,7 @@ export class Office {
     this.swap = -1
     this.current = this.task = undefined
     this.node('work-rows').scrollTop = 0
+    if (this.embedded) this.box.scrollTop = 0
   }
   close() {
     if (!this.open) return false
@@ -480,7 +481,7 @@ export class Office {
         this.go(all[(all.indexOf(this.site) + d + all.length) % all.length], this.tab)
       }
     } else if (code === 'PageUp' || code === 'PageDown') {
-      const description = this.node('work-details').firstElementChild
+      const description = this.embedded ? this.box : this.node('work-details').firstElementChild
       if (description)
         description.scrollTop += (code === 'PageUp' ? -1 : 1) * Math.max(16, description.clientHeight - 18)
     } else if (this.mode === 'explore') {
@@ -860,8 +861,9 @@ export class Office {
       : canBuild
         ? lineFor(f, s, i, this.tab, this.swap)
         : ''
-    this.patch('work-banner', kingdom ? say('Choose a building', '选择建筑') : hint)
-    this.patch('work-rows', list.map((row) => rowCard(f, s, row, row === chosen, all && !kingdom)).join(''))
+    const repairs = this.embedded && !all && this.tab === 'service' && commonRepair(list)
+    this.patch('work-banner', kingdom ? say('Choose a building', '选择建筑') : repairs || hint)
+    this.patch('work-rows', list.map((row) => rowCard(f, s, row, row === chosen, all && !kingdom, !!repairs)).join(''))
     if (kingdom) this.patch('work-destinations', chosen ? destinations(f, s, chosen) : '')
     if (ferry) this.ferry()
     else if (chosen) this.card(chosen)

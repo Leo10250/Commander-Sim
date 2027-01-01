@@ -1,3 +1,4 @@
+import { bankTalents } from './players'
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
@@ -20,6 +21,8 @@ async function head(page: Page) {
 test('replacing a backup switches between the original and expanded map in one tab', async ({ page }) => {
   test.skip(!!process.env.PLAY_URL, 'Needs local campaign checkpoint and disposable storage')
   const panel = page.locator('#campaign-backup')
+  // The restored homecoming hero may still have unspent skill points.
+  await bankTalents(page)
   const field = async () => {
     await expect(page.locator('#road-goal')).toBeVisible()
     return page.evaluate(async () => {
@@ -29,7 +32,7 @@ test('replacing a backup switches between the original and expanded map in one t
     })
   }
   const backup = async () => {
-    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Game menu' }).click()
     await act(page, 'saveLeave').click()
     await act(page, 'localSave').click()
     const download = page.waitForEvent('download')
@@ -57,7 +60,7 @@ test('replacing a backup switches between the original and expanded map in one t
     expect(await field()).toEqual(dimensions)
     if (file === old) {
       await expect(page.locator('#road-use')).toContainText('Captain Aldric')
-      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Game menu' }).click()
       await act(page, 'saveLeave').click()
     }
   }

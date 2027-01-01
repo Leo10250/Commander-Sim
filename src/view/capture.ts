@@ -103,7 +103,10 @@ export function captureReadout(f:Frame, target:FrontierTown | number, map=false)
     disputed?say('Rival in ring','对方也在争夺'):theirs?say('Other player claiming','对方正在占领'):
     short>0?site&&!commander?say('Bring '+short+' more','还差 '+short+' 人'):say('Enter ring','进入圈内'):
     say('Hold the ring','守住占领圈')
-  const note=join(label+here+'/'+need,enemy>0&&!resisted&&!guarded&&!disputed&&!theirs&&say('Guards ','守军 ')+enemy,action)
+  // A surplus is not an army-cap violation. Make the minimum explicit
+  // when a large column pours onto a flag that only needs a few troops.
+  const count=label+here+(here>need?say(' (min '+need+')','（至少 '+need+'）'):'/'+need)
+  const note=join(count,enemy>0&&!resisted&&!guarded&&!disputed&&!theirs&&say('Guards ','守军 ')+enemy,action)
   return {title,note,radius}
 }
 

@@ -72,7 +72,7 @@ export function phaseIcon(canvas: HTMLCanvasElement, stage: number, blood=false)
   }
   block(0, 23, 32, 1, '#142137')
 }
-type Card = { kind: 'era' | 'rank' | 'civilization' | 'world' | 'event' | 'home' | 'relief'; image?:string; color?:string; house?: 'wagon' | 'ashwick'; stage: number; title: string; line: string; event?: WorldEvent }
+type Card = { kind: 'era' | 'rank' | 'civilization' | 'world' | 'event' | 'home' | 'relief'; image?:string; color?:string; house?: 'wagon' | 'ashwick'; stage: number; title: string; line: string; event?: WorldEvent; enemyCamp?: true }
 export function wagonCard(v: BasinView, s: Side, claim: Rescue): Card | undefined {
   if (!rescuedBy(v, s, claim)) return
   const n = claim.riders.length
@@ -227,9 +227,11 @@ export class Signals {
       }
     }
     const before=last.teams[this.s]
+    const places=v.wilderness && wildPlaces(v)
     for(const [i,d] of (v.wilderness??[]).entries()){
-      const p=wildPlaces()[i]
-      if(!p || d.owner!==this.s || last.wilderness?.[i]?.owner===this.s || d.at<=prev.tick)continue
+      const p=places?.[i]
+      // A newly created royal town has its own victory banner.
+      if(!p || !last.wilderness?.[i] || d.owner!==this.s || last.wilderness[i].owner===this.s || d.at<=prev.tick)continue
       if(!this.s && v.journey?.realms?.otherWild.includes(i))continue
       const town=v.frontier?.towns.find(t=>t.wild===i)
       if(town){
@@ -264,7 +266,7 @@ export class Signals {
             say('+8 progress · M to send troops','文明进度 +8 · 按 M 派兵')})
     }
     if(!v.journey?.conquest&&team.sightedAt!==undefined && before.sightedAt===undefined)
-      this.stack.unshift({kind:'home',stage,image:thumbnail('capital',this.s?0:1,1),color:'#ffb483',
+      this.stack.unshift({kind:'home',stage,enemyCamp:true,image:thumbnail('capital',this.s?0:1,1),color:'#ffb483',
         title:say('Enemy camp located','发现敌方主营'),line:say('Breach the camp or destroy its bastion to halt volleys','突入主营或摧毁堡垒，阻止齐射')})
     const report=team.aftermath
     if(report?.name==='giants' && before.aftermath?.at!==report.at) {
@@ -315,7 +317,8 @@ export class Signals {
     if(this.active && ['home','world'].includes(this.active.kind) &&
       (team.phase>before.phase || team.era>before.era || team.mastery>before.mastery)) this.end=f.tick
     const valid = (card: Card) =>
-      !card.event || (card.event.serial === e?.serial && card.event.active === e.active)
+      (!card.enemyCamp || v.journey?.peaceAt===undefined) &&
+      (!card.event || (card.event.serial === e?.serial && card.event.active === e.active))
     if (this.active && (this.end <= f.tick || !valid(this.active))) {
       this.active = undefined
       this.wrap.hidden = true

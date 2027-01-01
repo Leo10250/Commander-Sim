@@ -1,4 +1,5 @@
 import type { Basin } from './basin'
+import { hostileCreatures } from './cityWatch'
 import { dist2, type Fighter, type Vec } from './model'
 import { enemyHeroes, enemyTroops } from './kingdomCombat'
 import { segment } from './weapons'
@@ -44,7 +45,7 @@ export function releaseBlades(b: Basin, h: Fighter, heavy: boolean) {
   const s = h.side, crown = b.teams[s].crown
   if (!crown || !h.hp || h.back) return
   const {hit,power} = bladeVolley(crown,h,heavy,b.game.tick,p=>b.fight.blocked(h,p,s))
-  for (const m of b.creatures) if (hit(m)) {
+  for (const m of hostileCreatures(b,s,b.game.ownerOf(h))) if (hit(m)) {
     const before = m.hp
     if (b.wild.damage(m, power, s, heavy, true)) h.kills++
     impact(b,h,m,before,'blade')

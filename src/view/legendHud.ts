@@ -146,7 +146,7 @@ export class LegendHud {
       this.primary = primary
       this.offer = undefined
       this.close()
-      const { name, short, power, effect } = details(id)
+      const { name, power, effect } = details(id)
       const special = primary ? ' + ' + synergyLabel(primary, zh) : ''
       const bonus = primary ? `<strong>${t(primary)}${special}</strong>${synergyText(primary,zh)}` : ''
       skill.hidden = false
@@ -155,7 +155,8 @@ export class LegendHud {
       skill.removeAttribute('aria-controls')
       skill.setAttribute('aria-label', `${name} · H · ${power}${special}`)
       skill.removeAttribute('title')
-      skill.innerHTML = `${crest(id)}<span>${short}</span><kbd>H</kbd>
+      const caption = power.replace(/^(Dawn|Sky)(?=fire|fall)/, '$1<wbr>')
+      skill.innerHTML = `${crest(id)}<span class="legend-name">${caption}</span><kbd>H</kbd>
         <span role="tooltip"><b>${name} · ${t(LEGEND_TROOP[id])}</b>
         <strong>H · ${power} · ${cooldown()}</strong>${effect}${bonus}</span>`
       skill.append(this.timer)

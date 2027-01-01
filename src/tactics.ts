@@ -1,5 +1,6 @@
 import { frontier, hiddenGoal, scoutPreview } from './exploration'
 import { visibility } from './game/vision'
+import { hasCamp } from './game/map'
 import { threatenedProducer } from './game/strategy'
 import { SHARES, type Assignment } from './game/content'
 import { CAMPS, dist2, foe, type Frame, type Side, type Vec } from './game/model'
@@ -103,8 +104,8 @@ class Tactics {
     this.targets = [
       ...v.sites,
       ...v.buildings.filter((p) => p.hp && !p.vacant && (!p.span || p.kind === 'gate')),
-      CAMPS[foe(s)],
-      CAMPS[s],
+      ...[foe(s),s].filter(side => hasCamp(v,side)).map(side => CAMPS[side]),
+      ...(v.frontier?.towns.filter(t => t.royalCamp) ?? []),
     ]
       .filter(p => visibility(f, s, p) === 2)
       .sort((a, b) => dist2(a, h) - dist2(b, h))
@@ -147,6 +148,7 @@ class Tactics {
   key(code: string) {
     if (!this.active) return false
     if (/^Arrow/.test(code)) {
+      if (!this.targets.length) return true
       const dir = code === 'ArrowLeft' || code === 'ArrowUp' ? -1 : 1
       this.cursor =
         (this.targets.length + (this.cursor < 0 ? (dir < 0 ? 0 : -1) : this.cursor) + dir) %

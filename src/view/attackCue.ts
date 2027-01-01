@@ -1,3 +1,4 @@
+import { alliedZone } from './playerColors'
 import { TYPES, type BashStyle, type Zone } from '../game/content'
 import { AXE, CHARGE_PREVIEW, CHARGE_TIME, MOVES, STAMINA, clamp, foe, inChop, isStrike, isWinding, type Fighter, type Frame, type Side } from '../game/model'
 import { affected } from '../game/skirmish'
@@ -48,7 +49,7 @@ export function escapeCue(f:Frame,me:Side):Cue|undefined{
   let name='',left=Infinity,total=0,threats=0
   let zone:Zone|undefined
   for(const z of f.basin?.zones??[]){
-    if(z.owner===me||z.kind==='ward'||z.kind==='shot'||z.kind==='arrow'||!affected(z,h))continue
+    if(alliedZone(f,me,z)||z.kind==='ward'||z.kind==='shot'||z.kind==='arrow'||!affected(z,h))continue
     threats++
     const ongoing=z.kind==='fire'||z.kind==='trap'
     if(ongoing?!!name:z.left>=left)continue

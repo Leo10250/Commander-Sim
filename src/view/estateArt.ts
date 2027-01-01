@@ -3,9 +3,10 @@ import type { Frame } from '../game/model'
 import type { Tradition } from '../game/founding'
 import { canvas, rect, oval, stamp, type Brush } from './art'
 import { shaft } from './frontierPeople'
+import type { BuildingTrim } from './townFlags'
 
-// Roof profile, stone, tile highlights, trim and crest travel together. The
-// menu and world draw the same sprite, including after a late coronation.
+// Keep the local profile, masonry and crest. Only the world layer wears
+// the current ruler's colours. Menu samples show the traditional tiles.
 type Colors={stone:string;edge:string;wood:string;roof:string;tile:string;light:string;trim:string;sign:string[]}
 const ink='#16192c', fire='#ffb843', cream='#fff1bb'
 const palettes:Record<Tradition,Colors>={
@@ -34,11 +35,12 @@ const portraits=new Map<string,string>()
 export const height=(kind:BuildingKind,level?:Upgrade)=>
   (kind==='tower'?49:kind==='farm'?33:39)+(rank(level)-1)*9
 
-export function buildingSprite(kind:BuildingKind,level:Upgrade|undefined,culture:Tradition){
-  const key=kind+'/'+(level??'I')+'/'+culture
+export function buildingSprite(kind:BuildingKind,level:Upgrade|undefined,culture:Tradition,dye?:BuildingTrim){
+  const key=kind+'/'+(level??'I')+'/'+culture+(dye?dye.base+dye.dark+dye.light:'')
   const known=sprites.get(key)
   if(known)return known
-  const g=canvas(96,84),c=palettes[culture],tier=rank(level)
+  const g=canvas(96,84),tier=rank(level)
+  const c=dye?{...palettes[culture],roof:dye.dark,tile:dye.base,light:dye.light}:palettes[culture]
   g.translate(48,71)
   const box=(x:number,y:number,w:number,h:number,color:string)=>rect(g,color,x,y,w,h)
   const frame=(x:number,y:number,w:number,h:number,color:string)=>{

@@ -1,14 +1,18 @@
 import type { Zone } from '../game/content'
-import { clamp } from '../game/model'
+import { clamp, type Side } from '../game/model'
 import { breathFan } from '../game/skirmish'
 import { STARFALL_RADIUS } from '../game/wilderness'
+import { effectColor } from './playerColors'
 import { canvas, rect, stamp, type Brush } from './art'
 
-// Allied weapons share the knight's blue enamel and brass trim. Leave gaps
-// in the outline and a clear centre for the units fighting on top of it.
-const ink='#151936', cobalt='#2144ac', blue='#437bff', sky='#83d9ff'
-const gold='#ffc049', ivory='#fff8c6', wash='#3570fd08'
-const paint={k:ink,d:cobalt,b:blue,s:sky,g:gold,w:ivory}
+// Leave gaps in the outline and a clear centre for the units fighting on top.
+const ink='#151936', gold='#ffc049', ivory='#fff8c6'
+const enamel={k:ink,d:'#2144ac',b:'#437bff',s:'#83d9ff',g:gold,w:ivory}
+function teamPaint(seat?:Side){
+  const dye=effectColor(seat)
+  return {...enamel,d:dye.dark,b:dye.base,s:dye.light}
+}
+const paints=[teamPaint(0),teamPaint(1),teamPaint()]
 const diamond=['...k...','..ksk..','.kswsk.','kswggbk','.kbgbk.','..kbk..','...k...']
 const star=['....k....','...kwk...','...kgk...','.kkgwgkk.','kwgwwwgwk','.kkgwgkk.','...kgk...','...kwk...','....k....']
 const arrow=['kbk.kbk','ksbkbsk','.ksbsk.','..kgk..','..kwk..','..kwk..','..kwk..',
@@ -34,9 +38,8 @@ const hammer=['...kkkkk...','..kgwwwgk..','kkkgggggkkk','kwssssssswk','ksbbgggbb
 
 const tau=2*Math.PI
 const dashes=[8,5]
-// Blue dashes with a brass fuse stay distinct from the solid red warnings.
-// Live ground remains blue and never suggests another impact.
-function outline(g:Brush,x:number,y:number,r:number,t:number,scale:number){
+// Dashes with a brass fuse stay distinct from the solid red warnings.
+function outline(g:Brush,x:number,y:number,r:number,t:number,scale:number,sky:string){
   const pixel=Math.min(1/scale,r/11)
   g.save()
   g.translate(x,y)
@@ -64,6 +67,16 @@ function outline(g:Brush,x:number,y:number,r:number,t:number,scale:number){
   g.restore()
 }
 
+// Equipment has already resolved. Use the friendly outline without a fuse.
+export function allyPulse(g:Brush,r:number,tilt:number,seat?:Side){
+  if(r<=0)return
+  g.save()
+  g.scale(1,tilt)
+  g.globalAlpha*=.72
+  outline(g,0,0,r,0,1,effectColor(seat).light)
+  g.restore()
+}
+
 function symbol(z:Zone){
   switch(z.kind){
     case 'shell': return z.trail==='fireDrake'||z.trail==='sunwing'?z.trail:'shell'
@@ -78,13 +91,14 @@ const icons:Record<SymbolKind,string[]>={
   trap:diamond,spell:star,sunwing:star,volley:arrow,dive:wing,meteor:star,
   fireDrake:flame,fire:flame,towerShot:rook,shell,titan:fist,troll:club,slam:hammer,
 }
-const arms=new Map<SymbolKind,HTMLCanvasElement>()
-function emblem(g:Brush,kind:SymbolKind,r:number,scale:number,dy:number){
-  let image=arms.get(kind)
+const arms=new Map<string,HTMLCanvasElement>()
+function emblem(g:Brush,kind:SymbolKind,r:number,scale:number,dy:number,paint:typeof enamel){
+  const key=kind+paint.b
+  let image=arms.get(key)
   if(!image){
     const mark=icons[kind],tile=canvas(mark[0].length,mark.length)
     stamp(tile,mark,0,0,paint)
-    arms.set(kind,image=tile.canvas)
+    arms.set(key,image=tile.canvas)
   }
   const size=Math.min(r*.34,16/scale)/Math.max(image.width,image.height)
   const w=image.width*size,h=image.height*size
@@ -98,7 +112,8 @@ const head=['kk.......','kwkk.....','kgwwkk...','.kggwwkk.','..kggggwk',
 
 // Draw into a single scratch canvas so angled tracks have no seams.
 let strip:Brush|undefined
-function lane(g:Brush,z:Zone,t:number,scale:number,quiet:boolean){
+function lane(g:Brush,z:Zone,t:number,scale:number,quiet:boolean,paint:typeof enamel){
+  const {s:sky,d:cobalt,b:blue}=paint,wash=blue+'08'
   const dx=z.tx-z.x,dy=z.ty-z.y,length=Math.hypot(dx,dy)
   const r=clamp(Math.round(z.radius/Math.max(2,1.2/scale)),7,24)
   const n=clamp(Math.round(length*r/z.radius),length?1:0,264)
@@ -162,24 +177,25 @@ function lane(g:Brush,z:Zone,t:number,scale:number,quiet:boolean){
 }
 
 // Caller has already applied the ground projection.
-export function allyTell(g:Brush,z:Zone,scale:number,quiet:boolean){
+export function allyTell(g:Brush,z:Zone,scale:number,quiet:boolean,multiplayer=false){
+  const paint=multiplayer?paints[z.captain??2]:enamel
   if(z.radius<=0)return
   const t=clamp(1-z.left/z.total,0,1)
   g.save()
   g.imageSmoothingEnabled=false
-  if(z.kind==='charge'||z.kind==='beam'||z.kind==='bolt')lane(g,z,t,scale,quiet)
+  if(z.kind==='charge'||z.kind==='beam'||z.kind==='bolt')lane(g,z,t,scale,quiet,paint)
   else{
     const kind=symbol(z)
     if(kind){
       const ongoing=kind==='fire'||kind==='trap'
       if(kind==='fireDrake'){
         const fan=breathFan(z)
-        for(let i=1;i<fan.length;i++)outline(g,fan[i].x,fan[i].y,fan[i].radius,t,scale)
+        for(let i=1;i<fan.length;i++)outline(g,fan[i].x,fan[i].y,fan[i].radius,t,scale,paint.s)
       }
-      outline(g,z.tx,z.ty,z.radius,ongoing?0:t,scale)
+      outline(g,z.tx,z.ty,z.radius,ongoing?0:t,scale,paint.s)
       if(scale*z.radius>28){
         g.translate(z.tx,z.ty)
-        emblem(g,kind,z.radius,scale,!quiet&&kind==='volley'?t-.5:0)
+        emblem(g,kind,z.radius,scale,!quiet&&kind==='volley'?t-.5:0,paint)
       }
     }
   }

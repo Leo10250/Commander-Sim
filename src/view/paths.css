@@ -38,6 +38,14 @@
 #paths article header b {font-size:1.32em;font-weight:900}
 #paths article header .ico {width:1.65em;height:1.65em}
 #paths article header small {font-size:.93em;color:#b0cce0;font-weight:700;margin-right:auto}
+#field-orders #paths-export {color:#adddf7;background:#172c41}
+@media(pointer:coarse) {
+  #field-orders #paths header>button {min-height:44px;min-width:44px}
+}
+@media(max-width:420px) {
+  #field-orders #paths header>button {font-size:13px;padding-inline:.55em}
+  #paths-close kbd {display:none}
+}
 #paths #roll-key {color:#ffdb84;border:1px solid #cf994f}
 #paths #walk-key,#paths #walk-track {color:#d8f68a;border:1px solid #87b674}
 #paths #harvest-key,#paths #harvest-track {color:#a5f5ff;border:1px solid #58c7da}

@@ -5,7 +5,7 @@ import type { Family, Structure, Zone } from '../game/content'
 import { colors, lights, oval, rect, type Brush } from './art'
 import { npc } from './npcArt'
 import { postSeat } from './playerColors'
-import { drapery } from './townFlags'
+import { buildingTrim } from './townFlags'
 
 const ink = '#201b33',
   gold = '#ffbd46',
@@ -111,8 +111,9 @@ export function crown(
   clock: number,
   quiet: boolean,
   seat?: Side,
+  shared = false,
 ) {
-  const trim = seat === undefined ? undefined : drapery(seat)
+  const trim = seat === undefined ? undefined : buildingTrim(side, seat, shared)
   const team = trim?.base ?? colors[side],
     shine = trim?.light ?? lights[side]
   const box = (x: number, y: number, w: number, h: number, c: string) => rect(g, c, x, y, w, h)
@@ -126,29 +127,29 @@ export function crown(
       stroke(g, d * 6, -2, d * 12, -17, ink, 5)
       stroke(g, d * 6, -2, d * 12, -17, gold, 2.5)
       box(12 * d - 1, -19, 3, 4, sun)
-      if (wind) stroke(g, 12 * d, -17, 0, y, cyan, wind * 2)
+      if (wind) stroke(g, 12 * d, -17, 0, y, shine, wind * 2)
     }
     for (let j = -9; j <= 9; j++) {
       const w = Math.floor((9 - Math.abs(j)) * 0.69)
       box(-w - 1, y + j, 2 * w + 3, 1, ink)
-      box(-w, y + j, 2 * w + 1, 1, '#4269dc')
-      box(-w, y + j, w + 1, 1, cyan)
+      box(-w, y + j, 2 * w + 1, 1, team)
+      box(-w, y + j, w + 1, 1, shine)
     }
     box(-1, y - 5, 1, 10, sun)
     g.beginPath()
     const spin = clock * 0.055
     g.ellipse(0, y + 2, 14, 4, -0.22, spin, spin + 5.1)
     g.lineWidth = 1.5
-    g.strokeStyle = cyan
+    g.strokeStyle = shine
     g.stroke()
     if (!quiet && wind) {
       for (let n = 0; n < 5; n++) {
         const a = (n * tau) / 5 + wind * 1.8
         const r = 23 - 16 * wind
-        box(r * Math.cos(a) - 1, y + r * Math.sin(a) - 1, 3, 3, cyan)
+        box(r * Math.cos(a) - 1, y + r * Math.sin(a) - 1, 3, 3, shine)
       }
     }
-    gleam(g, 0, y, cyan, 4 + wind * 7 + flash * 10)
+    gleam(g, 0, y, shine, 4 + wind * 7 + flash * 10)
   } else if (family === 'industry') {
     oval(g, ink, 0, -6, 12, 10)
     oval(g, '#676778', 0, -6, 10, 8)
@@ -204,7 +205,7 @@ export function crown(
     g.clip()
     npc(g, bone ? 'orcHunter' : 'archer', {
       x: 0, y: 0, dir: 0, moving: false, seed: side, time: clock, quiet,
-      palette: side ? 'red' : 'blue',
+      palette: side ? 'red' : shared ? 'shared' : seat === 1 ? 'guest' : seat === 0 ? 'host' : 'blue',
     })
     g.restore()
     g.save()
@@ -231,7 +232,7 @@ export function crown(
     g.restore()
   }
   box(-14, -2, 28, 4, ink)
-  box(-13, -2, 26, 2, family === 'arcane' ? cyan : gold)
+  box(-13, -2, 26, 2, family === 'arcane' ? shine : gold)
   box(-5, 0, 10, 5, team)
   box(-3, 1, 6, 2, shine)
 }
@@ -539,7 +540,8 @@ export function siegeArt(
     if (f.heroes.some((h) => h.hp && Math.abs(h.x - p.x) < 37 && Math.abs((h.y - p.y) * TILT + height) < 37))
       g.globalAlpha *= 0.4
     g.scale(mountScale, mountScale)
-    crown(g, p.owner, family, team.era, facing, a, quiet ? 0 : f.tick + sub, quiet, f.partner ? postSeat(v,index) : undefined)
+    crown(g, p.owner, family, team.era, facing, a, quiet ? 0 : f.tick + sub, quiet,
+      f.partner ? postSeat(v,index) : undefined, !!v.journey?.company && !v.journey.realms)
     g.restore()
     if (z) flight(g, path, family, a, quiet, p.owner===me)
   }

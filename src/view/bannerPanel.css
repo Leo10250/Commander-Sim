@@ -294,4 +294,11 @@
   #app #hud.directing #field-orders.banner-open .command-receipt {
     max-width:100%;font-size:1em;line-height:1.2;text-wrap:balance;
   }
+  /* Keep new discoveries below the zoom controls, clear of both tabs. */
+  #app:has(#hud.directing #field-orders) #reward-ticker {
+    top:calc(var(--safe-t) + 101px);right:calc(var(--safe-r) + 7px);left:auto;bottom:auto;
+    width:84px;grid-template-columns:minmax(0,1fr);
+    & > div {max-width:100%;flex-direction:column;gap:3px;text-align:center;padding:5px 4px}
+    & div > span {border:0;padding:0;justify-content:center}
+  }
 }

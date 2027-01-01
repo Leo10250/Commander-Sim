@@ -65,14 +65,19 @@ export function heroPin(g: Brush, x: number, y: number, color: string, radius = 
   g.restore()
 }
 
-export function otherPin(g: Brush, f: Frame, at: Vec, hero: Vec, radius = 9) {
-  let { x, y } = at
+function otherAnchor(f:Frame,at:Vec,hero:Vec,radius:number) {
   const space = radius * 2 + 4
-  if (f.heroes[0].hp && Math.hypot(x-hero.x,y-hero.y) < space) {
+  if (!f.heroes[0].hp || Math.hypot(at.x-hero.x,at.y-hero.y) >= space) return at
+  const dir = f.heroes[0].x < FIELD.width / 2 ? 1 : -1
+  return {x:hero.x + dir * space,y:at.y}
+}
+
+export function otherPin(g: Brush, f: Frame, at: Vec, hero: Vec, radius = 9) {
+  const point=otherAnchor(f,at,hero,radius)
+  const { x, y } = point
+  if (point!==at) {
     // Both captains can stand at the same flag. Connect the displaced
     // diamond to the actual position without moving either hit target.
-    const dir = f.heroes[0].x < FIELD.width / 2 ? 1 : -1
-    x = hero.x + dir * space
     g.save()
     g.beginPath()
     g.moveTo(at.x, at.y)
@@ -86,7 +91,7 @@ export function otherPin(g: Brush, f: Frame, at: Vec, hero: Vec, radius = 9) {
     g.restore()
   }
   partnerPin(g, x, y, radius, partnerSeat(f))
-  if (f.basin?.journey?.realms?.mode !== 'war') return
+  if (f.basin?.journey?.realms?.mode !== 'war') return { x, y }
   g.save()
   g.translate(Math.round(x + radius * .8), Math.round(y - radius * .8))
   g.beginPath()
@@ -99,6 +104,24 @@ export function otherPin(g: Brush, f: Frame, at: Vec, hero: Vec, radius = 9) {
   g.lineWidth = 2
   g.stroke()
   g.restore()
+  return { x, y }
+}
+
+// Keep the crest visible during a siege. The campaign chart uses this
+// same anchor for drawing, label placement and pointer selection.
+export function cityAnchor(f:Frame,town:FrontierTown,w:number,h:number){
+  const project=(p:Vec)=>({x:p.x*w/FIELD.width,y:p.y*h/FIELD.height})
+  const center=project(town),hero=project(f.heroes[0]),partner=chartPartner(f)
+  const pins=f.heroes[0].hp?[hero]:[]
+  if(partner)pins.push(otherAnchor(f,project(partner),hero,11))
+  if(f.heroes[1].hp&&visibility(f,0,f.heroes[1])===2)pins.push(project(f.heroes[1]))
+  const clear=({x,y}:Vec)=>pins.every(p=>Math.hypot(p.x-x,p.y-y)>=30)
+  if(clear(center))return center
+  for(const [dx,dy] of [[0,-34],[0,34],[-34,0],[34,0],[-26,-26],[26,-26],[-26,26],[26,26]]){
+    const x=center.x+dx,y=center.y+dy
+    if(x>=18&&x<w-19&&y>=19&&y<h-18&&clear({x,y}))return {x,y}
+  }
+  return center
 }
 
 export function chartTownColor(f: Frame, town: FrontierTown) {

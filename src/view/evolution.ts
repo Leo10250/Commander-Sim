@@ -3,7 +3,7 @@ import type { Trail } from '../game/atlas'
 import { visibility } from '../game/vision'
 import { Container, Sprite, Texture } from 'pixi.js'
 import { CAMPS, MID, SIDES, TILT, type Frame, type Side, type Vec } from '../game/model'
-import { town, techLevel, workingTech } from '../game/map'
+import { hasCamp, town, techLevel, workingTech } from '../game/map'
 import { activity } from '../game/activity'
 import { ECONOMY, type Structure, type Family, type Path } from '../game/content'
 import {
@@ -36,6 +36,7 @@ import { roads } from './basinTerrain'
 import { sectors } from './territory'
 import { travel, wagonRoad, type Journey } from './wagonRoads'
 import { tile } from './roadArt'
+import { siteSeat } from './playerColors'
 import { districtKind, masonry } from './cityKit'
 import { materials } from './legendArt'
 
@@ -78,18 +79,27 @@ function farm(g: Brush, seed: number) {
   }
 }
 
+// Keep the blue of a player's district distinct from a rival's storm
+// clouds and frost. These colours only affect streets and their inlays.
+const rivalStreets = {
+  ...materials,
+  storm: { d: '#352a45', h: '#d0accd', a: '#fff3b4', soil: '#51425b', road: '#785b76' },
+  frost: { d: '#594d56', h: '#edf4ee', a: '#ffffff', soil: '#9b999d', road: '#c1bfc1' },
+}
+const streetTint = (style: Style) => style.legend && (style.s ? rivalStreets : materials)[style.legend]
+
 // A tapered edge returns to the original terrain before the river or forest.
 function districtFloor(g: Brush, style: Style, home: boolean) {
   if (!style.era && !style.legend) return
   const type = districtKind(style.era, style.path ?? style.family)
   const r = random(style.seed)
-  const tint = style.legend && materials[style.legend]
+  const tint = streetTint(style)
   const [base, shadow, spark] = tint ? [tint.soil,tint.d,tint.a] : {
     stone: ['#718f66', '#446447', '#bae592'],
     wood: ['#b09149', '#79532c', '#ffcb6d'],
     industry: ['#826956', '#503b38', '#c19a6c'],
-    alien: ['#344b60', '#223352', '#55c7cd'],
-    arcane: ['#305972', '#213752', '#81dbdd'],
+    alien: style.s ? ['#394f49', '#233834', '#73d6a8'] : ['#344b60', '#223352', '#55c7cd'],
+    arcane: style.s ? ['#5e4465', '#402b49', '#e5afde'] : ['#305972', '#213752', '#81dbdd'],
     savage: ['#9b5f39', '#623b32', '#eab452'],
   }[type]
   const wide = home ? 164 : 149,
@@ -120,13 +130,13 @@ function paving(g: Brush, style: Style) {
   const tile = canvas(80, 60),
     r = random(style.seed)
   const t = districtKind(style.era, style.path ?? style.family)
-  const tint = style.legend && materials[style.legend]
+  const tint = streetTint(style)
   const [bed, slab, top] = tint ? [tint.d,tint.road,tint.h] : {
     wood: ['#c9905d', '#e1ba75', '#efcf85'],
     stone: ['#968471', '#cebd98', '#f3e3bd'],
     industry: ['#443c40', '#786964', '#ac9981'],
-    alien: ['#27394c', '#527392', '#83abbd'],
-    arcane: ['#424769', '#71779f', '#abb8d7'],
+    alien: style.s ? ['#293d38', '#58796b', '#99bca6'] : ['#27394c', '#527392', '#83abbd'],
+    arcane: style.s ? ['#543e5b', '#906e92', '#d3b2ce'] : ['#424769', '#71779f', '#abb8d7'],
     savage: ['#68352e', '#b17c58', '#edb87b'],
   }[t]
   rect(tile, bed, 0, 0, 80, 60)
@@ -146,8 +156,8 @@ function paving(g: Brush, style: Style) {
 }
 
 function inlay(g: Brush, px: number, py: number, nx: number, ny: number, t: number, style: Style) {
-  if(style.legend) {
-    const m=materials[style.legend]
+  const m = streetTint(style)
+  if(m) {
     for(const sign of [-1,1]){
       const x=px+sign*nx*9, y=py+sign*ny*9
       rect(g,m.d,x-1,y-1,4,4)
@@ -522,7 +532,8 @@ export class Districts extends Container {
   }
 
   private roads(f: Frame, me: Side, ox: number, oy: number, z: number, w: number, h: number, quiet: boolean) {
-    const sites = f.basin!.sites,
+    const view = f.basin!,
+      sites = view.sites,
       atlas = this.atlas!.road
     const visible = (x: number, y: number) => x > -50 && x < w + 50 && y > -40 && y < h + 72
     const culture = f.basin!.teams[me].primary
@@ -566,7 +577,13 @@ export class Districts extends Container {
         if (!visible(x, y)) continue
         const scale = Math.max(1, z * 1.55)
         const reverse = post.x > MID.x
-        this.place(atlas[p.owner < 0 ? tile.neutral : tile.owned + p.owner], x, y, scale, 1, reverse)
+        let marker = p.owner < 0 ? tile.neutral : tile.owned + p.owner
+        const seat = f.partner && siteSeat(view, site)
+        if (seat !== undefined) {
+          if (!view.journey?.realms) marker = tile.shared
+          else marker = visibility(f, me, p) === 2 ? tile.captain + seat : tile.neutral
+        }
+        this.place(atlas[marker], x, y, scale, 1, reverse)
         if (p.contested) this.place(atlas[tile.disputed], x, y, scale, 1, reverse)
       }
       if (p.name !== 'wagon') continue
@@ -701,7 +718,7 @@ export class Districts extends Container {
           )
         }
       }
-      for (const s of SIDES) parcel(CAMPS[s], s, -1 - s)
+      for (const s of SIDES) if (hasCamp(view, s)) parcel(CAMPS[s], s, -1 - s)
       for (let i = 0; i < view.sites.length; i++) {
         const site = view.sites[i]
         if (site.owner !== -1 && town(site) && !view.frontier?.towns.some(t=>t.site===i)) parcel(site, site.owner, i)

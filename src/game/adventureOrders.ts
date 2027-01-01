@@ -121,7 +121,7 @@ export function guestOrder(raw: unknown, game: Battle): raw is Control {
       const o=m.order
       if(!j.opening||!o||typeof o!=='object'||Array.isArray(o))return false
       if(o.action==='raid')return (o.city===undefined?Object.keys(o).length===6&&o.revision===undefined:
-        Object.keys(o).length===8&&town(o.city)&&Number.isSafeInteger(o.revision)&&o.revision!>=0)&&
+        Object.keys(o).length===8&&town(o.city)&&Number.isSafeInteger(o.revision)&&(o.revision??-1)>=0)&&
         index(o.merchant,j.nations.princes.view.merchants.length)&&
         Number.isSafeInteger(o.voyage)&&o.voyage>=0&&town(o.from)&&town(o.town)&&o.from!==o.town&&
         goods.includes(o.cargo)&&o.cargo!=='quiver'

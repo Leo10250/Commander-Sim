@@ -111,8 +111,10 @@ test('a loan survives loading, as does the ability to lend previously collected 
 for(const kingdoms of [undefined,'peace','war'] as const){
   test('guest gear stays with its owner in '+(kingdoms??'a shared kingdom'),()=>{
     const {g,b,j,h,captain:host,prepare}=campaign({expedition:true,kingdoms})
-    const guest=g.captain(1),u=b.units(0).find(q=>q.hp&&q.captain===1)!
     prepare()
+    const guest=g.captain(1)
+    assert.ok(g.asCaptain(1,()=>j.join(guest,'archer')))
+    const u=b.units(0).find(q=>q.hp&&q.captain===1)!
     Object.assign(u,{merit:10,x:guest.x+25,y:guest.y})
     j.treasures.award('vortex',guest)
     j.treasures.award('vein',h)

@@ -16,6 +16,9 @@ test('the first guest frame validates its own map size before switching terrain 
       seed:351,growth:true,adventure:true,opening:true,expedition:true,borderlands,
       plans:[defaultPlan(),defaultPlan()],
     },true)
+    // Keep the rival inside this battlefield but beyond a smaller guest
+    // map regardless of where future world generators put the camps.
+    game.heroes[1].y=FIELD.height-40
     const summary = game.withPartner(()=>game.summary())
     const outside = { ...summary.partner!, x:FIELD.width+1 }
     return {
@@ -29,7 +32,7 @@ test('the first guest frame validates its own map size before switching terrain 
   assert.equal(atlas.seed,77)
   assert.deepEqual(FIELD,CLASSIC_FIELD)
   const guest=unpackExpedition(large.first)
-  assert.ok(guest.heroes[1].y>CLASSIC_FIELD.height)
+  assert.equal(guest.heroes[1].y,BORDERLANDS_FIELD.height-40)
   assert.deepEqual(FIELD,BORDERLANDS_FIELD)
   assert.throws(()=>unpackExpedition(small.invalid),/Bad world frame/)
   assert.deepEqual(FIELD,BORDERLANDS_FIELD)

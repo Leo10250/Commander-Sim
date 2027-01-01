@@ -268,7 +268,13 @@ export function installKingsRoad(towns:FrontierTown[],links:number[][],expandedT
     }else if(!roads.some(t=>{
       const p=t.points[0],q=t.points.at(-1)
       return p===a&&q===b||p===b&&q===a
-    }))add(radius,bankRoad(a,b))
+    })){
+      const route=bankRoad(a,b)
+      // The royal market road already exists before the camp falls. Its
+      // civilian endpoint is always the town appended after the seeded ones.
+      if(a===CAMPS[1]&&b===atlas.sites[1])register(towns.length,towns.find(t=>t.site===1)!.id,route)
+      add(radius,route)
+    }
   }
   layRoads(roads,towns)
 }

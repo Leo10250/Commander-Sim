@@ -1,6 +1,7 @@
 import { arms, type Hybrid } from '../game/diaspora'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import { gait } from './fieldPose'
+import { companyPaint, type CompanyDye } from './companyArt'
 import { stroke } from './unlivingFigures'
 
 // Workshop art is drawn at portrait resolution. Fit its wearer to the
@@ -15,7 +16,7 @@ export const kinSize = {
   glass:fieldSize(51,44,.66),mercy:fieldSize(51,46,.66),bolt:fieldSize(59,40,.66),warden:fieldSize(48,46,.66)
 }
 
-type Pose={face?:number;moving?:boolean;wind?:number;attack?:boolean;veteran?:boolean;enemy?:boolean;hit?:boolean;seed?:number;quiet?:boolean}
+type Pose={face?:number;moving?:boolean;wind?:number;attack?:boolean;veteran?:boolean;enemy?:boolean;dye?:CompanyDye;hit?:boolean;seed?:number;quiet?:boolean}
 const {sin,cos,round,abs,PI}=Math,turn=2*PI
 const ink='#17132f',sun='#ffca4d',honey='#fff898',bronze='#ac522c',cream='#fff8d6'
 const white='#fffefa',ice='#70f1ff',mint='#5dffb3',orchid='#ff77dc'
@@ -26,7 +27,11 @@ const neutral={
   i:'#3056e1',u:'#281b53',e:mint,h:'#36ae8b',j:'#15706e',l:'#8dd242',f:'#ffff8a',
 }
 type Livery=typeof neutral
-const palette=(enemy:boolean):Livery=>enemy?{...neutral,i:'#c12744',t:'#ff9071'}:neutral
+function palette(dye?:CompanyDye):Livery {
+  if(dye===undefined)return neutral
+  const c=companyPaint(dye)
+  return {...neutral,i:c.base,t:c.light}
+}
 function set(g:Brush,x:number,y:number,rows:string[],p:Livery){
   stamp(g,rows,round(x),round(y),p)
 }
@@ -157,26 +162,35 @@ const forgeScale={
   o:'#2268a2',g:'#4fcde7',y:'#a3ffff',w:white,f:'#63fff1',e:'#25b7f6',
 }
 
-// Wing beats are independent of aim, attack and livery. Reuse the eight
-// poses per side and material even when a fresh rider sprite is needed.
-const wingFrames:HTMLCanvasElement[]=[]
-function wing(target:Brush,x:number,y:number,frame:number,metal:boolean,far:boolean){
-  const key=frame+(far?8:0)+(metal?16:0)
+function scales(metal:boolean,dye?:CompanyDye) {
+  const skin=metal?forgeScale:emberScale
+  if(dye===undefined)return skin
+  const c=companyPaint(dye)
+  return {...skin,d:'#302537',b:c.dark,r:c.base,m:c.light,h:metal?white:cream,l:white,
+    o:metal?slate:bronze,g:metal?silver:sun,y:metal?white:honey,e:metal?mint:flame}
+}
+
+// Rider changes and wing beats are independent. Both caches need the dye.
+const wingFrames=new Map<string,HTMLCanvasElement>()
+function wing(target:Brush,x:number,y:number,frame:number,metal:boolean,far:boolean,dye?:CompanyDye){
+  const key=[frame,far,metal,dye].join('/')
   const base=far?5:49
-  if(!wingFrames[key]){
+  let image=wingFrames.get(key)
+  if(!image){
     const g=canvas(54,84)
     g.translate(base,58)
     if(!far)g.scale(-1,1)
-    wingPose(g,frame*turn/8,metal,far)
-    wingFrames[key]=g.canvas
+    wingPose(g,frame*turn/8,metal,far,dye)
+    image=g.canvas
+    wingFrames.set(key,image)
   }
-  target.drawImage(wingFrames[key],x-base,y-58)
+  target.drawImage(image,x-base,y-58)
 }
 
 // The elbow leads the tips by part of a beat. Fan the fingers out from
 // the wrist and draw each taut membrane in two halves with a scalloped edge.
-function wingPose(g:Brush,a:number,metal:boolean,far:boolean){
-  const c=metal?forgeScale:emberScale
+function wingPose(g:Brush,a:number,metal:boolean,far:boolean,dye?:CompanyDye){
+  const c=scales(metal,dye)
   const flap=sin(a+.7),bend=sin(a+.2)
   const lift=round(35-flap*(far?9:11)),reach=round((far?8:13)+flap*3)
   const tip=round((far?27:41)-flap*2),drop=round(bend*6)-lift-(far?4:0)
@@ -184,9 +198,7 @@ function wingPose(g:Brush,a:number,metal:boolean,far:boolean){
   const ends=far
     ? [[tip,drop+12],[tip,drop+24],[tip-7,drop+32],[tip-18,drop+35],[0,0]]
     : [[tip,drop+9],[tip+1,drop+23],[tip-7,drop+35],[tip-21,drop+40],[0,0]]
-  const light=metal?(far?'#537aa6':'#56d5e6'):(far?'#d13c39':'#ffb545')
-  const shade=metal?(far?'#293962':'#26518b'):(far?'#74223e':'#ab2340')
-  const mid=metal?(far?'#375789':'#2c8fc9'):(far?'#a32c40':'#fb5b2e')
+  const light=far?c.r:c.m,shade=far?c.d:c.b,mid=far?c.b:c.r
   const edge=[round((reach+tip)*.5)+1,-lift-2,tip-5,drop+3]
   const arc=[[7,0],[5,4],[3,6],[0,8]]
   sail(g,shade,...palm,...edge,...ends[0])
@@ -264,10 +276,10 @@ function dragonHead(g:Brush,c:typeof emberScale,x:number,y:number,open:number){
   ],x-14,y-19,c)
 }
 
-function dragon(g:Brush,p:Livery,frame:number,q:number,attack:boolean,metal:boolean){
+function dragon(g:Brush,p:Livery,frame:number,q:number,attack:boolean,metal:boolean,dye?:CompanyDye){
   const a=frame*turn/8
   const y=-25+round(sin(a)*3)-round(q*3)+(attack?5:0)
-  const c=metal?forgeScale:emberScale
+  const c=scales(metal,dye)
   const headX=26+(attack?6:0),hy=y-13-round(sin(a+1)*3)-round(6*q)+(attack?10:0)
   const curl=round(sin(a)*11)
   const bend=y+6+round(curl*.65)
@@ -286,7 +298,7 @@ function dragon(g:Brush,p:Livery,frame:number,q:number,attack:boolean,metal:bool
     '..##.........','..#w#......#.','.#wy#....##y#','.#wyg####ygg#','#yygggooygg#.','#gmhmmmhhg#..',
     '#hmmrrbmm#...','#rrb##br#....','#bb#..##.....','###..........',
   ],-55,y+curl-7,c)
-  wing(g,9,y-7,frame,metal,true)
+  wing(g,9,y-7,frame,metal,true,dye)
   for(const s of [-1,1]){
     const x=s*14,foot=round(y+15+sin(a+2*s)*3)
     stroke(g,ink,8,x,y,x-4,y+9,x,foot)
@@ -340,7 +352,7 @@ function dragon(g:Brush,p:Livery,frame:number,q:number,attack:boolean,metal:bool
   ],-13,y-8,p)
   scarf(g,p,1,y-18,a,14)
   g.save();g.translate(-4,y-9);g.scale(1.24,1.24);rider(g,p,0,0,a,!metal);g.restore()
-  wing(g,-12,y-5,frame,metal,false)
+  wing(g,-12,y-5,frame,metal,false,dye)
   dragonHead(g,c,headX,hy,attack?5:round(q*3))
   if(attack)stroke(g,metal?ice:flame,2,headX+4,hy+1,headX+15,hy+3)
   if(!metal){
@@ -368,10 +380,10 @@ function dragon(g:Brush,p:Livery,frame:number,q:number,attack:boolean,metal:bool
 // The shoulder trails the head on a pounce; the lance comes down on release.
 function mount(g:Brush,p:Livery,a:number,pace:number,q:number,attack:boolean,k:'ironwolf'|'thunder'|'blink'){
   const rift=k==='blink',lightning=k==='thunder'
-  const d=rift?'#3f2e79':lightning?'#0c5388':slate,b=rift?'#9978fc':lightning?'#2fc7ff':steel
+  const d=rift?'#3f2e79':slate,b=rift?'#9978fc':lightning?p.i:steel
   const l=rift?orchid:lightning?white:silver
   const y=-13+round(sin(2*a)*2*pace)+round(2*q)-(attack?3:0)
-  const coat=rift?{...p,d,s:b,m:l,t:l}:lightning?{...p,d,s:b,m:l,t:ice}:p
+  const coat=rift?{...p,d,s:b,m:l,t:l}:lightning?{...p,d,s:b,m:l}:p
   const tx=-32,ty=y+round(3*sin(a))-(lightning?12:5)
   line(g,6,d,b,-11,y,-22,y-1,tx+2,ty+3)
   line(g,4,b,l,-24,y-1,tx,ty,tx-1,ty-4)
@@ -647,7 +659,7 @@ function rifle(g:Brush,p:Livery,a:number,q:number,attack:boolean){
 
 function soldier(g:Brush,k:Hybrid,p:Livery,a:number,pace:number,q:number,attack:boolean){
   const glass=k==='glass',bellman=k==='relic',healer=k==='mercy'
-  const c=glass?'#8944bf':healer?'#24a88f':bellman?'#425c63':p.i
+  const c=glass?'#8944bf':healer&&p===neutral?'#24a88f':bellman?'#425c63':p.i
   feet(g,0,a,pace,bellman?8:5)
   const bob=round(sin(2*a)*pace)+round(q*2)
   g.save();g.translate(0,bob)
@@ -677,14 +689,15 @@ const sprites=new Map<string,HTMLCanvasElement>()
 function picture(k:Hybrid,tick:number,opts:Pose){
   const frame=gait(arms[k],opts.seed??0,tick*1000/60,!!opts.moving,!!opts.quiet)
   const charge=round(Math.min(1,opts.wind??0)*5),attack=!!opts.attack
-  const id=[k,frame,+!!opts.moving,charge,+attack,+!!opts.enemy].join('/')
+  const dye=opts.dye??(opts.enemy?'enemy':undefined)
+  const id=[k,frame,+!!opts.moving,charge,+attack,dye].join('/')
   const saved=sprites.get(id)
   if(saved)return saved
-  const g=canvas(144,110),p=palette(!!opts.enemy)
+  const g=canvas(144,110),p=palette(dye)
   const phase=frame*turn/8,q=charge/5,pace=opts.moving?1:0
   g.translate(72,100)
   switch(k){
-    case 'skyaxe':case 'ironwing':dragon(g,p,frame,q,attack,k==='ironwing');break
+    case 'skyaxe':case 'ironwing':dragon(g,p,frame,q,attack,k==='ironwing',dye);break
     case 'thunder':case 'ironwolf':case 'blink':mount(g,p,phase,pace,q,attack,k);break
     case 'garden':garden(g,p,phase,pace,q,attack);break
     case 'steam':boiler(g,p,phase,pace,q,attack);break

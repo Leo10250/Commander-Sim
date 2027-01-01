@@ -4,6 +4,7 @@ import { atlas, onFieldResize, worldKey } from './atlas'
 import { SETTLEMENTS } from './kingdom'
 import { siteOutput } from './siteYield'
 import { lightWatchfires,watchfires } from './beacons'
+import { cityRelation,freeCity } from './cityStates'
 import type { Basin } from './basin'
 import type { BasinView, Site, Structure, TeamView } from './content'
 import { CAMPS, FIELD, MID, dist2, foe, type Frame, type Side, type Unit, type Vec } from './model'
@@ -287,7 +288,7 @@ export class FieldIntel {
       if(previous && previous.owner!==s && previous.serial===p.serial)return previous
       return {...p, x:-9999, y:-9999, hp:0, vacant:true}
     })
-    const places=wildPlaces()
+    const places=wildPlaces(b)
     b.wilderness=b.wilderness?.map((state,i)=>{
       if((state.owner===s && !realms?.otherWild.includes(i)) ||
         (places[i] && live(places[i])))return this.wild[i]=state
@@ -309,10 +310,19 @@ export class FieldIntel {
         if(live(t))return this.towns[t.id]=t
         const memory=this.towns[t.id]
         const loss=lost?.find(p=>p.town===t.id)
-        if(loss)return this.towns[t.id]={...(memory??t),owner:loss.flag==='rival'?1:-1,orcs:loss.flag==='orc',danger:false,
-          rank:memory?.rank??0,population:memory?.population??0}
-        return {...(memory??t),owner:memory?.owner??-1,orcs:memory?.orcs,scorched:memory?.scorched,
+        const last={...(memory??t),owner:memory?.owner??-1,orcs:memory?.orcs,scorched:memory?.scorched,
           rank:memory?.rank??0,population:memory?.population??0,danger:false}
+        if(t.city){
+          // A demand or truce reaches our court even after the scout leaves.
+          // It grants no view of guards, retaliation parties or the other
+          // court's treaties. Annexation also cancels outstanding offers.
+          const seat=realms?.captain??0,terms=cityRelation(t,seat)
+          last.city=freeCity(t.city.kind)
+          last.city.guards=0
+          if(terms&&!s)last.city.relations[seat]={...terms}
+        }
+        if(loss)return this.towns[t.id]={...last,owner:loss.flag==='rival'?1:-1,orcs:loss.flag==='orc'}
+        return last
       })
       v.wagons=v.wagons.filter(live)
       if(realms)v.wagons=v.wagons.map(w=>w.requested&&realms.captain!==(w.requestedBy??0)?

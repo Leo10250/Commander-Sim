@@ -4,7 +4,8 @@ import { RAID_RETURN, TYPES, type Assignment, type Dispatch, type SquadNews } fr
 import { followContact, pursuit, stormBanner } from './fieldCommand'
 import { startCrossing } from './ferry'
 import { flagRequirement } from './flagRules'
-import { captureNeeded, snap, isWater, BANK, SITE_RADIUS } from './map'
+import { captureNeeded, hasCamp, snap, isWater, BANK, SITE_RADIUS } from './map'
+import { cityEnemy } from './cityStates'
 import { retreatAt, verifyMission } from './mission'
 import { sealAt } from './stormRules'
 import { MID, CAMPS, dist2, foe, type Fighter, type Side } from './model'
@@ -261,9 +262,12 @@ export function updateSquads(b: Basin, s: Side) {
       q.site < 0 &&
       q.post < 0 &&
       (!army?.standingOrders||!pursuit.has(q)) &&
-      dist2(q, CAMPS[foe(s)]) > (army?.standingOrders?1:140 ** 2) &&
+      (!hasCamp(b,foe(s)) || dist2(q, CAMPS[foe(s)]) > (army?.standingOrders?1:140 ** 2)) &&
       near >= n / 2 &&
       !active &&
+      // A city still holds its own flag between losing the last guard and
+      // completing the occupation. Don't turn around during those seconds.
+      (s || !b.frontier?.towns.some(t=>t.city&&dist2(t,q)<1&&cityEnemy(b,t.id,b.game.seatId))) &&
       !b.game.army.closest(foe(s), q, 143) &&
       (s || b.game.kingdoms !== 'war' || !rivalForce(b, q)) &&
       (army?.standingOrders&&!b.game.heroes[foe(s)].hp||dist2(b.game.heroes[foe(s)], q) > 143 ** 2)

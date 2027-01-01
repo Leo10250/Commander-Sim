@@ -11,6 +11,7 @@ import {dragonPassenger} from './beastArt'
 import {person} from './frontierPeople'
 import {strideHeading} from './frontierMotion'
 import {gait} from './fieldPose'
+import {companyPaint,garrisonDye,type CompanyDye} from './companyArt'
 
 type Wing=EmberView['wings'][number]
 type Keeper=EmberView['keepers'][number]
@@ -20,6 +21,7 @@ const ink='#201631',shadow='#28142d65',slate='#49405b',clay='#86404a',brick='#b6
 const palette={k:ink,s:slate,d:clay,b:brick,r:red,y:gold,w:light,f:fire,p:pearl,c:ice}
 const hue=(w:Wing)=>w.gear==='skyforge'?ice:w.gear==='infernal'?'#bdff66':gold
 const wingSize=(w:Wing)=>w.gear==='saddle'?1.33:1.52
+const roostDye=(f:Frame,w:Wing)=>!f.partner&&w.owner===0?undefined:garrisonDye(f,w.town,w.owner)
 function spark(g:Brush,x:number,y:number,c:string){
   rect(g,c,x-2,y,5,1);rect(g,c,x,y-2,1,5);rect(g,pearl,x,y,1,1)
 }
@@ -74,8 +76,8 @@ function landing(g:Brush,h:Hearth,lit:boolean){
 
 // A hollow basalt bell tower. The nest sits above it on bronze half-wings.
 // The nursery, sheep pen and working door remain at street level.
-function tower(g:Brush,h:Hearth,k:Keeper,w:Wing,t:number,tick:number){
-  const color=hue(w),banner=w.owner===0?'#1850bf':w.owner===1?red:'#735587'
+function tower(g:Brush,h:Hearth,k:Keeper,w:Wing,t:number,tick:number,dye?:CompanyDye){
+  const color=hue(w),banner=dye===undefined?'#1850bf':companyPaint(dye).base
   g.save();g.translate(round(h.x),round(h.y*TILT));g.scale(2,2)
   oval(g,shadow,2,-1,44,12)
   for(let i=0;i<4;i++){
@@ -113,7 +115,7 @@ function tower(g:Brush,h:Hearth,k:Keeper,w:Wing,t:number,tick:number){
       const length=19-Math.abs(3-i)*2
       const x=18+i+sin(t*.05-i*.06)
       rect(g,ink,x,-39,2,length)
-      rect(g,banner,x,-38,1,length-2)
+      rect(g,dye==='shared'&&d===1?companyPaint(dye).light:banner,x,-38,1,length-2)
       rect(g,color,x,-35+Math.abs(i-3),1,4)
     }
     if(h.level>=2){
@@ -177,7 +179,7 @@ function tower(g:Brush,h:Hearth,k:Keeper,w:Wing,t:number,tick:number){
   g.restore()
 }
 
-function nursery(g:Brush,h:Hearth,k:Keeper,t:number,quiet:boolean){
+function nursery(g:Brush,h:Hearth,k:Keeper,t:number,quiet:boolean,dye?:CompanyDye){
   const moving=strideHeading(k)!==undefined&&!quiet
   const frame=gait('builder',k.town,t*1000/60,moving,quiet)
   g.save();g.translate(round(k.x),round(k.y*TILT))
@@ -197,7 +199,7 @@ function nursery(g:Brush,h:Hearth,k:Keeper,t:number,quiet:boolean){
     g.save();g.translate(round(x),round(y-Math.abs(sin(a*5))*4))
     const size=.46+i*.06
     g.scale(cos(a)<0?-size:size,size)
-    g.drawImage(dragon(true,Math.floor((t/4+i)%12),sin(a)>.84,false,true),-52,-72)
+    g.drawImage(dragon(h.owner!==1,Math.floor((t/4+i)%12),sin(a)>.84,false,true,dye),-52,-72)
     if(sin(a)>.9)spark(g,58,-29,fire)
     g.restore()
   }
@@ -229,8 +231,9 @@ export function emberGround(g:Brush,f:Frame,time:number,quiet:boolean){
       const k=v.dragons.keepers[i]
       if(k.hp)landing(g,h,!!v.dragons.guest&&dist2(v.dragons.guest,h)<120**2)
       paddock(g,h,t)
-      tower(g,h,k,w,t,f.tick)
-      nursery(g,h,k,t,quiet)
+      const dye=roostDye(f,w)
+      tower(g,h,k,w,t,f.tick,dye)
+      nursery(g,h,k,t,quiet,dye)
     }
     if(!w.hp||w.resting||visibility(f,0,w)!==2)continue
     const x=w.x,y=w.y*TILT
@@ -243,7 +246,7 @@ export function emberGround(g:Brush,f:Frame,time:number,quiet:boolean){
   }
 }
 
-function dragonRider(g:Brush,w:Wing,t:number,open:boolean){
+function dragonRider(g:Brush,w:Wing,t:number,open:boolean,dye?:CompanyDye){
   const resting=w.resting,dir=cos(w.dir)<0?-1:1
   const size=wingSize(w)
   const pose=resting?6:Math.floor(t/3)%12
@@ -258,7 +261,7 @@ function dragonRider(g:Brush,w:Wing,t:number,open:boolean){
     for(let i=0;i<21;i++)rect(g,gold,q*(i*4-24),55+sin(i*PI/20)*5,5,3)
   }
   g.scale(size*dir,size)
-  g.drawImage(dragon(w.owner!==1,pose,open),-52,-72)
+  g.drawImage(dragon(w.owner!==1,pose,open,false,false,dye),-52,-72)
   if(w.gear!=='saddle'){
     const color=hue(w)
     // Gold-trimmed gorget and a ribbed cap, fitted to the adult sprite.
@@ -278,7 +281,7 @@ function dragonRider(g:Brush,w:Wing,t:number,open:boolean){
     const dy=sin(t*.16)*1.5
     for(let i=0;i<11;i++)rect(g,gold,-i*2+7,-42+dy+sin(i*.4+t*.16)*2,2,3)
     g.translate(9,round(-28+dy))
-    dragonPassenger(g,w.owner===1?1:0,Math.floor(pose*8/12),open,size,w.gear==='infernal'?'orc':'knight')
+    dragonPassenger(g,w.owner===1?1:0,Math.floor(pose*8/12),open,size,w.gear==='infernal'?'orc':'knight',dye)
   }
   g.restore()
 }
@@ -327,8 +330,8 @@ function fireRun(g:Brush,f:Frame,w:Wing,z:NonNullable<Wing['fire']>,age:number,t
   }
 }
 
-function hp(g:Brush,x:number,y:number,v:number,enemy:boolean){
-  rect(g,ink,x-31,y,62,8);rect(g,enemy?red:ice,x-29,y+2,v*58,4)
+function hp(g:Brush,x:number,y:number,v:number,color:string){
+  rect(g,ink,x-31,y,62,8);rect(g,color,x-29,y+2,v*58,4)
 }
 export function emberPaint(g:Brush,f:Frame,time:number,quiet:boolean){
   const v=f.basin?.journey?.heart
@@ -337,8 +340,9 @@ export function emberPaint(g:Brush,f:Frame,time:number,quiet:boolean){
   for(const [i,w] of v.dragons.wings.entries()){
     const k=v.dragons.keepers[i],h=v.homes.find(a=>a.town===w.town&&a.kind==='fireDrake')
     if(!h)continue
+    const dye=roostDye(f,w),color=dye===undefined?ice:companyPaint(dye).base
     if(k.hp&&visibility(f,0,h)===2&&(w.owner===1||k.hp<towerLife))
-      hp(g,h.x,h.y*TILT+21,k.hp/towerLife,w.owner===1)
+      hp(g,h.x,h.y*TILT+21,k.hp/towerLife,color)
     if(visibility(f,0,w)!==2)continue
     if(!w.hp){
       if(w.fell!==undefined&&f.tick-w.fell<640){
@@ -346,7 +350,7 @@ export function emberPaint(g:Brush,f:Frame,time:number,quiet:boolean){
         g.save()
         g.globalAlpha=Math.min(1,(640-f.tick+w.fell)/120)
         g.translate(w.x,w.y*TILT-w.alt*(1-a*a))
-        g.drawImage(dragon(false,0,false,true),-52,-84)
+        g.drawImage(dragon(w.owner!==1,0,false,true,false,dye),-52,-84)
         g.restore()
       }
       continue
@@ -360,11 +364,11 @@ export function emberPaint(g:Brush,f:Frame,time:number,quiet:boolean){
     const hero=f.heroes[0],dy=(w.y-hero.y)*TILT-w.alt
     g.save()
     if(Math.abs(hero.x-w.x)<82&&dy>-32&&dy<94)g.globalAlpha=.53
-    dragonRider(g,w,t,age>=20&&age<76)
+    dragonRider(g,w,t,age>=20&&age<76,dye)
     g.restore()
     if(z?.dive&&age<110)fireRun(g,f,w,z,age,t)
     else if(z&&age<97)breath(g,w,z,age,t)
-    if(w.hp<wingLife(w))hp(g,w.x,w.y*TILT-w.alt+8,w.hp/wingLife(w),w.owner===1)
+    if(w.hp<wingLife(w))hp(g,w.x,w.y*TILT-w.alt+8,w.hp/wingLife(w),color)
     if(w.called!==undefined&&!quiet){
       const color=hue(w)
       for(let i=0;i<7;i++){

@@ -6,15 +6,17 @@ import { TILT, clamp, dist2, type Frame, type Side } from '../game/model'
 import { visibility } from '../game/vision'
 import { peopleAtlas, teamPose, wagonScale, type Job } from './frontierPeople'
 import { journeyAtlas } from './journeyArt'
+import { townLivery } from './npcArt'
 import { hasRuinedFort } from './frontierText'
 import { gait } from './fieldPose'
 import { drawSteward } from './stewardArt'
 import { drawDistrict, drawRelief } from './memoryArt'
 import { drawPeople } from './peopleArt'
 import { drawLocalWork } from './settlementArt'
+import { townTrim } from './townFlags'
 import { drawLetterSite } from './homecomingArt'
 import { drawTradeStall, mountainWagon } from './mountainTradeArt'
-import { kingdomFlag, mountainSeat, townSeat, wagonSeat } from './playerColors'
+import { mountainSeat, wagonBanner, wagonFlag } from './playerColors'
 import { wagonClothTexture } from './playerWagon'
 import { vigilSite } from './roadVigilArt'
 import { rivalPost } from './rivalArt'
@@ -175,9 +177,10 @@ function caravan(f: Frame, w: FrontierWagon | MountainRoad | IronConvoy, dir: nu
       z * (.8 + u), alpha * (1 - u) * .82)
   }
   draw(a.shaft, x + hx * .5, y + hy * .5 - 10 * scale, scale, alpha, false, angle, Math.hypot(hx, hy) / 48)
-  const seat='state' in w?undefined:'phase' in w?mountainSeat(f,w):wagonSeat(f,w)
-  const flag=seat===undefined?undefined:kingdomFlag(f.basin?.journey,seat)
-  const bed = 'state' in w ? ironWagon(view, stride) : 'phase' in w ? mountainWagon(w, view, stride, seat, flag, flip) : team[w.kind==='trade' && !w.load ? 'empty' : w.kind][stride]
+  const roadSeat='phase' in w?mountainSeat(f,w):undefined
+  const seat='kind' in w?wagonBanner(f,w):roadSeat
+  const flag=wagonFlag(f,seat)
+  const bed = 'state' in w ? ironWagon(view, stride) : 'phase' in w ? mountainWagon(w, view, stride, roadSeat, flag, flip) : team[w.kind==='trade' && !w.load ? 'empty' : w.kind][stride]
   const top = y - (stride % 4 === 2 ? scale : 0)
   const cart = () => {
     draw(bed, x, y, scale, alpha, flip)
@@ -198,15 +201,14 @@ function caravan(f: Frame, w: FrontierWagon | MountainRoad | IronConvoy, dir: nu
   }
 }
 
-function traveller(u: Traveller, clock: number, x: number, y: number, z: number,
-  quiet: boolean, art: Adventure, sheet: Sheet, draw: Draw, seat?:Side) {
+function traveller(f: Frame, u: Traveller, clock: number, x: number, y: number, z: number,
+  quiet: boolean, art: Adventure, sheet: Sheet, draw: Draw) {
   const age = clock * .06 - u.hit
   const striking = !quiet && u.target && age >= 0 && age < 17
   const dx = u.target ? u.target.x - u.x : 0, dy = u.target ? (u.target.y - u.y) * TILT : 0
   const angle = striking ? Math.atan2(dy, dx) : u.dir
-  const team = art.teams[seat===1 ? 0 : u.side + 1]
   const frames = u.name === 'Mara' ? art.mara : u.role === 'guard' ? art.aldric :
-    u.role === 'wanderer' ? art.wanderers[u.id % art.wanderers.length] : team[u.role]
+    u.role === 'wanderer' ? art.wanderers[u.id % art.wanderers.length] : art.teams[townLivery(f,u.home,u.side)][u.role]
   const moving = u.moving && !quiet
   const step = gait(frames.kind, u.id, clock, moving, quiet)
   const pose = striking ? (age < 10 ? frames.cut : frames.follow) : moving ? frames.walk[step] : frames.idle[step / 2]
@@ -297,7 +299,8 @@ export class FrontierLife extends Container {
         town.life.pause!=='occupied'&&(!town.danger||work.kind==='watch'||work.kind==='refuge')
       const line=work.line
       const mentor=line && line.inherited===undefined && town.life.residents.find(r=>r.name===line.mentor)
-      drawLocalWork(work,clock*.06,x,y,z,active,quiet,a,this.draw,mentor?mentor.craft:undefined,town.danger||town.population<5)
+      drawLocalWork(work,clock*.06,x,y,z,active,quiet,a,this.draw,mentor?mentor.craft:undefined,
+        town.danger||town.population<5,townTrim(town,journey))
     }
     const pass=journey?.pass
     const road=pass?.road
@@ -314,7 +317,7 @@ export class FrontierLife extends Container {
     if(road?.deliveries){
       const x=ox+road.stall.x*z,y=oy+road.stall.y*TILT*z
       if(visible(x,y,100*z)&&visibility(f,me,road.stall)===2)
-        drawTradeStall(road,clock*.06,x,y,z,quiet,a,this.draw)
+        drawTradeStall(road,clock*.06,x,y,z,quiet,a,this.draw,townTrim(world.towns[road.town],journey))
     }
     if(pass?.letters&&!pass.expedition)for(const letter of pass.letters){
       const {site}=letter,town=world.towns[letter.town]
@@ -366,7 +369,7 @@ export class FrontierLife extends Container {
       for (const site of sites) {
         const x = ox + site.x * z, y = oy + site.y * TILT * z, light = visibility(f, me, site)
         if (!light || !visible(x, y, 200 * z)) continue
-        if (fort) this.draw(art.gate, x, y, z * 1.58)
+        if (fort) this.draw(art.gate(journey.realms?.captain ?? (journey.company ? 'shared' : 0)), x, y, z * 1.58)
         if (quiet || light !== 2) continue
         if (fort) {
           for (let i = 0; i < 6; i++) {
@@ -424,15 +427,15 @@ export class FrontierLife extends Container {
     const cart=memory?.cart
     if(cart&&visibility(f,me,cart)===2){
       const x=ox+cart.x*z,y=oy+cart.y*TILT*z
-      const seat=wagonSeat(f,cart)
-      if(visible(x,y,95*z))drawRelief(cart,x,y,z,quiet,a,this.draw,seat,seat===undefined?undefined:kingdomFlag(journey,seat))
+      const seat=wagonBanner(f,cart)
+      if(visible(x,y,95*z))drawRelief(cart,x,y,z,quiet,a,this.draw,seat,wagonFlag(f,seat))
     }
     if(journey?.people)drawPeople(f,ox,oy,z,width,height,quiet,this.draw)
     if (art && world.folk) for (const u of world.folk) {
       const x = ox + u.x * z, y = oy + u.y * TILT * z
       if (u.hp <= 0 || !visible(x, y, 86 * z) || visibility(f, me, u) !== 2) continue
-      traveller(u, clock, x, y, z, quiet || !!u.target && f.tick-u.hit<17 && visibility(f, me, u.target) !== 2,
-        art, a, this.draw, u.posted ? townSeat(world.towns[u.home],journey) : undefined)
+      traveller(f, u, clock, x, y, z, quiet || !!u.target && f.tick-u.hit<17 && visibility(f, me, u.target) !== 2,
+        art, a, this.draw)
     }
     for (let i = this.used; i < this.children.length; i++) this.children[i].visible = false
     for (let i = this.laid; i < this.roads.children.length; i++) this.roads.children[i].visible = false

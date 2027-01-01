@@ -318,7 +318,7 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
       }
       if (emerging && since < 37) {
         target.globalAlpha *= clamp((37-since)/22,0,1)
-        target.drawImage(dragon(true, pose, open, false, true), -52, -72)
+        target.drawImage(dragon(true, pose, open, false, true, seat), -52, -72)
       }
       target.restore()
     }

@@ -1,4 +1,5 @@
 import type { Basin } from './basin'
+import { hostileCreatures } from './cityWatch'
 import { enemyHeroes, enemyTroops } from './kingdomCombat'
 import type { Dispatch } from './content'
 import { dist2, type Fighter } from './model'
@@ -21,7 +22,7 @@ export function thunderstep(b: Basin, id: number) {
   h.invuln = Math.max(h.invuln, 1)
   const reach = 188 ** 2
   for (const u of enemyTroops(b, h)) if (u.hp && dist2(u,h) < reach && b.fight.hurt(u,145,h,true)) h.kills++
-  for (const m of b.creatures) if (m.hp && dist2(m,h) < reach && b.wild.damage(m,145,0,true,true)) h.kills++
+  for (const m of hostileCreatures(b,0)) if (m.hp && dist2(m,h) < reach && b.wild.damage(m,145,0,true,true)) h.kills++
   for (const rival of enemyHeroes(b, h)) if (rival.hp && dist2(rival,h) < reach) {
     game.hitHero(rival,h,145,170,'special')
     if (!rival.hp && !rival.back) b.gain(0)

@@ -1,6 +1,7 @@
 import { recordVictory } from './soldierService'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
+import { hostileCreatures } from './cityWatch'
 import { TYPES, type Kind, type Mob } from './content'
 import type { FrontierView } from './frontier'
 import { dist2, type Fighter, type Vec } from './model'
@@ -171,7 +172,7 @@ export class Fellowship {
     const gather = (v: Target) => {
       if (v.hp && dist2(v, u) <= giftRange(c) ** 2 && !b.blocked(u, v, 0)) targets.push(v)
     }
-    for (const m of b.creatures) gather(m)
+    for (const m of hostileCreatures(b,0,u.captain)) gather(m)
     gather(b.game.heroes[1])
     b.game.army.nearby(u, 405, gather, 1)
     const path = giftPath(c,u,targets,(mark,power) => {

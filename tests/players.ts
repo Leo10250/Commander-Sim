@@ -14,6 +14,14 @@ export async function clearSkillHover(p: Page) {
   await expect(p.locator('#skill-info')).toBeHidden()
 }
 
+// A restored save or a new level can offer a banked talent. Scenarios about
+// other desks choose Later so they exercise the same exit players use.
+export async function bankTalents(p: Page) {
+  await p.addLocatorHandler(p.locator('#armory.quick-skills'), async prompt => {
+    await prompt.locator('[data-kit=close]').click()
+  })
+}
+
 export async function newPlayer(browser: Browser, cn = false) {
   const p = await browser.newPage({
     locale: cn ? 'zh-CN' : 'en-US',

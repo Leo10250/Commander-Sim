@@ -27,11 +27,21 @@ export const wildRecruits = (kind: Kind) => kind === 'roost' ? 2 : 4
 
 let seed = -1
 let places: WildPlace[] = []
+let settled: WildPlace[] | undefined
 // Only landmark identity and geography are public seed data. Claims and the
 // surviving guards are host-owned, separate from seasonal world events.
-export function wildPlaces(): readonly WildPlace[] {
+// A fallen royal camp is a new settlement in this world only. Keep all
+// seeded landmarks and their stable guard, reward and save indices intact.
+export function wildPlaces(world?: { wilderness?: readonly WildState[] }): readonly WildPlace[] {
+  const base = seededPlaces()
+  if (!world?.wilderness || world.wilderness.length <= base.length) return base
+  return settled ??= [...base, { ...CAMPS[1], kind: 'camp' }]
+}
+
+function seededPlaces(): readonly WildPlace[] {
   if (seed === atlas.key) return places
   seed = atlas.key
+  settled = undefined
   const rand = stream(seed ^ 0x46b5e071)
   const pick = <T>(list: readonly T[]) => list[Math.floor(rand() * list.length)]
   const signs = [-1, 1]
@@ -174,7 +184,7 @@ const guardKind = { camp: 'raider', lair: 'wolf', stockade: 'invader', roost: 'd
 const health = { camp: 262, lair: 186, stockade: 340, roost: 1370, caldera: 1580 }
 
 export class Wilderness {
-  private readonly places = wildPlaces()
+  private places = wildPlaces()
   private readonly awake = new Set<number>()
   private readonly nextRecruit: number[] = []
   private readonly claimants: (Side | undefined)[] = []
@@ -182,6 +192,11 @@ export class Wilderness {
   readonly state: WildState[] = this.places.map(p => ({
     guards: p.city?0:guards[p.kind], owner: -1, claim: -1, progress: 0, at: 0, trained: 0,
   }))
+
+  occupyRoyalCamp(at: number) {
+    this.state.push({ guards: 0, owner: 0, claim: -1, progress: 1, at, trained: 0 })
+    this.places = wildPlaces({ wilderness: this.state })
+  }
 
   awaken(b: Basin, i: number, spawn: Spawn) {
     if (this.awake.has(i) || !this.state[i]?.guards || this.state[i].owner !== -1) return
@@ -414,7 +429,12 @@ export class Wilderness {
         continue
       }
       const independent=p.city&&state.owner===-1?b.frontier?.towns.find(t=>t.wild===i):undefined
-      if(independent&&independent.city!.guards>0)continue
+      if(independent&&independent.city!.guards>0){
+        state.claim=-1
+        state.progress=0
+        this.claimants[i]=undefined
+        continue
+      }
       const radius = state.guards ? 645 : CLAIM_RADIUS
       let mask = 0
       let finder: Infantry | Fighter | undefined

@@ -2,7 +2,8 @@ import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { TYPES, type Destination, type Dispatch, type Mob, type Structure, type TeamView } from './content'
 import { CAMPS, dist2, foe, type Fighter, type Frame, type Side, type Unit, type Vec } from './model'
-import { center, commandsUnit, destination, friendlyPost, inSquad, living, membersOf } from './selection'
+import { center, commandsUnit, destination, friendlyPost, inSquad, living, membersOf, townDestination } from './selection'
+import { hasCamp } from './map'
 import { enemyHeroes, enemyKingdom, enemySummons, enemyTroops, isSummon } from './kingdomCombat'
 import { cityHostiles, hostileGuard } from './cityWatch'
 import { cityRelation } from './cityStates'
@@ -42,10 +43,7 @@ export function fieldGoal(f: Frame, s: Side, at: Vec): Destination {
   const market = v.frontier?.towns.find(t=>t.wild>=0 && dist2(t,at)<118**2 && visibility(f,s,t))
   const rival = !s && v.journey?.realms?.mode === 'war' ? v.journey.realms : undefined
   const enemyCity=(id:number)=>!s&&cityRelation(v.frontier?.towns[id],v.journey?.realms?.captain??0)?.state==='war'
-  if(market)return {
-    x:market.x, y:market.y, site:-1, post:-1,
-    mission:rival?.otherTowns.includes(market.id)||enemyCity(market.id) ? 'attack' : 'guard',
-  }
+  if(market)return townDestination(v,s,market)
   const threats = [f.heroes[e], ...f.armies[e], ...v.creatures.filter(m=>m.cityGuard===undefined||enemyCity(m.cityGuard))]
   if (rival && f.partner) {
     threats.push(f.partner)
@@ -84,12 +82,18 @@ export function followContact(b: Basin, s: Side, q: Vec) {
 export type FieldGoal=Destination & {searching?:true; defendTown?:number; reliefTown?:number; reclaimTown?:number}
 // The player explicitly asks to hold terrain on the map. A quick response,
 // a search and the pursuit of a moving target each have a finish line.
-export function temporaryGoal(q:FieldGoal){
+export function temporaryGoal(q:FieldGoal,b:Basin){
   return !!q.searching||q.reliefTown!==undefined||q.reclaimTown!==undefined||
-    (q.mission==='attack'&&q.site<0&&q.post<0&&dist2(q,CAMPS[1])>1)
+    (q.mission==='attack'&&q.site<0&&q.post<0&&(!hasCamp(b,1)||dist2(q,CAMPS[1])>1))
 }
 export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGoal, summons?:number[]) {
   const t = b.teams[s], units = b.units(s), h = b.game.heroes[s], tick = b.game.tick
+  const flag=goal.site<0&&goal.post<0&&(goal.mission==='attack'||goal.mission==='guard')?
+    b.frontier?.towns.find(t=>t.wild>=0&&dist2(t,goal)<1):undefined
+  // A co-ruler may have settled the claim or declared war while this
+  // instruction was in flight. Keep the previous order until reviewed.
+  if(!s&&flag?.city&&flag.owner===-1&&townDestination(b,s,flag).mission!==goal.mission)
+    return 'blocked' as const
   if(goal.searching){
     const search=b.journey?.conquest?.search
     if(s!==0||!search||t.sightedAt!==undefined||dist2(goal,search)>1)return 'blocked' as const
@@ -123,7 +127,7 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
     if(s||!army?.standingOrders||!town||dist2(town,goal)>1||!war?.lost.some(q=>q.town===town.id)||
       b.game.kingdoms==='peace'&&b.realms?.owner(town)!==undefined)return 'blocked' as const
   }
-  const temporary=!s&&army?.standingOrders&&(reliefTown!==undefined||temporaryGoal(goal))
+  const temporary=!s&&army?.standingOrders&&(reliefTown!==undefined||temporaryGoal(goal,b))
   // A town captain can be recalled or summoned with everyone. A box
   // selection across their town must not silently interrupt their work.
   const chosen = units.filter(u => requested.has(u.slot) && commandsUnit(b,u) && !u.away && selectable(u, u.slot, t) &&
@@ -149,7 +153,8 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
 
   // A summons has no slot and consumes no squad banner. Wait until any
   // ordinary squad is admitted so that a rejected mixed order is atomic.
-  const target=goal.mission==='attack'&&goal.site<0&&goal.post<0&&dist2(goal,CAMPS[foe(s)])>1?
+  // A guard crossing a town flag must not turn a siege into a pursuit.
+  const target=goal.mission==='attack'&&goal.site<0&&goal.post<0&&dist2(goal,CAMPS[foe(s)])>1&&!flag?
     [...enemyHeroes(b,h),...enemyTroops(b,h),...b.creatures,...cityHostiles(b,s),...enemySummons(b,s,b.game.seatId)].find(u=>u.hp&&dist2(u,goal)<1):undefined
   if(raised.length){
     const post={x:goal.x,y:goal.y},attack=goal.mission==='attack'||goal.mission==='siege'

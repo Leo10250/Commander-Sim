@@ -1,5 +1,7 @@
 import type { Basin } from './basin'
 import type { Infantry } from './army'
+import type { FrontierTown } from './frontier'
+import { cityRelation } from './cityStates'
 import { rivalStation } from './initiativeTypes'
 import {
   TYPES,
@@ -13,7 +15,7 @@ import {
   type TeamView,
 } from './content'
 import { CAMPS, FIELD, MID, clamp, dist2, foe, type Fighter, type Side, type Unit, type Vec } from './model'
-import { captureNeeded, fortification, producer, snap, waypoint, isWater, BANK } from './map'
+import { captureNeeded, fortification, hasCamp, producer, snap, waypoint, isWater, BANK } from './map'
 import { contact, edgeOf, intersects, solid } from './rampart'
 import { sealAt } from './stormRules'
 
@@ -69,6 +71,22 @@ export function friendlyPost(v: BasinView, s: Side, index: number) {
   return realms?.mode !== 'war' || !realms.otherPosts.includes(index)
 }
 
+// Use the same flag for the command button, the map preview and the host.
+// In split worlds both human armies are side zero, even during a war.
+export function townDestination(v:BasinView,s:Side,target:FrontierTown|number):Destination {
+  if(typeof target==='number'||target.site>=0){
+    const site=typeof target==='number'?target:target.site
+    const {x,y,owner}=v.sites[site]
+    return {x,y,site,post:-1,mission:friendlySite(v,s,site)?'guard':owner<0?'capture':'attack'}
+  }
+  const b='game' in v?v as Basin:undefined,realm=v.journey?.realms
+  const other=b ? b.game.kingdoms==='war'&&b.realms?.owner(target)===foe(b.game.seatId) :
+    realm?.mode==='war'&&realm.otherTowns.includes(target.id)
+  const seat=b?.realms?b.game.seatId:realm?.captain??0
+  const hostile=!s&&(other||cityRelation(target,seat)?.state==='war')
+  return {x:target.x,y:target.y,site:-1,post:-1,mission:hostile?'attack':'guard'}
+}
+
 export function destination(
   v: BasinView,
   s: Side,
@@ -91,6 +109,8 @@ export function destination(
   }
   for (const [i, p] of v.sites.entries())
     if (!known || known(p)) consider(p, friendlySite(v, s, i) ? 'guard' : p.owner < 0 ? 'capture' : 'attack', 97, i)
+  if(!s&&v.journey)for(const t of v.frontier?.towns??[])
+    if(t.wild>=0&&dist2(t,pointer)<=118**2&&(!known||known(t)))consider(t,townDestination(v,s,t).mission,118)
   for (const [i, p] of v.buildings.entries()) {
     if (!p.hp || p.vacant) continue
     const defend = friendlyPost(v, s, i)
@@ -102,7 +122,7 @@ export function destination(
       i,
     )
   }
-  if (!known || known(CAMPS[foe(s)])) consider(CAMPS[foe(s)], 'attack', 133)
+  if (hasCamp(v,foe(s)) && (!known || known(CAMPS[foe(s)]))) consider(CAMPS[foe(s)], 'attack', 133)
   consider(CAMPS[s], 'guard', 103)
   if (canReturn && h.hp && dist2(h, pointer) < 33 ** 2 && best > 14 ** 2) consider(h, 'return', 33)
   if (target) return target

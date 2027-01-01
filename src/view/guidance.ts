@@ -1,3 +1,4 @@
+import { alliedZone } from './playerColors'
 import { captureReadout, requirementText } from './capture'
 import { marchRequirement } from '../game/flagRules'
 import { recoveryCrew, reservedMajor } from '../game/discoveries'
@@ -16,7 +17,7 @@ export function imminent(f:Frame,s:Side){
   if(h.invuln || h.act==='dash')return false
   if(h.hp<=60 && (h.hurt || (enemy.hp && dist2(enemy,h)<104**2 && ['heavy','light','rush','windup'].includes(enemy.act))))return true
   return !!f.basin?.zones.some(z=>{
-    if(z.owner===s || z.left>.44 || z.kind==='ward'||z.kind==='arrow'||z.kind==='shot')return false
+    if(alliedZone(f,s,z) || z.left>.44 || z.kind==='ward'||z.kind==='arrow'||z.kind==='shot')return false
     if(h.hp>(z.kind==='shell'?66:z.kind==='volley'?26:38))return false
     return (h.x-z.tx)**2+(h.y-z.ty)**2<(z.radius+12)**2
   })
@@ -27,7 +28,7 @@ export function danger(f: Frame, s: Side) {
   const raid=f.basin?.event?.active && f.basin.creatures.some(m=>m.hp && m.kind!=='guard' && dist2(h,m)<238**2)
   return !!raid || !h.hp || h.hurt>0 || (enemy.hp>0 && dist2(enemy,h)<142**2) ||
     !!(chop && f.armies[e][chop.slot] && dist2(h,f.armies[e][chop.slot])<151**2) ||
-    !!f.basin?.zones.some(z=> z.owner!==s && z.kind!=='ward' &&
+    !!f.basin?.zones.some(z=> !alliedZone(f,s,z) && z.kind!=='ward' &&
       ((h.x-z.tx)**2+(h.y-z.ty)**2<(z.radius+86)**2 || dist2(h,z)<(z.radius+74)**2))
 }
 export type Lesson = 'village' | 'build' | 'pin' | 'charge' | 'family' | 'branch' | 'outside' | 'siege' | 'salvage' | 'major' | 'threat' | 'breach'

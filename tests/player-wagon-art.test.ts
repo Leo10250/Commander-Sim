@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import type { Brush } from '../src/view/art'
-import { playerColor } from '../src/view/playerColors'
+import type { Frame } from '../src/game/model'
+import type { FrontierWagon } from '../src/game/frontier'
+import { playerColor, wagonBanner } from '../src/view/playerColors'
 import { wagonCloth, wagonClothTexture } from '../src/view/playerWagon'
 
 // Sample the same pixel sheet used by both canvas merchants and Pixi wagons.
@@ -92,5 +94,33 @@ test('Custom banners follow the design, preserving the wing direction and each p
       assert.ok(![...sheet.pixels.values()].includes(playerColor(1-seat).base))
     }
     assert.ok(wagonClothTexture(seat,0,'signal',wing)===wagonClothTexture(seat,0,'signal'))
+  }
+})
+
+test('Wagon banners follow the supplier, including returns, Winterglass and shared towns',t=>{
+  installCanvas(t)
+  const towns=[0,0,1,-1].map((owner,id)=>({id,owner}))
+  const cart:FrontierWagon={kind:'trade',from:0,to:1,dir:0,x:0,y:0,load:1}
+  for(const captain of [0,1]){
+    const realms={captain,otherTowns:[1-captain]}
+    const f={partner:{},basin:{frontier:{towns},journey:{realms}}} as unknown as Frame
+    const banner=(fields:Partial<FrontierWagon>)=>wagonBanner(f,{...cart,...fields})
+    assert.equal(banner({}),0)
+    assert.equal(banner({returning:true}),1)
+    assert.equal(banner({from:2}), 'enemy')
+    assert.equal(banner({from:3,blue:true}),undefined)
+    assert.equal(banner({from:1,blue:true}),1)
+    assert.equal(banner({kind:'refugees'}),undefined)
+    assert.equal(banner({from:3,bannerSeat:1}),1)
+    delete f.basin!.journey!.realms
+    assert.equal(banner({}), 'shared')
+    assert.equal(banner({requestedBy:0}),0)
+    assert.equal(banner({requestedBy:1}),1)
+  }
+  for(const banner of ['shared','enemy'] as const){
+    const sheet=wagonClothTexture(banner,0).source.resource as unknown as Sheet
+    const pixels=new Set(sheet.pixels.values())
+    assert.equal(pixels.has('#f5483d'),banner==='enemy')
+    for(const seat of [0,1])assert.equal(pixels.has(playerColor(seat).base),banner==='shared')
   }
 })

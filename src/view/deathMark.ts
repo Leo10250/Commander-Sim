@@ -1,4 +1,5 @@
-import { clamp, dist2, TILT, type Fighter, type Vec } from '../game/model'
+import { clamp, dist2, FIELD, TILT, type Fighter, type Frame, type Side, type Vec } from '../game/model'
+import { visibility } from '../game/vision'
 import { say } from '../i18n'
 
 const ink = '#161328'
@@ -24,17 +25,30 @@ function skull(g: CanvasRenderingContext2D) {
   g.fillRect(1, 6, 2, 2)
 }
 
-// Keep the player's diamond legible when both points fall in the same
-// few pixels of the minimap. A short stem still points to the exact spot.
-export function deathPin(g: CanvasRenderingContext2D, x: number, y: number, player: Vec) {
-  const { width, height } = g.canvas
+export function mapDeathPin(g: CanvasRenderingContext2D, f: Frame, s: Side, scale = 1) {
+  const hero = f.heroes[s], death = hero.lastDeath
+  if (!death) return
+  const keep = f.basin?.frontier?.towns.find(t => t.royalCamp && visibility(f,s,t))
+  const sx = g.canvas.width / scale / FIELD.width, sy = g.canvas.height / scale / FIELD.height
+  const point = (p: Vec) => ({ x: p.x * sx, y: p.y * sy })
+  return deathPin(g, death.x * sx, death.y * sy, point(hero), keep && point(keep), scale)
+}
+
+// Keep both the captain and the keep legible after a siege. A short
+// stem still points back to the exact spot.
+export function deathPin(g: CanvasRenderingContext2D, x: number, y: number, player: Vec, keep?: Vec, scale = 1) {
+  const width = g.canvas.width / scale, height = g.canvas.height / scale
   const sx = Math.round(clamp(x, 10, width - 10))
   const sy = Math.round(clamp(y, 10, height - 10))
-  const overlaps = (px: number, py: number) => Math.abs(player.x - px) < 21 && Math.abs(player.y - py) < 23
+  const nearKeep = keep && Math.abs(keep.x - sx) < 22 && Math.abs(keep.y - sy) < 30
+  const overlaps = (px: number, py: number) =>
+    (Math.abs(player.x - px) < 21 && Math.abs(player.y - py) < 23) ||
+    (keep && Math.abs(keep.x - px) < 22 && Math.abs(keep.y - py) < 30)
   let px = sx, py = sy
   g.save()
   if (overlaps(px, py)) {
-    for (const [dx, dy] of [[0, -24], [0, 24], [24, 0], [-24, 0]]) {
+    const gap = nearKeep ? 34 : 24
+    for (const [dx, dy] of [[0, -gap], [0, gap], [gap, 0], [-gap, 0]]) {
       if (sx + dx < 10 || sx + dx > width - 10 || sy + dy < 10 || sy + dy > height - 10) continue
       if (overlaps(sx + dx, sy + dy)) continue
       px += dx
@@ -49,6 +63,7 @@ export function deathPin(g: CanvasRenderingContext2D, x: number, y: number, play
   g.translate(px, py)
   skull(g)
   g.restore()
+  return { x: px, y: py }
 }
 
 export function deathMark(

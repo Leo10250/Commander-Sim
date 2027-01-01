@@ -12,6 +12,8 @@ import { skyDragon } from './skyDragon'
 import { machineArt } from './machineArt'
 import { beastArt } from './beastArt'
 import { footArt } from './footArt'
+import { cityStyle } from './cityArt'
+import type { CityKind } from '../game/cityStates'
 import { armor, barding, fittings, uniform } from './regalia'
 import { caller, callerScale, colossus, giantScale } from './dreadArt'
 import { legendaryBody, legendMantle, materials } from './legendArt'
@@ -157,11 +159,11 @@ export function basinAtlas() {
   const body=canvas(tile,tile),rim=canvas(tile,tile)
   const dirty = new Set<Texture>()
   function figure(id: Figure, side: Side, hero: boolean, pose: Pose, neutral = false, local=false,
-    era=-1,team?:TeamView,worn?:Worn,frame=0,dye?:CompanyDye,look?:number,pitch=0,undying=false) {
+    era=-1,team?:TeamView,worn?:Worn,frame=0,dye?:CompanyDye,look?:number,pitch=0,undying=false,city?:CityKind) {
     const key = id + side + Number(hero) + pose + Number(neutral) + Number(local) + '/' + era + uniform(team)
       + (hero && team ? '/' + team.plan.armor + '/' + team.mastery : '/' + (team?.gear ?? 0)) + (team?.legend?.id ?? '')
       + (worn ? '/' + worn.weapon + '/' + worn.armor : '') + '/' + frame + '/' + (dye ?? '') + (pitch ? '/pitch'+pitch : '') + (hero ? '/' + (look ?? (team?.adventurer ? 0 : '')) : '')
-      + (undying ? '/undying' : '')
+      + (undying ? '/undying' : '') + (city?'/'+city:'')
     let texture = cells.get(key)
     if (texture) return texture
     const i = cells.size % (columns * columns)
@@ -172,7 +174,7 @@ export function basinAtlas() {
     }
     const x = (i % columns) * tile,
       y = Math.floor(i / columns) * tile
-    const cloth = typeof dye === 'number' ? companyCloth[dye] : undefined
+    const cloth = dye===undefined || dye==='enemy' ? undefined : companyCloth[dye]
     const palette = undying ? {...burialCloth,...cloth} : cloth
     sheet.save()
     sheet.beginPath()
@@ -192,11 +194,14 @@ export function basinAtlas() {
     } else {
       sheet.palette=palette
       sheet.save()
-      sprite(sheet, id, side, pose, hero, neutral,era,team,worn,frame,look,pitch)
+      if(city&&id==='guard'){
+        const c=cityStyle[city]
+        footArt(sheet,id,side,pose,true,era,team,frame,{main:c.base,shade:c.dark,highlight:c.paper,crest:c.miniature})
+      }else sprite(sheet, id, side, pose, hero, neutral,era,team,worn,frame,look,pitch)
       if(undying)soulLight(sheet,frame)
       sheet.restore()
       sheet.palette=undefined
-      if (dye !== undefined && !hero) companyMark(sheet,dye)
+      if (dye !== undefined && !hero) companyMark(sheet,dye,id)
     }
     sheet.restore()
     dirty.add(base)

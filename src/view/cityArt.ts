@@ -191,12 +191,10 @@ function citadel(g:Brush){
     rect(g,ink,x,-93,7,10);rect(g,bronze,x+1,-92,5,7);rect(g,light,x+1,-92,5,2)
   }
   rect(g,ink,-31,-86,63,8);rect(g,base,-30,-85,61,6);rect(g,gold,-30,-85,61,2)
-  for(let i=0;i<30;i++){
-    const r=round(Math.sqrt(1-(1-i/30)**2)*21)
-    rect(g,ink,-r,-74+i,2*r+1,50-i)
-    if(r>2)rect(g,bronze,2-r,-72+i,2*r-3,47-i)
-    if(r>5)rect(g,light,5-r,-70+i,2*r-9,45-i)
-    if(r>8)rect(g,ink,8-r,-68+i,2*r-15,43-i)
+  for(const [i,c] of [ink,bronze,light,ink].entries()){
+    const r=22-i*3
+    oval(g,c,0,-46,r,r+5)
+    rect(g,c,-r,-46,2*r+1,21)
   }
   for(let x=-10;x<=10;x+=5){
     const y=-58+round(abs(x)*.75)

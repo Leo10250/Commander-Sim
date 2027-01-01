@@ -1,7 +1,7 @@
 import { Texture } from 'pixi.js'
 import type { District, ReliefCart } from '../game/townMemory'
 import type { FlagDesign } from '../game/flagDesign'
-import type { Side } from '../game/model'
+import type { WagonBanner } from './playerColors'
 import { wagonClothTexture } from './playerWagon'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import type { Draw } from './frontierLife'
@@ -243,7 +243,7 @@ export function drawDistrict(d:District,tick:number,x:number,y:number,z:number,a
 }
 
 // Keep the relief wagon on the same gait and axle clock as regular trade.
-export function drawRelief(cart:ReliefCart,x:number,y:number,z:number,quiet:boolean,a:Sheet,draw:Draw,seat?:Side,flag?:FlagDesign){
+export function drawRelief(cart:ReliefCart,x:number,y:number,z:number,quiet:boolean,a:Sheet,draw:Draw,seat?:WagonBanner,flag?:FlagDesign){
   const travel=wheelTravel(cart)??0
   const {view,flip,stride,angle,hx,hy}=teamPose(cart.dir,travel/wagonScale,!quiet)
   const scale=z*wagonScale,team=a.teams[view+1]

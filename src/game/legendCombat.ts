@@ -1,4 +1,5 @@
 import type { Basin } from './basin'
+import { hostileCreatures } from './cityWatch'
 import { enemyHeroes, enemyKingdom, enemyTroops, kingdomOf, rivalBuilding } from './kingdomCombat'
 import { LEGEND_COOLDOWN, TYPES, type Legacy, type Legend } from './content'
 import { CRY_DURATION, CRY_RADIUS, ECHO_DELAY, SIEGE_DELAY } from './combinations'
@@ -49,7 +50,7 @@ export function dawnShield(b: Basin, side: Side, at: Vec) {
 function stormCenter(b: Basin, s: Side) {
   const h = b.game.heroes[s]
   const radius = LEGEND_RADIUS.storm
-  const targets = [...enemyTroops(b, h), ...enemyHeroes(b, h), ...b.creatures].filter(
+  const targets = [...enemyTroops(b, h), ...enemyHeroes(b, h), ...hostileCreatures(b,s)].filter(
     (v) => v.hp > 0 && dist2(v, h) <= (330 + radius) ** 2,
   )
   let best = 0,
@@ -93,7 +94,7 @@ function strike(b: Basin, s: Side, l: Legacy, barrage = false) {
     }
     drained += before - u.hp
   }
-  for (const m of b.creatures) {
+  for (const m of hostileCreatures(b,s)) {
     if (!m.hp || !inside(m)) continue
     const before = m.hp
     if (b.wild.damage(m, power.creature, s, !barrage && l.id === 'frost', true) && caster.hp && !caster.back)

@@ -149,7 +149,7 @@ export class WildDepartures {
       return f.tick - at < 32 && u?.hp && u.kind === role
     })
     if (s !== 0 || f.tick - prev.tick > 12) return
-    const places = wildPlaces()
+    const places = wildPlaces(f.basin)
     for (const [i, d] of state.entries()) {
       const place = places[i], before = prev.basin.wilderness[i]
       if (d.owner !== s || !place || place.kind === 'cache' || place.kind === 'spring' || !before || d.trained <= before.trained ||

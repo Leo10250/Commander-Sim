@@ -619,8 +619,8 @@ export class KingdomBanners implements BannersView {
   borrow(u:Infantry){
     const prior=this.b.squadsFor(u)[u.group-1]
     const saved=this.interrupted??=new WeakMap()
-    if(prior&&temporaryGoal(prior)&&saved.get(u)?.serial===u.serial)return
-    const guard=prior?.mission==='guard'&&!temporaryGoal(prior)&&prior.roadPatrol===undefined?prior:undefined
+    if(prior&&temporaryGoal(prior,this.b)&&saved.get(u)?.serial===u.serial)return
+    const guard=prior?.mission==='guard'&&!temporaryGoal(prior,this.b)&&prior.roadPatrol===undefined?prior:undefined
     saved.set(u,{serial:u.serial,called:this.postings.get(u)?.called,guard})
   }
   // A search or pursuit can finish on the world tick. Match the dispatch

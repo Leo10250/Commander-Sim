@@ -12,7 +12,7 @@ import { itemIcon, light, shine } from './treasureArt'
 import { locality, regionName } from './regions'
 import { itemName, description } from './treasureText'
 import { canLearn, pointsLeft, talentRank, type Branch, type Learn } from '../game/talents'
-import { talentTree } from './talentTree'
+import { talentChoices, talentTree } from './talentTree'
 import { weaponIcon } from './heroWeapon'
 import './armory.css'
 
@@ -71,6 +71,14 @@ export class Armory {
   learn?:(order:Learn)=>void
   chooseWeapon?:(order:WeaponDecision)=>void
   private tree=false
+  private quick=false
+  private choiceKey=''
+  lastPrompt=0
+  skipInitial=false
+  readyForSkills?:()=>boolean
+  private choices:HTMLElement
+  private layout:HTMLElement
+  private title:string
   bestow?:(id:RelicId,serial:number,action:'lend'|'recover')=>void
   private tab:Slot='weapon'
   private panel:HTMLElement
@@ -84,14 +92,16 @@ export class Armory {
   private openedAt=-1
   constructor(root:HTMLElement,private wear:(slot:Slot,id:Find|null)=>void,expedition=false) {
     const title=expedition?say('My gear','我的装备'):say('Equipment','装备')
+    this.title=title
     root.insertAdjacentHTML('beforeend',`
       <button type="button" id="kit-key" hidden data-kit="toggle"></button>
       <div id="kit-notice" role="status" hidden></div>
       <aside id="weapon-offer" hidden aria-label="${say('New weapon','新武器')}" aria-live="polite"></aside>
       <section id="armory" hidden role="dialog" aria-label="${title}">
         <article>
-          <header><strong>${title}</strong><span>${expedition ? say('Live','实时') : say('Ⅱ Paused','Ⅱ 已暂停')}</span>
+          <header><strong>${title}</strong><span>${expedition ? say('Battle continues','战斗继续') : say('Paused','已暂停')}</span>
             <button data-kit="close">${say('Resume','继续')} <kbd>U</kbd></button></header>
+          <div class="skill-choices" hidden></div>
           <div class="kit-layout">
             <aside><div class="kit-land"><canvas></canvas><div class="kit-figure"></div></div>
             <div class="kit-tabs"></div></aside>
@@ -101,6 +111,8 @@ export class Armory {
         </article>
       </section>`)
     this.panel=root.querySelector('#armory')!
+    this.choices=this.panel.querySelector('.skill-choices')!
+    this.layout=this.panel.querySelector('.kit-layout')!
     this.trigger=root.querySelector('#kit-key')!
     this.notice=root.querySelector('#kit-notice')!
     this.pickup=root.querySelector('#weapon-offer')!
@@ -112,8 +124,12 @@ export class Armory {
   close(){
     if(!this.open)return
     this.panel.hidden=true
-    if(!this.trigger.hidden)this.trigger.focus({preventScroll:true})
+    const quick=this.quick
+    this.quick=false
+    this.choices.replaceChildren()
+    this.choiceKey=''
     this.planning?.(false)
+    if(!quick&&!this.trigger.hidden)this.trigger.focus({preventScroll:true})
   }
   press(what:string) {
     const v=this.f?.basin?.journey?.hoard
@@ -140,9 +156,16 @@ export class Armory {
       return
     }
     if(what==='talents' && !skills)return
-    if(what==='talents' && this.open){this.tree=true;this.draw();return}
-    if(what==='toggle'||what==='talents'||what==='compare') {
-      this.tree=skills && (what==='talents'||what==='toggle'&&!v.offer&&pointsLeft(h)>0&&!h.back&&!!h.hp)
+    if(what==='talents' && this.open){
+      this.quick=false
+      this.tree=true
+      this.draw()
+      this.panel.querySelector<HTMLButtonElement>('[data-kit=talents]')!.focus({preventScroll:true})
+      return
+    }
+    if(what==='toggle'||what==='talents'||what==='compare'||what==='prompt') {
+      this.quick=what==='prompt'
+      this.tree=skills && (this.quick||what==='talents'||what==='toggle'&&!v.offer&&pointsLeft(h)>0&&!h.back&&!!h.hp)
       this.planning?.(true)
       this.openedAt=v.latest?.at??-1
       this.panel.hidden=false
@@ -162,18 +185,38 @@ export class Armory {
   }
   key(key:string, repeat=false, backwards=false) {
     if(key==='Tab'){
-      const choices=[...this.panel.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      const choices=[...this.panel.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].filter(el=>el.getClientRects().length)
       const i=choices.indexOf(document.activeElement as HTMLButtonElement)
       choices[(i+(backwards?-1:1)+choices.length)%choices.length]?.focus()
     }
     if(key==='Enter'||key==='Space')return false
+    if(this.quick){
+      if(!repeat && key==='Escape')this.close()
+      if(!repeat && key==='KeyU')this.press('talents')
+      return true
+    }
     if(!repeat && (key==='KeyU'||key==='Escape')) this.close()
     if(!repeat && key==='Digit4')this.press('talents')
     if(!repeat && /^Digit[123]$/.test(key))this.press(slots[Number(key.slice(-1))-1])
     return true
   }
 
+  get promptingSkills(){return this.open&&this.quick}
+
+  // Called after story, culture and victory panels have had first refusal.
+  // Mark a level as seen only once the choices are actually on screen.
+  promptSkills() {
+    const f=this.f, h=f?.heroes[0], b=f?.basin, j=b?.journey
+    if(!f||!h?.growth||!j||this.open||h.growth<=this.lastPrompt||pointsLeft(h)<1)return
+    if(!h.hp||h.back||h.slot>=0||f.outcome!==null||b.teams[0].editing>=0||b.onslaught?.frozen||
+        j.pass?.panel||j.pass?.expedition||j.hoard.offer||!this.readyForSkills?.())return
+    this.press('prompt')
+  }
+
   update(f:Frame) {
+    // Mid-campaign scenarios supply a starting rank. Those points were not
+    // just earned. A saved kingdom, in contrast, should offer its banked points.
+    if(!this.f&&this.skipInitial)this.lastPrompt=f.heroes[0].growth??0
     this.f=f
     const v=f.basin?.journey?.hoard
     this.trigger.toggleAttribute('hidden', !v?.found.length)
@@ -186,6 +229,7 @@ export class Armory {
     const recent=latest && latest.at!==this.openedAt && f.tick-latest.at<=285
     const relic=f.basin?.journey?.relic
     const h=f.heroes[0]
+    if(this.quick&&(!h.hp||h.back||h.slot>=0||f.outcome!==null||pointsLeft(h)<=0))this.close()
     this.pickup.toggleAttribute('hidden', !v.offer || this.open || !h.hp || !!h.back || h.slot>=0 || !!f.basin?.journey?.pass?.expedition)
     const signature=[v.offer?.id,v.offer?.at,v.pending?.join(','),h.look,h.growth,h.talents,h.battleMarks,
       !!h.hp,!!h.back,f.basin?.teams[0].renown,v.found.length,worn.weapon,worn.armor,worn.familiar,latest?.at,
@@ -213,12 +257,38 @@ export class Armory {
     const {worn}=v, tab=this.tab
     const focus=this.panel.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.kit : undefined
     const h=this.f!.heroes[0], skillTab=h.growth!==undefined, left=pointsLeft(h)
+    if(this.tree&&left>0&&h.hp&&!h.back&&h.slot<0)this.lastPrompt=h.growth!
+    const title=this.quick?say('Choose a skill','选择技能'):this.tree?say('Hero skills','英雄技能'):this.title
+    this.panel.setAttribute('aria-label',title)
+    this.panel.setAttribute('aria-modal','true')
+    this.panel.querySelector('header strong')!.textContent=title
+    this.panel.classList.toggle('talent-tree',this.tree&&!this.quick)
+    this.panel.querySelector('footer')!.hidden=this.tree
+    if(this.panel.classList.contains('quick-skills')!==this.quick){
+      this.panel.classList.toggle('quick-skills',this.quick)
+      this.layout.hidden=this.quick
+      this.choices.hidden=!this.quick
+      if(this.quick){
+        this.list.replaceChildren()
+        this.panel.querySelector('.kit-tabs')!.replaceChildren()
+        this.panel.querySelector('article')!.scrollTop=0
+      }else this.choices.replaceChildren()
+      this.panel.querySelector('[data-kit=close]')!.innerHTML=this.quick?
+        say('Later','稍后')+' <kbd>Esc</kbd>':say('Resume','继续')+' <kbd>U</kbd>'
+      this.choiceKey=''
+    }
+    if(this.quick){
+      const key=h.growth+'/'+h.talents
+      if(key!==this.choiceKey){
+        this.choiceKey=key
+        this.choices.innerHTML=talentChoices(this.f!)
+        if(focus?.startsWith('learn-'))this.panel.querySelector<HTMLButtonElement>('[data-kit=close]')!.focus({preventScroll:true})
+      }
+      return
+    }
     const tabArt=(slot:Slot,id?:Find|null)=>skillTab&&slot==='weapon'?
       '<i>'+weaponIcon(id?weapons[id as Blade]:v.original.weapon,team.mastery,id as Blade||undefined)+'</i>':
       id?icon(id):'<i>—</i>'
-    this.panel.classList.toggle('talent-tree',this.tree)
-    this.panel.querySelector('footer')!.hidden=this.tree
-    this.panel.querySelector('header strong')!.textContent=this.tree?say('Hero skills','英雄技能'):this.panel.getAttribute('aria-label')
     this.preview.innerHTML=miniFigure(team.plan.weapon,0,false,team.era,true,team.plan,team.mastery,team,worn,h.look)+
       (worn.familiar?itemIcon(worn.familiar):'')
     this.panel.querySelector('.kit-tabs')!.innerHTML=slots.map((slot,i)=>{

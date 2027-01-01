@@ -177,6 +177,13 @@ export function nearby(f:Frame,path?:Tale) {
       }
     }
   }
+  // Don't preselect a declaration of war while visiting a merchant.
+  // A tracked city, like other tracked tasks, still takes priority below.
+  const first=local[0]?.message
+  if(first?.type==='diplomacy'&&first.order.action==='declare'){
+    const peaceful=local.findIndex(a=>!a.warning&&!a.unavailable)
+    if(peaceful>0)local.unshift(...local.splice(peaceful,1))
+  }
   const lead=path?.action??(j.wealth?.princes.merchants.some(w=>w.hiring)&&r?.phase==='company'&&j.seat<0?
     local.find(a=>a.id.startsWith('barter:escort:'))?.id:undefined)
   // A pinned task takes priority. At the workshop door put recruitment
@@ -364,6 +371,7 @@ export class AdventureHud {
     if(offer&&this.deferred&&local.length)local.push(offer)
     this.local=priority?[offer]:local
     this.remote=remote
+    if(f.partner&&this.open&&!this.desk&&!this.council)this.refreshCityOffers(local)
     this.prompt.classList.toggle('veteran',!!priority)
     if(priority){
       this.prompt.hidden=false
@@ -461,7 +469,7 @@ export class AdventureHud {
       home&&!f.exposed[0]?{title:say('Defend your camp','保卫主营'),detail:home.textContent??'',tone:'danger' as const,art:icon('hold')}:
       danger&&!f.exposed[0]?undefined:alarm&&!f.exposed[0]?notice(f,alarm):battleAlert(f)??moon
     const covered=threat||!!warning||urgent
-    const paused=this.open||this.hud.classList.contains('directing')
+    const paused=this.open||this.hud.classList.contains('directing')||this.hud.classList.contains('celebrating')
     const key=army?[army.town,army.stage,army.since,Number(danger),Number(!!marshal?.broken)].join('/'):''
     const expanded=this.spotlight.update(f.round,f.tick,key,covered||paused)||danger
     const center=!!army&&!covered
@@ -710,6 +718,26 @@ export class AdventureHud {
     this.select(menu.initial)
   }
 
+  // A co-ruler can settle the claim while this menu is open. Keep each
+  // response in its original slot, including through the countdown.
+  private refreshCityOffers(local:Choice[]){
+    this.options.forEach((old,index)=>{
+      if(!old.id.startsWith('diplomacy/'))return
+      const current=local.find(action=>action.id===old.id)
+      const next=current??{...old,unavailable:true,message:undefined,context:'',
+        detail:say('Terms changed. Check Trade in your journal.','交涉条件已变。请打开日志的商路页核对。')}
+      if(next.detail===old.detail&&next.unavailable===old.unavailable&&next.context===old.context)return
+      this.options[index]=next
+      const single=this.options.length===1
+      const text=this.menu.querySelector(single?'.road-summary span':'[data-option="'+index+'"] small')
+      if(text)text.textContent=next.detail??''
+      if(single){
+        const context=this.menu.querySelector('section>p:not(.road-context)')
+        if(context)context.textContent=next.context??''
+      }
+      if(index===this.index&&(old.unavailable!==next.unavailable||next.context!==old.context))this.select(index)
+    })
+  }
   private select(index:number) {
     this.index=index
     const choice=this.options[index]

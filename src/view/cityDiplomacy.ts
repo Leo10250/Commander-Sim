@@ -1,6 +1,7 @@
 import { cityChoices, cityRelation, type CityOrder, type CityRelation } from '../game/cityStates'
 import type { FrontierTown } from '../game/frontier'
 import type { Frame } from '../game/model'
+import { cityHouses } from '../game/princes'
 import { say } from '../i18n'
 import type { FieldAction } from './fieldActions'
 import { townName } from './frontierText'
@@ -10,8 +11,9 @@ import type { Tale } from './trails'
 
 const terms=(f:Frame,t:FrontierTown)=>cityRelation(t,f.basin!.journey!.realms?.captain??0)
 const target=(t:FrontierTown)=>'city/'+t.id
+const choiceId=(order:CityOrder)=>['diplomacy',order.town,order.action,order.revision,order.price].join('/')
 const timeLeft=(f:Frame,r:CityRelation)=>Math.max(0,Math.ceil((r.until-f.tick)/60))+say('s',' 秒')
-const merchant=(t:FrontierTown)=>t.city!.kind==='harbor'?'Nerina':'Halvar'
+const merchant=(t:FrontierTown)=>cityHouses[t.city!.kind]
 const status=(f:Frame,r:CityRelation)=>r.state==='claim'?say('Claim · ','索赔 · ')+timeLeft(f,r):
   r.state==='war'?say('At war','交战中'):say('Neutral','中立')
 
@@ -46,11 +48,14 @@ function summary(f:Frame,t:FrontierTown,r:CityRelation){
 }
 
 export function cityRoutes(f:Frame):Tale[]{
-  return contacts(f).map(({t,r})=>({
-    kind:'front',target:target(t),mark:townName(t),place:t,
-    title:townName(t)+' · '+status(f,r),story:summary(f,t,r),
-    hint:say('P → W · Negotiate','P → W · 商路交涉')
-  }))
+  return contacts(f).map(({t,r})=>{
+    const [first]=cityChoices(f,t)
+    return {
+      kind:'front',target:target(t),mark:townName(t),place:t,action:first&&choiceId(first),
+      title:townName(t)+' · '+status(f,r),story:summary(f,t,r),
+      hint:say('P → W · Negotiate','P → W · 商路交涉')
+    }
+  })
 }
 
 function obstacle(f:Frame,r:CityRelation,o:CityOrder){
@@ -82,13 +87,13 @@ function proposal(f:Frame,t:FrontierTown,r:CityRelation,order:CityOrder){
   const money=price&&!blocked?say('Treasury ','国库 ')+balance+' → '+coins(balance-price):''
   const detail=[blocked??money,r.state==='claim'?status(f,r):''].filter(Boolean).join(' · ')||effect
   const offer:FieldAction={
-    id:['diplomacy',t.id,action,order.revision,price].join('/'),town:t.id,spot:t,
+    id:choiceId(order),town:t.id,spot:t,
     label:city+' · '+label,detail,
     context:[detail===effect?'':effect,scope].filter(Boolean).join(' '),
     warning:war,unavailable:!!blocked,confirm:label,
     message:blocked?undefined:{type:'diplomacy',round:f.round,order}
   }
-  return {offer,order,label,blocked}
+  return {offer,order,label,blocked,effect,scope,money}
 }
 
 export function cityActions(f:Frame,t:FrontierTown):FieldAction[]{
@@ -109,20 +114,20 @@ export function cityBook(f:Frame,pinned?:string,review?:string){
   const towns=contacts(f)
   if(!towns.length)return ''
   let key=0
-  const shortcut=()=>++key
   const cards=towns.map(({t,r})=>{
     const city=townName(t),track=target(t),active=track===pinned
     const offers=cityChoices(f,t).map(o=>proposal(f,t,r,o))
     const selected=offers.find(a=>a.offer.id===review)
     const message=offers.find(a=>a.blocked)?.blocked
     const choice=({offer,label,blocked}:typeof offers[number])=>{
-      const k=shortcut()
-      return `<button type="button" data-city-choice="${offer.id}" aria-keyshortcuts="${k}"
-        ${offer.warning?'class="hostile"':''} ${blocked?'disabled':''}><kbd>${k}</kbd>${label}</button>`
+      const k=++key
+      return `<button type="button" data-city-choice="${offer.id}" ${review?'':'aria-keyshortcuts="'+k+'"'}
+        ${offer.warning?'class="hostile"':''} ${blocked?'disabled':''}>${review?'':'<kbd>'+k+'</kbd>'}${label}</button>`
     }
     const decision=selected?`<div class="city-review" role="group" aria-label="${selected.offer.label}">
       <b>${selected.offer.label}</b>
-      <p>${selected.offer.detail} ${selected.offer.context}</p>
+      ${selected.money?'<small>'+selected.money+'</small>':''}
+      <p>${selected.effect} ${selected.scope}</p>
       <div class="city-buttons">
         <button type="button" data-city-confirm="${selected.offer.id}" class="${selected.offer.warning?'hostile':'settle'}" aria-keyshortcuts="Enter F">
           <kbd>F</kbd>${say('Confirm','确认')}</button>

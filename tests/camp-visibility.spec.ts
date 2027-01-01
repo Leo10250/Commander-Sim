@@ -33,7 +33,7 @@ for (const mode of ['opening', 'kingdom', 'separate'] as const) {
     try {
       // Independent kingdoms spawn away from the empty square. Compare
       // the same coordinates for all three checkpoints.
-      configureWorld(351, true)
+      configureWorld(351, true, true)
       await fixture(h, `
         ${founded ? "deployTrial(battle,'aldric')" : ''}
         const home = ${JSON.stringify(CAMPS[0])}

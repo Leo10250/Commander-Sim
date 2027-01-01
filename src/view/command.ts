@@ -19,6 +19,8 @@ import { fordGroup, fordOrders, fordTarget, mountFordHud } from './fordHud'
 import type { Control, FieldReply } from '../game/runner'
 import type { Destination } from '../game/content'
 import { canCall, fieldGoal, fieldRoster, type FieldGoal } from '../game/fieldCommand'
+import { townDestination } from '../game/selection'
+import { cityNews, cityStatus, relations } from './citySigns'
 import { canLeap } from '../game/thunderstep'
 import { visibility } from '../game/vision'
 import { t } from '../i18n'
@@ -58,7 +60,7 @@ import { invading } from '../game/rivalCampaign'
 import { besideRider, mountedSpeed, summonSlot } from '../game/mountedOrders'
 
 type Action = Extract<Control, {type: 'field'}>['order']
-type Receipt = {at:number; tactic?:string; banners?:BannerOrder; watch?:boolean; sent?:number; undead?:string}
+type Receipt = {at:number; tactic?:string; banners?:BannerOrder; watch?:boolean; sent?:number; undead?:string; city?:string}
 type Drag = { id: number; start: Vec; last: Vec; pan: boolean; moved: boolean; add: boolean }
 const point = (e: MouseEvent) => ({x:e.clientX, y:e.clientY})
 const write = (el: Element, text: string) => {
@@ -285,6 +287,9 @@ export class Command {
         watch.pinned=watch.pinned?.color===color?undefined:WatchTarget.standard(this.f,color)
       }else if (button.dataset.site) {
         this.send(this.siteGoal(Number(button.dataset.site)))
+      }else if(button.dataset.negotiate){
+        this.close()
+        this.paths?.diplomacy(Number(button.dataset.negotiate))
       } else if (button.dataset.direct) this.action(button.dataset.direct)
     }
     const surface = this.find('.command-surface')
@@ -394,9 +399,13 @@ export class Command {
       const main=this.find('[data-direct=home]'), h=f.heroes[0]
       write(main.querySelector('b')!,say('Main force','主力')+' · '+this.column().length)
       write(main.querySelector('small')!,h.order==='follow'?say('Follow commander','跟随统帅'):t(h.order))
-      if (!v.ford && !this.sites.length) {
+      const targets=this.targets(), seat=councilTown(v)
+      // Capturing the keep appends a town, including while another
+      // captain has this map open. Keep the existing order buttons live.
+      if (!v.ford && this.sites.length < targets.length) {
         const host=this.find('.command-sites')
-        this.sites = this.targets().map((p,i)=>{
+        for (let i=this.sites.length; i<targets.length; i++) {
+          const p=targets[i]
           const button=document.createElement('button')
           button.dataset.site=String(i)
           button.onpointerenter=()=>{this.site=i}
@@ -404,14 +413,29 @@ export class Command {
           // Site numbers address orders. Frontier town IDs address the story.
           const title='culture' in p ? townName(p) : siteName(v,i)
           button.innerHTML=icon('hold')+crown+'<span>'+title+'</span><small></small>'
-          host.append(button)
-          return button
-        })
+          if('culture' in p&&p.city){
+            const marker=document.createElement('span'),talk=document.createElement('button')
+            marker.className='command-city'
+            talk.type='button'
+            talk.dataset.negotiate=String(p.id)
+            talk.textContent=say('Diplomacy','外交')
+            talk.setAttribute('aria-label',title+' · '+talk.textContent)
+            marker.append(button,talk)
+            host.append(marker)
+          }else host.append(button)
+          this.sites.push(button)
+        }
       }
-      const targets=this.targets(), seat=councilTown(v)
       this.sites.forEach((button,i)=>{
         const p=targets[i], sight=visibility(f,0,p)
-        button.hidden=!sight
+        const city='culture' in p&&p.city?p:undefined
+        const relation=relations(city,v.journey)
+        button.hidden=!sight&&!relation?.known
+        if(city){
+          const talk=button.nextElementSibling as HTMLButtonElement
+          talk.hidden=!relation?.known
+          button.parentElement!.hidden=button.hidden
+        }
         if (button.hidden) {
           button.removeAttribute('title')
           return
@@ -431,12 +455,14 @@ export class Command {
         const occupied=war?.lost.find(a=>dist2(p,v.frontier!.towns[a.town])<1)
         button.classList.toggle('under-attack',!!threatened||!!occupied)
         const rule='culture' in p?flagRequirement(v,p):marchRequirement(v,i,team.ground)
-        const action=threatened?(threatened.near?say('Under attack','遭到攻击'):say('Targeted','来袭目标')):occupied?say('Reclaim','收复'):council ? (v.journey!.envoy!.arrived?say('Coronation','加冕地点'):say('Meet the envoy','信使会合点')) :
+        const action=relation?relation.state==='war'?say('At war · Attack','交战中 · 进攻'):
+          relation.state==='claim'?say('Claim · Stand by','索赔中 · 驻足'):say('Neutral · Stand by','中立 · 驻足'):
+          threatened?(threatened.near?say('Under attack','遭到攻击'):say('Targeted','来袭目标')):occupied?say('Reclaim','收复'):council ? (v.journey!.envoy!.arrived?say('Coronation','加冕地点'):say('Meet the envoy','信使会合点')) :
           rule==='locked'?say('Found kingdom · P','先建国 · P'):rule==='peace'?say('Ally','盟友'):
           rule==='commander'?say('Commander needed','统帅守圈'):rule?say('Commander · F','统帅到场 · F'):
           otherRuler(v,i)?sight===2?say('Other kingdom','另一王国'):say('Last seen','上次探查'):
           p.owner===0?say('Defend','驻守'):say('Take & hold','占领并驻守')
-        const title=[rule && requirementText(rule), siteProduction(f,0,i)?.detail].filter(Boolean).join('\n')
+        const title=city&&relation?cityNews(f,city)??'':[rule && requirementText(rule), siteProduction(f,0,i)?.detail].filter(Boolean).join('\n')
         if(button.title!==title)button.title=title
         write(button.lastElementChild!,dye ? (dye.seat+1)+'P · '+action : action)
       })
@@ -489,7 +515,7 @@ export class Command {
       const name=siege?.name??(staged?plan.name:undefined)??relief?.name??raid?.name??standby?.name??captain?.name??unit?.captain?.name??company(i+1)
       const mission=siege?siegePhase(siege,true):relief?reliefAction(relief):standby||staged?say('Awaiting orders','待命'):raid?raidAction(raid):
         captain?say('Guard','守卫'):patrol?say('Patrol','巡逻'):(q.scout||q.searching)&&q.mission!=='return'?say('Scout','侦察'):town && town.owner!==0 ?
-        manual?say('Rally','集结'):missionName('capture') : squadMission(f,0,q)
+        manual==='peace'?say('Stand by','驻足'):manual?say('Rally','集结'):missionName('capture') : squadMission(f,0,q)
       const target=siege?postName(f,siege.town):relief?postName(f,relief.phase==='return'?relief.home:relief.town):
         standby||staged?say('P → Rival','P → 敌情'):raid?.bend?bendName(raid.bend):raid?townName(v.frontier!.towns[raid.from]):
         captain?say('Pass','山隘'):patrol?townName(patrol):(v.ford && fordTarget(q))??squadTarget(f,0,q)
@@ -593,8 +619,7 @@ export class Command {
     if(this.pending)return
     const slots=this.reserve()
     if(!slots.length || !this.pause(true))return
-    const goal:Destination=town.site>=0 ? this.siteGoal(town.site) :
-      {x:town.x,y:town.y,mission:'guard',site:-1,post:-1}
+    const goal=townDestination(this.f!.basin!,0,town)
     // Pause, order, resume in the same worker queue. The town view stays live.
     this.dispatch({slots,goal},{watch:true})
     this.pause(false)
@@ -805,7 +830,7 @@ export class Command {
       const p=task.place!,id=posted(f,p)
       const campaign=task===primary
       const town=campaign?undefined:v.frontier!.towns.find(t=>dist2(t,p)<1)
-      const goal:FieldGoal=town&&town.site>=0?this.siteGoal(town.site):
+      const goal:FieldGoal=town?townDestination(v,0,town):
         {x:p.x,y:p.y,site:-1,post:-1,mission:campaign&&!scout?'attack':'guard',
           ...(campaign&&scout&&v.journey!.conquest!.search?{searching:true as const}:{})}
       const call=task===defense&&this.scope==='all'&&army&&!army.active?reliefCount(f):0
@@ -863,13 +888,19 @@ export class Command {
     this.dispatch({banners:order},{banners:order})
   }
   private armyCamera(){
-    const f=this.f!,m=f.basin!.journey!.banners!,roster=this.find('#command-roster').offsetWidth+30
+    const f=this.f!,m=f.basin!.journey!.banners!,panel=this.find('#command-roster')
     const locations=[f.heroes[0],...m.posts.map(p=>p.town<0?CAMPS[0]:f.basin!.frontier!.towns[p.town]),...(m.rally?[m.rally]:[]),
       ...m.support?.blocks??[],...m.support?.columns??[]]
     const x=locations.map(p=>p.x),y=locations.map(p=>p.y)
-    const z=Math.min(1.05,(innerWidth-roster)/(Math.max(...x)-Math.min(...x)+670),
-      Math.max(235,innerHeight-170)/((Math.max(...y)-Math.min(...y)+640)*TILT))
-    this.camera={x:(Math.max(...x)+Math.min(...x)-roster/z)/2,y:(Math.max(...y)+Math.min(...y))/2+60,z}
+    const top=panel.getBoundingClientRect().bottom+15
+    const below=innerWidth-panel.offsetWidth<225&&innerHeight-top>300
+    const left=below?0:panel.offsetWidth+30
+    const height=below?innerHeight-top-65:Math.max(235,innerHeight-170)
+    const fit=Math.min(1.05,(innerWidth-left)/(Math.max(...x)-Math.min(...x)+670),
+      height/((Math.max(...y)-Math.min(...y)+640)*TILT))
+    const z=Math.max(fit,innerWidth/FIELD.width,innerHeight/(FIELD.height*TILT))
+    this.camera={x:(Math.max(...x)+Math.min(...x)-left/z)/2,
+      y:(Math.max(...y)+Math.min(...y))/2+(below?(65-top)/(2*z*TILT):60),z}
   }
   private send(goal:FieldGoal) {
     if(this.pending)return this.tell(say('Waiting for the previous order','上一道军令仍在等待确认'))
@@ -878,11 +909,14 @@ export class Command {
     const summons=this.raised.size?[...this.raised]:undefined
     const undead=summons&&goal.mission!=='return'?this.force?.describe('undead',summons.length,
       goal.mission==='attack'||goal.mission==='siege'?'charge':'hold'):undefined
-    this.dispatch({slots:[...this.selected],goal,summons},{sent,undead})
+    const city=this.f?.basin?.frontier?.towns.find(t=>t.city&&t.owner===-1&&dist2(t,goal)<1)
+    this.dispatch({slots:[...this.selected],goal,summons},{sent,undead,city:city&&townName(city)})
   }
   receive(result:FieldReply['result'],timedOut=false) {
     const receipt=this.receipts.shift(),f=this.f
     if(!receipt||!f)return
+    if(receipt.banners)this.bannerPanel?.waiting(this.receipts.some(r=>r.banners))
+    if(timedOut)return this.reportOrder(say('No reply · Check your army and connection','未收到回执 · 请查看军队状态和网络连接'))
     if(receipt.tactic){
       if(result==='tactic')this.chime(false)
       const message=result==='tactic'?receipt.tactic:say('No available troops','暂无可用部队')
@@ -892,9 +926,7 @@ export class Command {
     }
     if(receipt.banners){
       const o=receipt.banners,v=f.basin?.journey?.banners
-      this.bannerPanel?.waiting(this.receipts.some(r=>r.banners))
       const report=(message:string)=>this.reportOrder(message)
-      if(timedOut)return report(say('No reply · Check your army and connection','未收到回执 · 请查看军队状态和网络连接'))
       if(result!=='banners'&&f.partner&&(!f.heroes[0].hp||f.heroes[0].back))
         return report(say('Order rejected · Wait for recovery','军令未执行 · 请等统帅归队'))
       if(o.action==='siege'||o.action==='recallSiege'||o.action==='recallGuard'){
@@ -993,10 +1025,12 @@ export class Command {
       this.chime(true)
       return this.close()
     }
+    if(result==='blocked')return this.reportOrder(receipt.city?
+      receipt.city+say(' · Check diplomacy at the flag and reorder',' · 请在城旗下确认外交状态，再下达军令'):
+      say('Objective changed · Choose a new order','任务已变更 · 请重新下令'))
+    if(result==='full') return this.reportOrder(say('Three banners in use · Rejoin or move a squad','三面军旗已用完 · 可召回或调遣小队'))
+    if(typeof result!=='number') return this.reportOrder(say('Select another squad','请重选小队'))
     if(!this.open) return
-    if(result==='blocked')return this.tell(say('Objective changed · Choose a new order','任务已变更 · 请重新下令'))
-    if(result==='full') return this.tell(say('Three banners in use · Rejoin or move a squad','三面军旗已用完 · 可召回或调遣小队'))
-    if(typeof result!=='number') return this.tell(say('Select another squad','请重选小队'))
     this.chime(false)
     if(!this.force)this.choose([])
     const q=f.basin!.teams[0].squads[result-1]
@@ -1099,9 +1133,7 @@ export class Command {
   }
   private siteGoal(site:number): Destination {
     const goal=this.targets()[site]
-    const {x,y,owner}=goal
-    if('culture' in goal)return {x,y,site:-1,post:-1,mission:'guard'}
-    return {x,y,site,post:-1,mission:owner===0?'guard':owner===1?'attack':'capture'}
+    return townDestination(this.f!.basin!,0,'culture' in goal?goal:site)
   }
   draw(g:CanvasRenderingContext2D,f:Frame,ox:number,oy:number,z:number,now:number,reduced:boolean,visualTick=f.tick,original=false) {
     const screen = (p:Vec)=>({x:ox+p.x*z,y:oy+p.y*TILT*z})
@@ -1206,13 +1238,18 @@ export class Command {
     this.sites.forEach((button,i)=>{
       if(button.hidden) return
       const p=screen(targets[i])
-      button.style.left=Math.round(p.x)+'px'
+      const marker=button.parentElement!.classList.contains('command-city')?button.parentElement!:button
+      marker.style.left=Math.round(p.x)+'px'
+      // Both city actions stay on screen when the camera frames a distant
+      // route. Avoid measuring a changing bilingual label on every frame.
+      if(marker!==button)marker.style.transform=p.x<0||p.x>innerWidth?'':
+        'translate(clamp('+Math.round(8-p.x)+'px,-50%,calc('+Math.round(innerWidth-p.x-8)+'px - 100%)),-100%)'
       const town=f.basin!.frontier?.towns.find(t=>dist2(t,targets[i])<1)
       const offset=town ? [124,124,160,160,192][town.rank] : 68
       let top=p.y-offset*z-8
       if(button.classList.contains('coronation') && p.y>=0 && p.y<innerHeight)
         top=Math.max(Math.min(p.y-14,132),top)
-      button.style.top=Math.round(top)+'px'
+      marker.style.top=Math.round(top)+'px'
     })
     const d=this.drag, p=this.hover, selection=dye?.base??inks[this.group()]
     const over=p && !d ? this.hit(p) : undefined
@@ -1274,7 +1311,9 @@ export class Command {
     const v=f.basin!
     const town=goal.site<0 && v.frontier?.towns.find(t=>t.wild>=0 && dist2(t,goal)<1)
     const rule=town?flagRequirement(v,town):marchRequirement(v,goal.site,v.teams[0].ground)
-    const action=rule?requirementText(rule):goal.site>=0 && goal.mission!=='guard'?say('Take & hold','占领并驻守'):
+    const action=town&&relations(town,v.journey)?cityStatus(town,v.journey)+' · '+
+      (goal.mission==='attack'?say('Attack','进攻'):say('Stand by','驻足')):
+      rule?requirementText(rule):goal.site>=0 && goal.mission!=='guard'?say('Take & hold','占领并驻守'):
       goal.mission==='guard'?say('Hold','驻守'):goal.mission==='return'?say('Rejoin','归队'):
       goal.mission==='siege'?say('Breach & hold','破城并驻守'):say('Attack','进攻')
     label(g,{x:end.x,y:end.y+Math.max(42,68*z)},action+' · '+this.count,dye?.ink??color)

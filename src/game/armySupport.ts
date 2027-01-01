@@ -104,7 +104,7 @@ function advanceMarch(b:Basin,a:KingdomBanners,t:March){
     const diversion=b.squadsFor(u)[u.group-1]
     if(diversion){
       // A diverted reinforcement is still carrying its town's supplies.
-      if(temporaryGoal(diversion))pending.push(m)
+      if(temporaryGoal(diversion,b))pending.push(m)
       continue
     }
     if(a.arrived(u)){

@@ -1,5 +1,6 @@
 import { CAMPS, SIDES, TILT, dist2, type Frame, type Side, type Vec } from '../game/model'
 import { hasCamp } from '../game/map'
+import { cityGuardTell } from './citySigns'
 import { settlementRank } from '../game/kingdom'
 import { wildPlaces } from '../game/wilderness'
 import { visibility } from '../game/vision'
@@ -23,7 +24,7 @@ import { workshopUnits } from './diasporaArt'
 import { deadFigure, deadScale } from './unlivingFigures'
 import { wolfPaint } from './wolfCrownArt'
 import { localTroop } from '../game/stand'
-import { soldierDye } from './companyArt'
+import { militiaDye, soldierDye } from './companyArt'
 import { EnemyRanks, wound } from './enemyHealth'
 import { deadSilhouette } from './crowdVisibility'
 import { localSeat, partnerSeat, townSeat, playerColor, postSeat, siteSeat } from './playerColors'
@@ -304,7 +305,7 @@ export class Front {
       g.strokeStyle='#081930';g.lineWidth=9;g.stroke()
       g.strokeStyle='#89ffeb';g.lineWidth=4;g.stroke()
     }
-    for(const [i,w] of wildPlaces().entries())if(inView(w) && visibility(f,0,w)) {
+    for(const [i,w] of wildPlaces(v).entries())if(inView(w) && visibility(f,0,w)) {
       if(v.frontier && (w.kind==='camp'||w.kind==='stockade'))continue
       const a=screen(w)
       g.drawImage(wildArt(w.kind,v.wilderness?.[i]?.owner!==-1),a.x-56,a.y-84,112,112)
@@ -372,10 +373,12 @@ export class Front {
     }
     for(const group of [v.creatures,j?.militia,j?.afterlife?.allies])for(const m of group??[]){
       if(!m.hp||!inView(m)||visibility(f,0,m)!==2)continue
+      const city=m.cityGuard===undefined?undefined:v.frontier?.towns[m.cityGuard]?.city
+      const mark=city?cityGuardTell(g,f,m,screen(m).x,screen(m).y):undefined
       const hurt=wound(m.hp,m.max)
       if(hurt!==undefined){
         const friendly=m.undead?.ally||m.militia?.friendly
-        injuries.add(screen(m),m.undead?deadSilhouette[m.undead.role][1]:m.hybrid?48:29,hurt,friendly?'#56e6c5':undefined)
+        injuries.add(screen(m),m.undead?deadSilhouette[m.undead.role][1]:m.hybrid?48:29,hurt,friendly?'#56e6c5':mark)
       }
       if(m.hybrid)continue
       const heading=strideHeading(m)
@@ -392,9 +395,9 @@ export class Front {
       const guard=m.militia,town=guard&&v.frontier?.towns[guard.town]
       const kind=guard&&town?localTroop(town,guard.slot):m.kind
       const moving=!reduced&&heading!==undefined,frame=gait(kind,m.id,clock,moving,reduced)
-      const pose=m.hit?'recoil':moving?(frame<4?'walk':'stride'):'idle'
-      const dye=f.partner && guard && town ? guard.friendly ? townSeat(town,j) : 'enemy' : undefined
-      body(m,figure(kind,guard&&!guard.friendly?1:0,false,pose,!guard,false,0,undefined,undefined,frame,dye),m.dir)
+      const pose=m.citySwing!==undefined?'lift':m.hit?'recoil':moving?(frame<4?'walk':'stride'):'idle'
+      const dye=guard && militiaDye(f,guard)
+      body(m,figure(kind,guard&&!guard.friendly?1:0,false,pose,!guard,false,0,undefined,undefined,frame,dye,undefined,0,false,city?.kind),m.dir)
     }
     g.save()
     g.translate(left,top)

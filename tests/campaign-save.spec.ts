@@ -1,3 +1,4 @@
+import { bankTalents } from './players'
 import { expect, test } from '@playwright/test'
 
 test('First paint respects a town desk opened as soon as the prompt appears',async({page})=>{
@@ -44,6 +45,7 @@ test('Ashwick remembers a local handoff and a new captain across separate sessio
 
   await page.goto('/')
   await expect(page.locator('[data-act=continueKingdom]')).toContainText('Ashwick')
+  await bankTalents(page)
   await act('continueKingdom')
   await expect(prompt).toContainText('Visit')
   await key('b')

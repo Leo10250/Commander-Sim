@@ -4,7 +4,8 @@ import { say } from './insight'
 import { townName } from './frontierText'
 import { sprite } from './basinArt'
 import { canvas, oval, rect, random } from './art'
-import { crest, standard } from './legionArt'
+import { crest, standard, standardSeat } from './legionArt'
+import { companyCloth, soldierDye } from './companyArt'
 import { initiativeNotice } from './initiativeText'
 import { roadFeed } from './roadReports'
 import { companyBook } from './companyBook'
@@ -78,14 +79,17 @@ function companyScene(f:Frame,l:LegionView){
     const unit=f.armies[0][slot]
     if(!unit)return
     g.save();g.translate(x,y);g.scale(scale,scale)
+    const dye=soldierDye(f,0,slot)
+    g.palette=dye===undefined?undefined:companyCloth[dye]
     sprite(g,unit.kind??'shield',0,'idle',false,false,0)
+    g.palette=undefined
     g.restore()
   }
   people.forEach((s,i)=>draw(s,i%2?182+Math.floor(i/2)*31:92-Math.floor(i/2)*27,i%3?69:74,1.12))
   if(l.captain>=0)draw(l.captain,138,76,1.68)
   g.save();g.translate(120,71)
   if(l.fallen)g.rotate(-.55)
-  standard(g,l,7,1,!!l.fallen)
+  standard(g,l,7,1,!!l.fallen,standardSeat(f,l))
   g.restore()
   return g.canvas.toDataURL()
 }

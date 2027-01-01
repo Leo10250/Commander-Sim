@@ -1,4 +1,4 @@
-import { deathPin } from './deathMark'
+import { mapDeathPin } from './deathMark'
 import type {Decree} from '../game/charters'
 import type { BannerOrder } from '../game/bannerRules'
 import { onRoad } from '../game/ironConvoy'
@@ -6,7 +6,7 @@ import { raidSites } from '../game/captainRaid'
 import {wealthBook,wealthMap} from './wealthBook'
 import type { CityOrder } from '../game/cityStates'
 import { cityClaim, cityQuote, cityRoutes } from './cityDiplomacy'
-import { FIELD, TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
+import { CAMPS, FIELD, TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
 import { TYPES } from '../game/content'
 import { visibility } from '../game/vision'
 import { t } from '../i18n'
@@ -129,6 +129,7 @@ function orderContext(f:Frame){
 export class Paths {
   onTrade?:(cmd:Decree,id:number)=>void
   onDiplomacy?:(order:CityOrder)=>void
+  onExport?:()=>void
   private cityReview?:string
   private claim=false
   open=false
@@ -181,6 +182,7 @@ export class Paths {
       <div id="paths" role="dialog" aria-label="${say('Field journal','冒险日志')}" hidden>
         <article>
           <header>${icon('book')}<b>${say('Field journal','冒险日志')}</b><small></small>
+            <button id="paths-export" type="button" title="${say('Download a local JSON file for debugging','下载本地 JSON 文件，用于排查问题')}">${say('Export log','导出日志')}</button>
             <button id="paths-close">${say('Resume','继续')} <kbd>P</kbd></button>
             <nav aria-label="${say('Journal pages','日志页面')}">
               ${tabs().map(([page,id,key,name])=>`<button id="${id}-key" data-page="${page}" aria-keyshortcuts="${key}" hidden>${name} <kbd>${key}</kbd></button>`).join('')}
@@ -207,7 +209,8 @@ export class Paths {
         this.notify((offer&&offensiveBlock(this.f,offer))||say('Orders changed. Review the current mission and choose again.','军令已变，请核对最新战况后重新选择。'))
         return
       }
-      if(btn?.dataset.decree)this.onTrade?.(btn.dataset.decree as Decree,Number(btn.dataset.town))
+      if(btn?.id==='paths-export')this.onExport?.()
+      else if(btn?.dataset.decree)this.onTrade?.(btn.dataset.decree as Decree,Number(btn.dataset.town))
       else if(btn?.dataset.cityChoice)this.cityDecision(btn.dataset.cityChoice)
       else if(btn?.dataset.cityConfirm)this.cityDecision(btn.dataset.cityConfirm,true)
       else if(btn?.hasAttribute('data-city-back'))this.cityDecision()
@@ -324,7 +327,7 @@ export class Paths {
     }
     // Co-op keeps running under the book. Refresh the first row without
     // reordering the other routes or stealing their number keys.
-    if(this.open&&!this.record&&f.partner&&before?.opening&&!before.founded&&this.list[0]?.kind==='kingdom'){
+    if(this.open&&!this.record&&f.partner&&before?.opening&&(!before.founded||before.peaceAt!==j.peaceAt)&&this.list[0]?.kind==='kingdom'){
       const previous=this.list[0],tracked=this.tracker.tracked
       const next=tracked?.kind==='kingdom'?tracked:kingdom(f,previous.target)
       const changed=j.founded||j.seat!==before.seat||j.pledged.join()!==before.pledged.join()||
@@ -441,6 +444,18 @@ export class Paths {
     const page=this.book.querySelector<HTMLElement>('.legion-record')!
     godRecord(page,f,this.browsing,i,this.chosen===i&&this.pinned===this.browsing.target)
     this.preview(-1)
+  }
+  diplomacy(town?:number){
+    if(!this.f?.basin?.journey?.wealth)return
+    if(!this.open)this.show()
+    if(!this.open)return
+    this.page('wealth')
+    if(town===undefined)return
+    const i=this.pages.findIndex(route=>route.target==='city/'+town)
+    if(i<0)return this.notify(say('Only independent cities you have met can negotiate.',
+      '只能与已接触的独立城邦交涉。'))
+    this.preview(i)
+    this.book.querySelector('[data-city="'+town+'"]')?.scrollIntoView({block:'nearest'})
   }
   private showTrade(){
     const page=this.book.querySelector<HTMLElement>('.legion-record')!
@@ -1064,7 +1079,7 @@ export class Paths {
       g.fillStyle=c;g.fillRect(px,py-25,2,23);g.fillRect(px+2,py-25,17,12)
       caption(site,j.partnerStandard?say('Carried by co-ruler','队友护旗中'):banner.fallen?say('Fallen banner','遗落军旗'):banner.name,c)
     }
-    if (hero.lastDeath) deathPin(g, x(hero.lastDeath), y(hero.lastDeath), { x: x(hero), y: y(hero) })
+    mapDeathPin(g,f,0)
     if (partner) otherPin(g,f,{x:x(partner),y:y(partner)},{x:x(hero),y:y(hero)})
     heroPin(g,x(hero),y(hero),own)
     g.restore()
@@ -1120,6 +1135,12 @@ export class Paths {
     const cue=cart?.contract===undefined?undefined:escortCue(cart,basin.creatures)
     // Use the same interpolated position as the badge at the edge of view.
     const p=cue?.target??cart??trail.place
+    // The visible camp already has a shield readout and a health strip.
+    // Keep the route arrow for fog and off-screen approaches only.
+    if(trail.target==='conquest'&&dist2(p,CAMPS[1])<1&&visibility(f,0,p)===2){
+      const at=screen(p)
+      if(at.x>46&&at.x<innerWidth-46&&at.y>60&&at.y<innerHeight-68)return
+    }
     const via=road(h,p,basin.freeze,basin.journey?.walking?.breaches), step=via[1]
     // Once the wagon is in view its own pennant, escort count and
     // capture ring take over from the off-screen arrow.

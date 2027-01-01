@@ -485,8 +485,9 @@ export class BannerPanel {
   }
   show(){
     if(!this.frame)return
-    this.select(true)
     this.draw()
+    // The camera can use the space below a short roster on a phone.
+    this.select(true)
     this.list.scrollTop=0
   }
   private draw(liveUpdate=false){

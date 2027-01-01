@@ -1,7 +1,8 @@
 import { TILT, dist2, type Frame, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { answered, wolfHealth, type WolfLodge } from '../game/wolfCrown'
-import { npc, type NpcPalette } from './npcArt'
+import { npc, townLivery, type NpcPalette } from './npcArt'
+import { companyPaint, garrisonDye } from './companyArt'
 import { person } from './frontierPeople'
 import { gait } from './fieldPose'
 import { say } from '../i18n'
@@ -154,7 +155,6 @@ function bell(g:Brush,x:number,y:number,a:number){
   ],-4,0,{k:ink,b:bark,g:gold,w:cream})
   g.restore()
 }
-const livery=(l:WolfLodge):NpcPalette=>l.owner===0?'blue':l.owner===1?'red':'jade'
 function visible(g:Brush,p:Vec,r=230){
   const m=g.getTransform(),x=p.x*m.a+m.e,y=p.y*TILT*m.d+m.f,w=Math.abs(m.a)*r
   return x>=-w&&y>=-w&&x<=g.canvas.width+w&&y<=g.canvas.height+w
@@ -197,7 +197,8 @@ export function wolfGround(g:Brush,f:Frame,time:number,quiet:boolean){
     if(!visible(g,l))continue
     const stage=Math.max(h.level,l.trophies?3:1)
     const age=f.tick-l.bell
-    const cloak=l.owner===0?'#2b95ce':l.owner===1?'#ec5538':leaf
+    const dye=garrisonDye(f,l.town,l.owner),cloth=companyPaint(dye)
+    const palette=townLivery(f,l.town,l.owner)
     g.save();g.translate(Math.round(l.x),Math.round(l.y*TILT));g.scale(2,2)
     g.drawImage(lodge(stage),-73,-87)
     if(l.royal)stamp(g,[
@@ -205,6 +206,7 @@ export function wolfGround(g:Brush,f:Frame,time:number,quiet:boolean){
     ],-4,-52,{k:ink,g:gold,w:cream})
     for(const d of [-1,1]){
       bell(g,d*25,-26,sin(t*.14)*(age<110?.7:.1))
+      const cloak=dye==='shared'&&d>0?cloth.light:cloth.base
       for(let i=0;i<7;i++){
         const v=sin(t*.07-i*.6)
         rect(g,cloak,28*d,-22+i,4+v,1)
@@ -216,12 +218,12 @@ export function wolfGround(g:Brush,f:Frame,time:number,quiet:boolean){
     const a=t*.028
     // Compensate for the lodge's architectural scale.
     npc(g,'hunter',{x:Math.round(-32+10*cos(a)),y:3,dir:sin(a)>0?PI:0,
-      moving:Math.abs(sin(a))>.12,quiet,time:t,seed:l.town,palette:livery(l),scale:.5})
+      moving:Math.abs(sin(a))>.12,quiet,time:t,seed:l.town,palette,scale:.5})
     for(let i=0;i<3;i++){
       const b=a+i*1.85
       g.save();g.translate(Math.round(-23+16*cos(b)),Math.round(8+4*sin(b)))
       npc(g,'wolf',{x:0,y:0,dir:sin(b)>0?PI:0,moving:true,quiet,time:t,seed:l.town+i,
-        palette:livery(l),pack:{coat:i===0?'snow':i===1?'russet':'silver',mail:false},scale:.28})
+        palette,pack:{coat:i===0?'snow':i===1?'russet':'silver',mail:false},scale:.28})
       g.restore()
     }
     if(stage>=2){
@@ -256,7 +258,7 @@ const skull=[
   '......kkkkk......'
 ]
 const bone={k:ink,w:cream,s:'#d89051'}
-function runner(g:Brush,l:WolfLodge,i:number,t:number,tick:number,quiet:boolean,hero:Vec){
+function runner(g:Brush,l:WolfLodge,i:number,t:number,tick:number,quiet:boolean,hero:Vec,palette:NpcPalette){
   const u=l.pack[i],age=tick-u.bite
   const attack=!quiet&&u.hp&&age>=0&&age<16
   const leap=attack?sin(age*PI/16):0
@@ -277,7 +279,7 @@ function runner(g:Brush,l:WolfLodge,i:number,t:number,tick:number,quiet:boolean,
   }
   const pose=!u.hp?'recoil':attack?(age<8?'cut':'follow'):!quiet&&tick-u.hurt<6?'recoil':undefined
   npc(g,i?'wolf':'wolfRider',{x:Math.round(leap*5),y:-Math.round(leap*5),dir:0,
-    moving:u.moving&&!!u.hp,time:t,seed:l.town*13+i,quiet,pose,palette:livery(l),
+    moving:u.moving&&!!u.hp,time:t,seed:l.town*13+i,quiet,pose,palette,
     pack:{coat:!i&&l.trophies?'snow':i%3===1?'russet':'silver',mail:u.mail}})
   if(carry)stamp(g,skull,-24,i?-24:-26,bone)
   if(leap>.15)for(const k of [-1,1])for(let j=0;j<3;j++)
@@ -294,10 +296,11 @@ export function wolfPaint(g:Brush,f:Frame,time:number,quiet:boolean){
   const v=f.basin?.journey?.heart
   if(!v)return
   for(const l of v.wolves.lodges){
+    const palette=townLivery(f,l.town,l.owner)
     for(let i=l.pack.length-1;i>=0;i--){
       const u=l.pack[i]
       if(!u.hp&&f.tick-u.hurt>58||!visible(g,u,100)||visibility(f,0,u)!==2)continue
-      runner(g,l,i,quiet?0:time,f.tick,quiet,f.heroes[0])
+      runner(g,l,i,quiet?0:time,f.tick,quiet,f.heroes[0],palette)
     }
   }
 }

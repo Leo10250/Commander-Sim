@@ -17,17 +17,19 @@ import {goodName,goodColor} from './wealthNames'
 import {offerFlag} from './cargoArt'
 import {guildCanopy,guildFlag,strongbox} from './caravanArt'
 import {foreignCaravan,raidTarget} from './caravanStatus'
-import {kingdomFlag,playerColor,wagonSeat} from './playerColors'
+import {playerColor,wagonBanner,wagonFlag} from './playerColors'
 import {wagonCloth} from './playerWagon'
+import {companyPaint} from './companyArt'
 import {escortCue} from './escort'
-import {merchantEmbargo} from './highwayStatus'
+import {embargoAdvice} from './highwayStatus'
 import {messengerBadge,raidPennant} from './raidArt'
+import {buildingTrim} from './townFlags'
 
 const ink='#231836',gold='#ffba39',light='#fff498',bronze='#b2522d',ivory='#fff6dc',ruby='#c92548'
-const jade='#039480',night='#253255',ice='#72fff9',wood='#713645',rose='#f87586'
-const palette=[jade,ruby,'#6553d2','#167ac1','#e77420','#187d8c','#aa4934']
+const jade='#039480',night='#253255',wood='#713645',rose='#f87586'
+const palette=[jade,rose,'#ad5894',ivory,'#e77420']
 const traders:Job[]=['grocer','farmer','baker','porter','smith','grocer','smith']
-const colors:Record<Culture,string>={orchard:'#ec6073',forge:'#3974ae',raider:'#bd214b',orc:'#699521'}
+const colors:Record<Culture,string>={orchard:'#ec6073',forge:'#787179',raider:'#bd214b',orc:'#699521'}
 const {sin,cos,PI}=Math
 const cityTitle=(p:Harbor)=>say(harborName[p.rank],['','浮码头','花灯埠','金穹商都','万旗之城'][p.rank])
 const rankName=(w:Merchant)=>[say('Peddler','行商'),say('Trader','商人'),say('Magnate','巨商'),say('Prince','商王')][w.tier]
@@ -88,19 +90,20 @@ export function princesHint(f:Frame){
     return [signed.name,say('Escort to ','护送至')+townName(f.basin!.frontier!.towns[signed.to])]
   }
   const w=patron(v,h)
-  if(w&&!signed&&merchantEmbargo(f,w))return [w.name,say('Trade suspended · Settle the dispute','禁商中 · 请先和解')]
+  const blocked=w&&!signed&&embargoAdvice(f,w)
+  if(w&&blocked)return [w.name+say(' · Trade suspended',' · 禁商中'),blocked]
   if(w&&!signed)return [rankName(w)+' '+w.name+' · '+goodName(w.good!),key+say('   Take escort contract','   接受护送委托')]
   if(p&&p.rank>=2&&f.tick-p.built<350)
     return [cityTitle(p),p.owner===0?say('Passage pays tribute','商旅纳贡'):say('The trading port grows','贸易港正在扩建')]
 }
-function banner(g:Brush,x:number,y:number,c:string,t:number,size=13){
+function banner(g:Brush,x:number,y:number,c:string,t:number,size=13,tail=c){
   rect(g,ink,x-1,y,3,19)
   rect(g,gold,x,y,1,18)
   rect(g,light,x-1,y-2,3,3)
   for(let i=1;i<=size;i++){
     const h=8-(i>size-4?size-i+1:0),dy=sin(t*.1+x+i*.38)*i/8
     rect(g,ink,x+i,y+2+dy,1,h+2)
-    rect(g,c,x+i,y+3+dy,1,h)
+    rect(g,i>size/2?tail:c,x+i,y+3+dy,1,h)
     rect(g,light,x+i,y+3+dy,1,1)
     if(i===4||i===5)rect(g,gold,x+i,y+5+dy,1,3)
   }
@@ -187,8 +190,8 @@ function quarter(g:Brush,x:number,y:number,type:Culture){
 }
 
 const halls=new Map<string,HTMLCanvasElement>()
-function palace(p:Harbor){
-  const key=p.rank+'-'+p.quarters.join(',')
+function palace(p:Harbor,crest:string){
+  const key=p.rank+'-'+p.quarters.join(',')+crest
   const old=halls.get(key)
   if(old)return old
   const g=canvas(228,140)
@@ -208,10 +211,10 @@ function palace(p:Harbor){
   if(rank>1){
     for(const s of [-1,1]){
       if(rank===4){
-        spire(g,s*51,-34,46,jade)
+        spire(g,s*51,-34,46,crest)
         quarter(g,s*74,-12,p.quarters[(s<0?2:3)%p.quarters.length])
       }
-      spire(g,s*(rank===2?24:34),-14,rank===2?21:37,rank===2?ruby:gold)
+      spire(g,s*(rank===2?24:34),-14,rank===2?21:37,rank===2?crest:gold)
     }
     plate(g,-23,-34,46,21,bronze)
     rect(g,ivory,-15,-33,38,17)
@@ -219,11 +222,11 @@ function palace(p:Harbor){
     if(rank>=3){
       plate(g,-18,-52,36,19,ivory)
       for(const x of [-12,-4,4,12])arch(g,x,-34,3,11)
-      dome(g,0,-53,21,rank===3?jade:gold)
-      plate(g,-24,-35,48,4,jade)
+      dome(g,0,-53,21,rank===3?crest:gold)
+      plate(g,-24,-35,48,4,crest)
       rect(g,light,-22,-35,44,1)
       for(const s of [-1,1])quarter(g,s*(rank===3?48:42),-7,p.quarters[(s<0?0:1)%p.quarters.length])
-    }else dome(g,0,-35,15,jade)
+    }else dome(g,0,-35,15,crest)
     arch(g,0,-13,8,13)
     rect(g,gold,-11,-14,22,2)
     rect(g,'#ef7959',-12,-11,24,2)
@@ -264,7 +267,10 @@ function shot(g:Brush,p:Vec,target:Vec&{at:number},f:Frame){
 function portPaint(g:Brush,p:Harbor,t:number,f:Frame,quiet:boolean){
   const rank=p.rank,age=f.tick-p.built
   const dock=(crossingWidth(p.y)+22)*TILT
-  const crest=p.owner===0?'#277dfa':p.owner===1?ruby:jade
+  const j=f.basin?.journey,shared=p.owner===0&&!!j?.company&&!j.realms
+  const trim=buildingTrim(p.owner,p.captain,shared)
+  const crest=p.owner===0?playerColor(p.captain??0).base:trim.base
+  const tail=shared?trim.light:crest
   const wide=[0,23,43,65,90][rank]
   const k=rank===4?2.13:2
   const px=p.x,py=p.y*TILT-dock
@@ -276,15 +282,15 @@ function portPaint(g:Brush,p:Harbor,t:number,f:Frame,quiet:boolean){
     const x=24*sin(i*12.34),y=(t*.15+13*i)%55+dock*2/k
     rect(g,'#eaffffac',x,y+5,2+sin(t*.08+i)*3,1)
   }
-  g.drawImage(palace(p),-114,-121+bob)
+  g.drawImage(palace(p,trim.base),-114,-121+bob)
   if(rank>=2){
     const h=rank<3?-62:-92
-    banner(g,1,h+bob,crest,t,20)
+    banner(g,1,h+bob,crest,t,20,tail)
     for(const s of [-1,1]){
-      if(rank>2)banner(g,34*s,-78+bob,crest,t,13)
+      if(rank>2)banner(g,34*s,-78+bob,s<0?crest:tail,t,13)
       if(rank===4){
-        banner(g,51*s,-105+bob,s>0?rose:jade,t,13)
-        banner(g,80*s,-59+bob,s>0?jade:rose,t,18)
+        banner(g,51*s,-105+bob,s<0?crest:tail,t,13)
+        banner(g,80*s,-59+bob,s<0?crest:tail,t,18)
       }
       const len=wide-3
       for(let i=0;i<len;i++){
@@ -341,11 +347,11 @@ function portPaint(g:Brush,p:Harbor,t:number,f:Frame,quiet:boolean){
   g.restore()
   if(p.shot)shot(g,p,p.shot,f)
   const toll=p.toll!==undefined&&f.tick-p.toll<128
-  if(rank>1)label(g,px,py-(rank>2?215:145),cityTitle(p)+(toll?say(' · +1 coin',' · +1 金币'):''),toll?gold:p.owner===0?ice:p.owner===1?rose:light)
+  if(rank>1)label(g,px,py-(rank>2?215:145),cityTitle(p)+(toll?say(' · +1 coin',' · +1 金币'):''),toll?gold:p.owner===0?trim.light:p.owner===1?rose:light)
 }
 
 // The richest guilds travel under howdahs with a watchman at every corner.
-function elephant(g:Brush,frame:number,c:string,view:number){
+function elephant(g:Brush,frame:number,c:string,view:number,canopy=c){
   const stride=frame===8?0:1, sway=Math.round(sin(frame*PI/4)*2)*stride
   oval(g,'#1e113c56',-2,0,20,4)
   for(let i=0;i<4;i++){
@@ -397,15 +403,16 @@ function elephant(g:Brush,frame:number,c:string,view:number){
     }
     for(let i=0;i<10;i++)rect(g,ivory,15+i,-11+sin(i*.4)*2,2,2)
   }
-  spire(g,-3,-24,9,c)
+  spire(g,-3,-24,9,canopy)
   seated(g,'porter',-3,-23,frame,1/coachScale)
   g.restore()
 }
 
 const coachScale=1.34
-type Livery='local'|'foreign'|'target'|Side
-function coach(g:Brush,w:Merchant,t:number,frame:number,view:number,livery:Livery,defenders?:number,design?:FlagDesign,flip=false){
-  const c=typeof livery==='number'?playerColor(livery).base:palette[w.id], cargo=w.good?goodColor(w.good):wood
+const guildDyes=['#887861','#864c39','#71565d','#786f66','#ae7542','#187d8c','#aa4934']
+type Livery='local'|'foreign'|'target'|'shared'|Side
+function coach(g:Brush,w:Merchant,t:number,frame:number,view:number,livery:Livery,c:string,defenders?:number,design?:FlagDesign,flip=false){
+  const cargo=w.good?goodColor(w.good):wood
   wagon(g,'trade',frame,view,false,false)
   g.save()
   g.translate(0,frame%4===2?-1:0)
@@ -430,7 +437,7 @@ function coach(g:Brush,w:Merchant,t:number,frame:number,view:number,livery:Liver
   const canopy=w.tier>=2
   const flag=canopy?-50:-42
   const hiring=w.hiring&&!w.wait&&w.good
-  if(typeof livery==='number')wagonCloth(g,livery,view,defenders!==undefined||hiring?'signal':'ordinary',design,flip)
+  if(typeof livery==='number'||livery==='shared')wagonCloth(g,livery,view,defenders!==undefined||hiring?'signal':'ordinary',design,flip)
   g.save()
   g.translate(back,0)
   // Fly the alarm outwards, clear of the guards beside the hitch.
@@ -440,7 +447,7 @@ function coach(g:Brush,w:Merchant,t:number,frame:number,view:number,livery:Liver
   }else if(w.contract!==undefined){
     // Tie the contract colours to the rail. The order above it stays
     // upright, regardless of the carriage's heading or camera zoom.
-    plate(g,0,-14,span,4,'#2254b0')
+    plate(g,0,-14,span,4,c)
     rect(g,gold,0,-14,span,1)
     for(const x of [1,span-4])rect(g,light,x,-13,3,3)
   }else if(hiring){
@@ -480,7 +487,10 @@ function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean,defenders?:nu
   const {view,flip,stride,hx,hy}=teamPose(w.dir,travel,moving&&!quiet,w.tier===3)
   // During a raid the field already renders the individual combatants.
   const raided=defenders!==undefined
-  const livery:Livery=raidTarget(f,w)?'target':foreignCaravan(f,w)?'foreign':wagonSeat(f,w)??'local'
+  const owner=wagonBanner(f,w)
+  const dye=owner===undefined?guildDyes[w.id]:companyPaint(owner).base
+  const livery:Livery=raidTarget(f,w)?'target':foreignCaravan(f,w)?'foreign':owner==='enemy'?'local':owner??'local'
+  const guard=owner==='enemy'?'red':owner===0?'host':owner===1?'guest':owner??'neutral'
   const shooter=raided?-1:w.guards.findIndex(hp=>hp>0)
   const age=w.shot?f.tick-w.shot.at:Infinity
   const dx=cos(w.dir),dy=sin(w.dir)
@@ -493,7 +503,7 @@ function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean,defenders?:nu
       const along=i===1?36:-34, across=i===2?-42:38
       const side=dx*along-dy*across,offset=dy*along+dx*across
       // Give the rear guard room to pass behind the forked pennant.
-      const spread=livery!=='local'&&(typeof livery==='number'||w.contract===undefined)&&along<0&&offset<0?
+      const spread=livery!=='local'&&(typeof livery==='number'||livery==='shared'||w.contract===undefined)&&along<0&&offset<0?
         Math.min(1,-offset/30,Math.abs(side)/20):0
       const x=side*(1+spread)
       const y=offset<0?offset*(1+.65*spread)-Math.max(0,31-Math.abs(x))*.84:offset
@@ -502,7 +512,7 @@ function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean,defenders?:nu
       if(aim)source={x:w.x+x,y:w.y+y}
       const dir=aim?Math.atan2(aim.y-source.y,aim.x-source.x):w.dir
       npc(g,i===0?'archer':'pike',{x,y:y*TILT,dir,moving:moving&&!aim,time:t,seed:13*w.id+i,
-        palette:livery==='foreign'||livery==='target'?'gold':'trade',quiet,pose:!quiet&&aim?(age<8?'cut':'follow'):undefined})
+        palette:guard,quiet,pose:!quiet&&aim?(age<8?'cut':'follow'):undefined})
     }
   }
   g.save()
@@ -516,15 +526,14 @@ function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean,defenders?:nu
   const cart=()=>{
     g.save()
     if(flip)g.scale(-1,1)
-    const design=typeof livery==='number'?kingdomFlag(f.basin?.journey,livery):undefined
-    coach(g,w,t,stride,view,livery,defenders,design,flip)
+    coach(g,w,t,stride,view,livery,dye,defenders,wagonFlag(f,owner),flip)
     g.restore()
   }
   if(hy>=0)cart()
   g.save()
   g.translate(Math.round(hx),Math.round(hy))
   if(flip)g.scale(-1,1)
-  if(w.tier===3)elephant(g,stride,typeof livery==='number'?playerColor(livery).base:palette[w.id],view)
+  if(w.tier===3)elephant(g,stride,dye,view,owner==='shared'?playerColor(1).base:dye)
   else draftHorse(g,stride,view)
   g.restore()
   if(hy<0)cart()

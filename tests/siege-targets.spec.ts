@@ -3,8 +3,7 @@ import { act, fixture, newPlayer, observe, shot, stage } from './players'
 
 test('scouting the rival camp reveals shield status and the health of visible outer posts',async({page})=>{
   test.skip(!!process.env.PLAY_URL,'Uses local worker fixtures')
-  // Start the shield test late in a siege. Avoid the unrelated timed
-  // civilization vote while still requiring the real charge and hits.
+  // Start late in a siege while still requiring the real charge and hits.
   await page.route('**/src/game/runner.ts*',async route=>{
     const response=await route.fetch(),raw=await response.text()
     const ready=/last\.fill\(0\)/
@@ -44,7 +43,13 @@ test('scouting the rival camp reveals shield status and the health of visible ou
     document.querySelector('.fighter')!.getBoundingClientRect().top)).toBe(true)
   await shot(page,'siege-f')
   await page.keyboard.press('3')
-  await page.waitForFunction(()=>window.observedBattle?.exposed?.[1]||window.observedBattle?.camps?.[1]===0)
+  // A kill can advance the era before the last post falls. A solo game
+  // pauses on the civilization vote, so choose Later and let combat resume.
+  const later=page.locator('button[data-civ=later]')
+  await expect.poll(async()=>{
+    if(await later.isVisible())await later.click()
+    return page.evaluate(()=>!!window.observedBattle?.exposed?.[1]||window.observedBattle?.camps?.[1]===0)
+  },{timeout:42000,intervals:[150,250,450]}).toBe(true)
   await shot(page,'siege-open')
 })
 

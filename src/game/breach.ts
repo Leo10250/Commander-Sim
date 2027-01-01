@@ -211,7 +211,8 @@ export function campaignAssaults(b:Basin,charge:boolean,near?:Structure,s:Side=0
     }
     return assault
   }
-  if(charge&&(near||team.sightedAt!==undefined))orders[0]=plan(near?.site??-1,hero,near?.owner)
+  const camp=b.game.camps[enemy]>0
+  if(charge&&(near||camp&&team.sightedAt!==undefined))orders[0]=plan(near?.site??-1,hero,near?.owner)
   for(const [i,q] of team.squads.entries()){
     if(!q||q.scout||!(q.mission==='attack'||q.mission==='capture'||q.mission==='siege'))continue
     if(q.post>=0){
@@ -225,8 +226,9 @@ export function campaignAssaults(b:Basin,charge:boolean,near?:Structure,s:Side=0
       const owner=b.sites[q.site]?.owner
       if(owner===enemy||owner===0&&rival!==undefined&&b.realms?.siteOwner(q.site)===rival)
         orders[i+1]=plan(q.site,q.center,owner)
-    }else if(dist2(q,CAMPS[enemy])<1)orders[i+1]=plan(-1,q.center)
-    else if(!s)orders[i+1]=flagDefenses(b,q,true)
+    }else if(dist2(q,CAMPS[enemy])<1){
+      if(camp)orders[i+1]=plan(-1,q.center)
+    }else if(!s)orders[i+1]=flagDefenses(b,q,true)
   }
   return orders
 }

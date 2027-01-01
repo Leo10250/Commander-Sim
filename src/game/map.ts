@@ -36,9 +36,9 @@ export const canBuild = (v: BasinView, s: Side) => s !== 0 || v.journey?.founded
 // The old starting square has no building until coronation. Independent
 // rulers keep their capitals in towns and never occupy the shared square.
 // The live simulation stores realms on the basin, snapshots on the journey.
-type CampState = { journey?: { founded?: boolean; realms?: unknown }; realms?: unknown }
+type CampState = { journey?: { founded?: boolean; realms?: unknown; peaceAt?: number }; realms?: unknown }
 export const hasCamp = (v: CampState | undefined, s: Side) =>
-  s !== 0 || (v?.journey?.founded !== false && !v?.realms && !v?.journey?.realms)
+  s === 1 ? v?.journey?.peaceAt === undefined : v?.journey?.founded !== false && !v?.realms && !v?.journey?.realms
 
 // Independent rulers recruit against their own town roster. The AI and
 // a shared human kingdom still draw from the camp and its reserve pool.
@@ -49,8 +49,13 @@ export function townRecruitment(v: BasinView, s: Side) {
 // Live orders and the two projected construction menus must agree even
 // though both human rulers use the blue side of the battlefield.
 export function foreignPlot(v: BasinView, s: Side, site: number, slot?: number) {
+  return site === AT_HOME && !hasCamp(v,s) || foreignHolding(v,s,site,slot)
+}
+
+// A legacy camp can still contribute an existing training building to its
+// owner's forecast. Its footprint is unavailable for new military orders.
+export function foreignHolding(v: BasinView, s: Side, site: number, slot?: number) {
   if (s) return false
-  if (site === AT_HOME) return !hasCamp(v, s)
   const realms = (v as import('./basin').Basin).realms
   if (realms) {
     const t = site >= 0 && v.frontier?.towns.find(t => t.site === site)

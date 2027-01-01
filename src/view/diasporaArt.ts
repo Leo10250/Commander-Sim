@@ -14,9 +14,9 @@ import { kinName, kinColor, stationed } from './kinNames'
 import { originalCraft, WORKSHOP_TICKS, workshopYard } from '../game/workshop'
 import { heldByDead } from './lessonTowns'
 import { say } from '../i18n'
-import { companyMark, soldierDye } from './companyArt'
+import { companyPaint, garrisonDye, soldierDye } from './companyArt'
 import { wound } from './enemyHealth'
-import { partnerSeat, playerColor, townSeat } from './playerColors'
+import { partnerSeat, playerColor } from './playerColors'
 import type { allyOpacity } from './crowdVisibility'
 
 const { round, min, max, sin, cos, PI, abs }=Math, turn=PI*2, sides=[-1,1]
@@ -669,11 +669,10 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
   const rise=flight?round(18+5*sin(a)):0
   const {w,h}=kinSize[kind],radius=w*(flight?.24:.32)
   const age=f.tick-k.born,wind=k.cast?sat((f.tick-k.cast.at)/max(1,k.cast.wind)):0
-  const dye=!f.partner ? undefined : k.resident ? townSeat(f.basin?.frontier?.towns[k.town],f.basin?.journey)
-    : k.soldier!==undefined && k.side!==undefined ? soldierDye(f,k.side,k.soldier) : undefined
+  const dye=k.resident ? garrisonDye(f,k.town) : k.side!==0 ? 'enemy' : soldierDye(f,0,k.soldier!)??0
   const uniform=typeof dye==='number'?playerColor(dye):undefined
-  const enemy=(k.side!==0&&!k.resident)||(f.basin?.journey?.realms?.mode==='war'&&dye===partnerSeat(f))
-  const color=uniform?.base??(enemy?red:k.resident?gold:mint)
+  const enemy=dye==='enemy'||(f.basin?.journey?.realms?.mode==='war'&&dye===partnerSeat(f))
+  const color=companyPaint(dye).base
   const ground=y*TILT,top=ground-rise
   g.save()
   if(crowd&&!enemy){
@@ -681,19 +680,7 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
     // Several big wings can overlap this pixel even after each fades.
     g.globalAlpha*=Math.max(hit?.4:0,dense?opacity*opacity:opacity)
   }
-  pool(g,x,ground,radius,ink+'65',radius*.36)
-  if(enemy||!uniform&&!dense)ring(g,x,ground,radius+2,uniform?color:color+'c2',uniform?2.5:1.6,radius*.42)
-  if(uniform){
-    g.save()
-    if(dense)g.globalAlpha*=z&&z<.68?.55:.84
-    // A mounted unit can stand behind the hero while its boot marker
-    // lands on their face. Fade the marker independently of the wings.
-    for(const p of [f.heroes[0],f.partner])if(p?.hp){
-      g.globalAlpha*=sat((max(abs(x-p.x),abs(ground-p.y*TILT+19))-20)/15)
-    }
-    companyMark(g,uniform.seat,x,ground)
-    g.restore()
-  }
+  if(enemy)ring(g,x,ground,radius+2,color+'c2',1.6,radius*.42)
   if(moving&&!quiet&&!flight)for(let i=0;i<3;i++){
     const q=(a*.26+i*.33)%1
     pool(g,x-21*q*cos(actor.face),ground-17*q*sin(actor.face)-q*7,2+q*3,'#ffe0a875',2)
@@ -701,8 +688,11 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
   if(k.cast)glow(g,x,top-h*.42,18+wind*12,c)
   const struck=hit&&!quiet?round(2*cos(a*3)):0
   foreground(g,f.heroes[0],x+struck,top,w,h,b=>{
+    // Keep the shadow inside the same cutout as its owner. A mass of
+    // airborne units used to darken the commander through the opening.
+    pool(b,-struck,rise,radius,ink+'65',radius*.36)
     drawKin(b,kind,quiet?0:tick,{face:actor.face,seed,quiet,
-      moving:!quiet&&moving,wind,attack,veteran:k.veteran,enemy,hit})
+      moving:!quiet&&moving,wind,attack,veteran:k.veteran,dye,hit})
     if(k.side===0&&k.soldier!==undefined&&isUndying(f,0,k.soldier)){
       b.translate(round(10-w*.28),round(10-h*.64))
       soulLight(b,quiet?4:Math.floor(tick/6)%8)
@@ -725,7 +715,7 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
       for(let i=0;i<16;i++){
         const d=dy+2+sin(i*.29-a)*2
         rect(g,ink,dx-i-1,d-1,1,13-i*.38)
-        rect(g,uniform?.base??(enemy?red:'#3965fa'),dx-i,d,1,10-i*.38)
+        rect(g,color,dx-i,d,1,10-i*.38)
       }
       star(g,dx,dy,4,gold)
     }

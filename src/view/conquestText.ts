@@ -1,4 +1,5 @@
-import { CAMPS, CAMP_HP, SIEGE_RADIUS, dist2, type Frame, type Vec } from '../game/model'
+import { CAMPS, CAMP_HP, SIEGE_RADIUS, dist2, foe, type Frame, type Vec } from '../game/model'
+import type { RoadRecord } from '../game/roadRecord'
 import { PASS_REACH } from '../game/mountainPass'
 import { deliveryCount, roadStatus } from './mountainRoadText'
 import { station, type Flag, type WarReport } from '../game/conquest'
@@ -25,6 +26,23 @@ const next=(flag:Flag)=>flag==='dead'?say('Clear the dead, then F at the bell.',
   say('Defeat the guards and hold the square.','击败守军并占领广场。')
 const danger='danger' as const
 const gold='gold' as const
+
+// The journal records who captured the keep, even if it changes hands later.
+export function victoryText(f:Frame, report?:Extract<RoadRecord,{kind:'victory'}>) {
+  const towns=f.basin?.frontier?.towns, realms=f.basin?.journey?.realms
+  const town=report?.town===undefined?towns?.find(t=>t.royalCamp):towns?.[report.town]
+  const winner=report?.captain??(town&&realms?.otherTowns.includes(town.id)?foe(realms.captain):undefined)
+  const other=winner!==undefined&&winner!==realms?.captain
+  const capture=!town?say('The rival army has disbanded','敌军已解散'):
+    other?say((winner+1)+'P took '+townName(town),(winner+1)+'P 占领了'+townName(town)):
+    say(townName(town)+' is yours',townName(town)+'已归我方')
+  const freed=report?.freed??0
+  const independent=say(freed+(freed===1?' town freed':' towns freed'),freed+' 座城镇独立')
+  return {
+    title:other||!town?say('Rival defeated','敌国已败'):say('Victory!','大获全胜！'),
+    detail:capture+(freed?' · '+independent:''),
+  }
+}
 const breach=()=>say('Move a ground soldier inside the ring or destroy the camp’s last stronghold.',
   '让地面士兵进入圆环，或摧毁主营最后一座据点。')
 
@@ -270,9 +288,9 @@ export function campaignGoal(f:Frame):Tale{
     dist2(j.pass.gate,f.heroes[0])<520**2))return passTrail(f)!
   if(j.peaceAt!==undefined)return {kind:'kingdom',target:'peace',title:say('Rival defeated','敌国已败'),
     mark:say('Kingdom','王国'),hint:say('B · Manage towns','B · 管理城镇'),
-    story:say('Former rival towns are independent. Your kingdom can keep growing.','敌国城镇已独立，可以继续探索和经营。')}
-  const win=say('Defeat the rival camp to end the war. Protect your home camp.',
-    '摧毁敌营后可继续经营。守住我方主营。')
+    story:say('The rival army has disbanded. Keep exploring and growing your kingdom.','敌军已解散，可以继续探索和经营。')}
+  const win=say('Capture the rival camp to claim it as a town. Protect your home camp.',
+    '攻下敌营即可接管王城。守住我方主营。')
   const base={kind:'kingdom' as const,target:'conquest',status:say('War for the kingdom','王国战争')}
   if(!known){
     const market=!!visibility(f,0,v.sites[1])
@@ -287,7 +305,7 @@ export function campaignGoal(f:Frame):Tale{
   const exposed=live&&f.exposed[1]
   const mark=say('Rival camp','敌方主营')
   return {...base,place,radius:SIEGE_RADIUS,mark,
-    title:!live?say('March on the rival camp','进军敌方主营'):exposed?say('Destroy the camp','摧毁敌营'):say('Break the camp shield','攻破敌营护盾'),
+    title:!live?say('March on the rival camp','进军敌方主营'):exposed?say('Capture the camp','攻占敌营'):say('Break the camp shield','攻破敌营护盾'),
     hint:!live?say('Last sighting · Tab to attack','上次目击处 · 按 Tab 进攻'):exposed?
       mark+' · '+f.camps[1]+' / '+CAMP_HP:say('3 Charge · Soldiers in the inner ring','3 冲锋 · 派地面士兵进入内圈'),
     story:win+' '+(!live?say('Return to check the defenses.','返回查看防线。'):exposed?

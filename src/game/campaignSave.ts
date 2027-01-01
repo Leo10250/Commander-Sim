@@ -6,7 +6,7 @@ import { CampaignGraph, type Graph } from './campaignGraph'
 import { campaignGlobals, restoreCampaignGlobals } from './campaignGlobals'
 import { validFlag } from './flagDesign'
 import { validLook } from './appearance'
-import { validArmy } from './model'
+import { CAMPS, validArmy } from './model'
 import { readPlan, type Scenario } from './content'
 import { startsTown, type TownStart } from './worldTrial'
 import { migratePass } from './passBattle'
@@ -16,7 +16,7 @@ import { checkBackupClient, checkBackupGraph, MAX_BACKUP_BYTES, readBackup } fro
 // A seed only identifies a world together with its map generation rules.
 // Keep existing campaigns on the original map even after the next save.
 // Older clients must refuse a larger world instead of clipping it.
-const originalVersion=2,borderlandsVersion=4
+const originalVersion=3,borderlandsVersion=4
 export type SaveScope='solo'|'expedition'
 export type ClientMemory={intel:object;feed:object;journal?:ReturnType<import('../view/paths').Paths['bookmark']>}
 type Root={battle:Battle;globals:ReturnType<typeof campaignGlobals>;client?:ClientMemory}
@@ -50,22 +50,32 @@ function expeditionMatches(g:Battle,s:Scenario){
 export class CampaignSave {
   private graph:CampaignGraph
   private root:Root
-  constructor(readonly battle:Battle,readonly scenario:Scenario,readonly trial?:TownStart,loading?:Graph,legacy=false,expand=false){
+  constructor(readonly battle:Battle,readonly scenario:Scenario,readonly trial?:TownStart,loading?:File){
     this.root={battle,globals:campaignGlobals()}
     this.graph=new CampaignGraph(this.root,undefined,trainingLayout(battle))
     if(loading){
-      CampaignGraph.restore(this.root,loading,trainingLayout(battle,legacy?soloLayout(battle):undefined),!!battle.partner)
+      const legacy=loading.version===1?soloLayout(battle):undefined
+      const beforeRoyalCamp=loading.version<3
+      CampaignGraph.restore(this.root,loading.graph,trainingLayout(battle,legacy,beforeRoyalCamp),!!battle.partner)
       if(battle.basin?.borderlands!==scenario.borderlands)throw new Error('Campaign map mismatch')
       if(legacy)migrateIronConvoys(battle)
       migrateTraining(battle)
       const founding=battle.basin!.journey!.founding
       if(founding?.flag!==undefined&&!validFlag(founding.flag))delete founding.flag
       restoreCampaignGlobals(this.root.globals)
-      if(expand)migrateTownLots(battle.basin!)
-      battle.basin!.navigation.resetAfterLoad()
-      const princes=battle.basin!.journey!.nations.princes
+      if(!loading.expandedTowns)migrateTownLots(battle.basin!)
+      const b=battle.basin!, at=b.journey!.peaceAt
+      // Older victories have already paid out and been announced. Restore
+      // only the town. If an old split campaign lacks a recorded victor,
+      // use the same claimant fallback as settleVictory.
+      if(beforeRoyalCamp&&at!==undefined){
+        const captain=b.realms?battle.claimant(CAMPS[1]):0
+        battle.asCaptain(captain,()=>b.frontier!.occupyRoyalCamp(b,at))
+      }
+      b.navigation.resetAfterLoad()
+      const princes=b.journey!.nations.princes
       for(const w of princes.view.merchants)if(w.good&&w.origin===undefined)w.origin=princes.origin(w)
-      const pass=battle.basin!.journey?.pass?.expedition
+      const pass=b.journey?.pass?.expedition
       if(pass&&!pass.ballista)migratePass(pass)
     }
   }
@@ -102,7 +112,7 @@ export class CampaignSave {
     }
     const {scenario:s,trial,round,tick,graph}=file
     const compatible=s?.borderlands===true?file.version===borderlandsVersion:
-      file.version===originalVersion||file.version===1&&scope==='solo'
+      file.version===originalVersion||file.version===2||file.version===1&&scope==='solo'
     if(!compatible||!s||!Number.isSafeInteger(tick)||tick<0||!Number.isSafeInteger(round)||round<1||
       file.expedition!==s.expedition||!canSave(s,trial,scope)||!Number.isInteger(s.seed)||
       !Array.isArray(s.plans)||s.plans.length!==2||!s.plans.every(readPlan))
@@ -116,7 +126,7 @@ export class CampaignSave {
     // descriptor for validation if the graph contains a different rule set.
     const seeded=structuredClone(s)
     const battle=new Battle(40,round,seeded,true)
-    const save=new CampaignSave(battle,s,trial,graph,file.version===1,!file.expandedTowns)
+    const save=new CampaignSave(battle,s,trial,file)
     const client=save.root.client
     delete save.root.client
     if(seeded.borderlands!==s.borderlands||seeded.seed!==s.seed||

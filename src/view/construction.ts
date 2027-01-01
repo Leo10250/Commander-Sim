@@ -1,14 +1,25 @@
 import { hasCamp, structuresAt } from '../game/map'
-import type { Frame } from '../game/model'
+import type { Frame, Side } from '../game/model'
 import type { FrontierTown } from '../game/frontier'
 import { say, t } from '../i18n'
 import { townName } from './frontierText'
 import { theme } from './homestead'
 import { join, workshopLimit } from './insight'
+import { kingdomFlag } from './playerColors'
 import { thumbnail } from './scenery'
 import { forecast } from './workForecast'
 import type { Row } from './worksList'
 import './construction.css'
+
+// The client projects both rulers to team zero. Reuse their actual banner on
+// the local card and the cross-region card, including the shared standard.
+export function worksThumbnail(f: Frame, art: Parameters<typeof thumbnail>[0], side: number, era: number, owner?: Side) {
+  const v = f.basin!, j = side === 0 ? v.journey : undefined
+  const seat = j ? owner ?? j.realms?.captain ?? 0 : undefined
+  const banner = j?.company && !j.realms ? 'shared' : seat
+  return thumbnail(art, side, era, side >= 0 ? theme(v.teams[side]) : null,
+    banner, seat === undefined ? undefined : kingdomFlag(j, seat))
+}
 
 export function constructionHeader() {
   return `<header class="construction-header">
@@ -47,7 +58,7 @@ export function militarySection(f: Frame, town: FrontierTown, rows: Row[], offse
       ? r.button === t('noCrew') ? say('No free soldier', '缺空闲士兵') : r.button
       : r.task ? join(say('Build', '可建'), r.badge) : r.badge
     return `<button data-military="${r.key}" data-site="${r.site}" data-state="${r.state}" aria-pressed="false" aria-keyshortcuts="${offset+i+1}">
-      ${thumbnail(r.art,0,team.era,theme(team))}
+      ${worksThumbnail(f,r.art,0,team.era)}
       <span>${r.title}<small>${status}</small></span><kbd>${offset+i+1}</kbd></button>`
   }).join('')
   return `<div class="local-army"><div class="local-group"><strong>${title}</strong>
@@ -68,9 +79,25 @@ export function militaryDetails(f: Frame, town: FrontierTown, row: Row, note?: s
     ${note ? '<em data-work-report role="status">' + note + '</em>' : ''}</div>`
 }
 
+// The title and the sheet padding sit outside the scrollable office.
+// Forward only vertical wheel motion there. Inside, native scrolling
+// handles the site strip, details, touch and trackpad momentum.
+function scrollKingdom(event: WheelEvent) {
+  const desk = event.currentTarget as HTMLElement
+  const office = desk.querySelector<HTMLElement>('#office')
+  if (!office || office.contains(event.target as Node) || office.scrollHeight <= office.clientHeight ||
+      event.defaultPrevented || event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
+  const line = Number.parseFloat(getComputedStyle(office).lineHeight) || 16
+  const unit = event.deltaMode === 1 ? line : event.deltaMode === 2 ? office.clientHeight : 1
+  event.preventDefault()
+  office.scrollTop += event.deltaY * unit
+}
+
 // Keep the town DOM mounted, including its scroll position and selected branch.
 export function showKingdom(desk: HTMLElement, shown: boolean) {
   desk.classList.toggle('kingdom-desk', shown)
+  if (shown) desk.addEventListener('wheel', scrollKingdom, { passive: false })
+  else desk.removeEventListener('wheel', scrollKingdom)
   for (const button of desk.querySelectorAll<HTMLButtonElement>('.construction-header [data-desk]'))
     button.setAttribute('aria-pressed', String(shown === (button.dataset.desk === 'office')))
 }

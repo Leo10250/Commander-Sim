@@ -6,6 +6,8 @@ import { t } from '../i18n'
 import { lights, type Brush } from './art'
 import { say } from './insight'
 import { enemyHealth, wound } from './enemyHealth'
+import { soldierDye } from './companyArt'
+import { alliedZone, localSeat, playerColor } from './playerColors'
 
 const tau = Math.PI * 2,
   ink = '#11182f',
@@ -86,21 +88,22 @@ type Text = (p: Vec, dy: number, label: string, c: string, size: number) => void
 export function majorDetails(g: Brush, f: Frame, me: Side, scale: number, quiet: boolean, text: Text) {
   const b = f.basin!,
     h = f.heroes[me]
-  const hostile = b.zones.find((z) => z.owner !== me && isSpecial(z) && affected(z, h, 36))
   for (const s of [me, (1 - me) as Side]) {
     const q = b.teams[s],
       state = q.majorState
     const u = f.armies[s][q.major]
     if (!u?.kind || !u.hp || !TYPES[u.kind].major) continue
+    const dye=soldierDye(f,s,q.major)
     const k = u.kind,
       hp = u.hp / TYPES[k].hp,
-      own = s === me
+      own = s === me && !(b.journey?.realms?.mode==='war' && dye!==localSeat(f))
     const deployed = state.deployed >= 0 && f.tick - state.deployed < 155
     const engaged = state.mode === 'windup'
     const exposed = state.openUntil > f.tick
     const seen = dist2(u, h) < 395 ** 2
-    const color = lights[s]
-    const threat = engaged && hostile?.owner === s
+    const color = typeof dye==='number' ? playerColor(dye).ink : lights[s]
+    const threat = engaged && b.zones.some(z=>z.owner===s && z.source===q.major &&
+      !alliedZone(f,me,z) && isSpecial(z) && affected(z,h,36))
     const name = t(
       k === 'dragon' &&
         q.path === 'mythic' &&

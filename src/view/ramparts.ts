@@ -4,19 +4,11 @@ import { materials } from './legendArt'
 import { edgeOf, flatDistance, layout, portal, type Circuit, type Section } from '../game/rampart'
 import { BANK } from '../game/atlas'
 import { FIELD, MID, TILT, clamp, type Frame, type Side, type Vec } from '../game/model'
-import { canvas, colors, lights, rect, random, type Brush } from './art'
+import { canvas, colors, darks, lights, rect, random, type Brush } from './art'
 import { roads } from './basinTerrain'
-import { postSeat } from './playerColors'
-import { drapery, flagKey, kingdomBanner, playerPennant } from './townFlags'
+import { playerColor, postSeat } from './playerColors'
+import { flagKey, kingdomBanner, playerPennant } from './townFlags'
 
-function wallPalette(age: number, family: Family | null) {
-  if (family === 'arcane') return ['#201d40', '#3b306e', '#8d84c5', '#d6e6fa', '#68fff5']
-  if (family === 'savage') return ['#321728', '#603130', '#b95036', '#e69149', '#fff5bf']
-  if (family === 'industry') return ['#201c2f', '#3b3547', '#756976', '#c4b6a6', '#ffb139']
-  return age
-    ? ['#262639', '#515875', '#8c95a9', '#c8d7d8', '#fff5cb']
-    : ['#371e26', '#692f24', '#a9572c', '#e79449', '#ffdb85']
-}
 type Condition = 'built' | 'hit' | 'cracked' | 'scaffold' | 'gap'
 function state(a: Structure): Condition {
   return !a.hp
@@ -48,15 +40,20 @@ function bake(
   const g = canvas(2 * w, 2 * h),
     r = random(89321 + edge.index)
   g.translate(w, h)
-  const tint = legend && materials[legend]
-  const trim = banner && drapery(banner.dye.seat)
-  const [ink, dark, mid, top, bright] = tint ? ['#20162e',tint.d,tint.m,tint.h,tint.a] : wallPalette(age, family)
+  // The owner colours the entire circuit. Keep the civilization's profile
+  // and reserve legend colours for details on the towers.
+  const broken = phase === 'gap'
+  const ink = '#20162e'
+  const dark = broken ? '#595458' : banner?.dye.dark ?? darks[s]
+  const mid = broken ? '#918b88' : banner?.dye.base ?? colors[s]
+  const top = broken ? '#d7d1c8' : banner?.dye.light ?? lights[s]
+  const bright = banner?.shared ? playerColor(1).base : top
+  const accent = legend ? materials[legend].a : family === 'industry' ? '#ffb139' : '#fff5cb'
   const height = [10, 14, 17, 20][age]
   const bone = family === 'savage',
     steel = family === 'industry',
     rune = family === 'arcane'
-  const broken = phase === 'gap',
-    count = Math.ceil(edge.len / (age ? 11 : 8))
+  const count = Math.ceil(edge.len / (age ? 11 : 8))
   const along = (d: number) => ({
     x: (edge.a.x - edge.x + edge.dx * edge.len * d) / 2,
     y: ((edge.a.y - edge.y + edge.dy * edge.len * d) * TILT) / 2,
@@ -144,7 +141,7 @@ function bake(
     if (edge.gate) {
       tile(x - 6, cap + 1, 12, 3, ink)
       tile(x - 6, cap + 1, 12, 1, bright)
-      if (i % 2 === 0) tile(x - 2, cap + 4, 4, 4, trim?.base ?? colors[s])
+      if (i % 2 === 0) tile(x - 2, cap + 4, 4, 4, mid)
     }
     if (cut) {
       tile(x, cap + 1, 2, 4, ink)
@@ -191,18 +188,18 @@ function bake(
       tile(x + 3, y - h, 4, h + 1, dark)
       tile(x - 8, y - h - 4, 17, 6, ink)
       tile(x - 7, y - h - 3, 15, 3, top)
-      tile(x - 5, y - h - 3, 11, 1, bright)
+      tile(x - 5, y - h - 3, 11, 1, accent)
       tile(x - 4, y - h + 2, 9, h - 3, dark)
-      tile(x - 3, y - h + 2, 7, h - 5, trim?.base ?? colors[s])
-      gem(x, y - h + 6, 3, trim?.light ?? lights[s])
+      tile(x - 3, y - h + 2, 7, h - 5, mid)
+      gem(x, y - h + 6, 3, top)
       if (rune) {
         gem(x, y - h - 7, 7, ink)
-        gem(x, y - h - 7, 5, bright)
+        gem(x, y - h - 7, 5, accent)
       }
-      if (bone) for (const a of [-5, 5]) gem(x + a, y - h - 6, 6, bright)
+      if (bone) for (const a of [-5, 5]) gem(x + a, y - h - 6, 6, accent)
       if (steel) {
         tile(x - 6, y - h - 6, 13, 4, ink)
-        tile(x - 4, y - h - 5, 9, 2, bright)
+        tile(x - 4, y - h - 5, 9, 2, accent)
       }
       if (edge.gate) {
         if (banner) {
@@ -305,11 +302,13 @@ export class Ramparts extends Container {
       const age = t.era
       const family = t.phase ? t.primary : null
       const banner = kingdomBanner(v!.journey,postSeat(v!,index))
-      const key = [p.site, p.owner, e.index, e.b.x-e.a.x, e.b.y-e.a.y, age, family, t.legend?.id, ally, lift, condition,
+      // Storm and frost also have blue glints. Keep those off yellow and red towers.
+      const legend = p.owner === 0 && banner?.dye.seat !== 1 ? t.legend?.id : undefined
+      const key = [p.site, p.owner, e.index, e.b.x-e.a.x, e.b.y-e.a.y, age, family, legend, ally, lift, condition,
         banner?.dye.seat, banner?.shared].join('/') + (e.gate ? flagKey(banner?.design) : '')
       let tex = this.art.get(key)
       if (!tex) {
-        tex = bake(e, age, family, p.owner, ally, lift, condition, t.legend?.id, banner)
+        tex = bake(e, age, family, p.owner, ally, lift, condition, legend, banner)
         this.art.set(key, tex)
       }
       place(tex, x, y, condition === 'scaffold' ? 0.83 : 1)

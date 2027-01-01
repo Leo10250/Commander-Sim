@@ -1,3 +1,4 @@
+import { bankTalents } from './players'
 import { expect, test } from '@playwright/test'
 
 test('A connected kingdom explains all three orders and sends real patrols',async({page})=>{
@@ -32,6 +33,7 @@ test('A connected kingdom explains all three orders and sends real patrols',asyn
   await page.getByRole('button',{name:'Game menu'}).click()
   await expect(page.locator('[data-act=saveLeave]')).toBeVisible()
   await page.locator('[data-act=saveLeave]').click()
+  await bankTalents(page)
   await page.locator('[data-act=continueKingdom]').click()
   await expect(page.getByRole('button',{name:'Game menu'})).toBeVisible()
   await expect(page.locator('#road-goal strong')).toBeVisible()

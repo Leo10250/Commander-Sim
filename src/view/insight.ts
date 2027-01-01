@@ -3,7 +3,7 @@ import {
   TYPES, archerShare, duration, extraSlots, majorFor,
   type BasinView, type Building, type Plot, type Lineage, type Structure,
 } from '../game/content'
-import { foreignPlot, townRecruitment, departurePier, serviceAction,serviceDelay, buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, workingTech } from '../game/map'
+import { foreignHolding, townRecruitment, departurePier, serviceAction,serviceDelay, buildingRadius, plotLimit,structuresAt,SITE_RADIUS, buildTime, captureNeeded, online, shotRange, workingTech } from '../game/map'
 import { towerText } from '../game/combinations'
 import { discoverable,reservedMajor,recoveryCrew } from '../game/discoveries'
 import { crossingPlan } from '../game/ferry'
@@ -35,7 +35,7 @@ export function siteName(view: BasinView, i: number) {
 }
 const change = (a: number | string, b: number | string) => a === b ? String(a) : a + ' → ' + b
 const has = (v:BasinView, s:Side, k:Building,except?:Structure) => v.buildings.some((b,i)=>
-  b!==except && b.owner===s && b.kind===k && online(b) && !foreignPlot(v,s,b.site,i))
+  b!==except && b.owner===s && b.kind===k && online(b) && !foreignHolding(v,s,b.site,i))
 export {waveMax}
 export function yardLimits(f:Frame, active:boolean, after?:boolean) {
   const { batch, reduced } = campLevy(!!f.basin?.journey?.memory)

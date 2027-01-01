@@ -52,6 +52,20 @@ test('The host binds a claim to one report, checks its quote and charges the tre
   assert.equal(v.disputes![0].price,2)
 })
 
+test('A delayed report from the co-ruler still counts once after a faster second raid',()=>{
+  const {b,v,raid}=world('shared')
+  const later={...raid,id:8,captain:1 as const,merchant:1}
+  reportCrime(b,later)
+  reportCrime(b,raid)
+  reportCrime(b,later)
+  reportCrime(b,raid)
+  assert.equal(v.disputes!.length,1)
+  const claim=v.disputes![0]
+  assert.equal(claim.state,'war')
+  assert.equal(claim.offenses,2)
+  assert.equal(claim.hunters?.length,3)
+})
+
 test('A missed deadline sends a real party after the culprit. Killing the last guard ends the embargo early',()=>{
   const {b,g,v,raid,treasury}=world(),h=g.heroes[0]
   reportCrime(b,raid)

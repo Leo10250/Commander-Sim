@@ -8,6 +8,7 @@ import { defaultPlan, TYPES, type Scenario } from '../src/game/content'
 import { rushHands, rushTarget, type RushSite } from '../src/game/goldrush'
 import { replaceTarget } from '../src/game/recruitExchange'
 import { pack, unpackExpedition, unpackSolo } from '../src/game/wire'
+import { withEscorts } from './fieldParty'
 
 function field(kind:RushSite['kind']='giant',mode?:'peace'|'war'|'shared'){
   const scenario:Scenario={seed:351,growth:true,adventure:true,opening:true,
@@ -157,6 +158,7 @@ for(const mode of ['shared','peace','war'] as const){
   test('Only the confirming captain sees or spends their exchange in '+mode,()=>{
     const {b,j,g,rush,site,units,fill,frame}=field('giant',mode)
     Object.assign(g.partner!,{x:site.x,y:site.y})
+    if(mode==='shared')withEscorts(g)
     fill()
     if(b.realms)g.asCaptain(1,fill)
     const ours=frame().basin!.journey!.replacements!
@@ -193,10 +195,26 @@ for(const mode of ['shared','peace','war'] as const){
   })
 }
 
+test('A shared captain with no recruits cannot dismiss a partner’s soldiers when the roster fills',()=>{
+  const {g,site,fill,frame,rush}=field('giant','shared')
+  Object.assign(g.partner!,{x:site.x,y:site.y})
+  fill()
+  const candidate=frame().basin!.journey!.replacements![0]
+  const target=replaceTarget(site.id,candidate)
+  assert.equal(guestOrder(barter(target),g),false)
+  g.asCaptain(1,()=>{
+    assert.deepEqual(frame().basin!.journey!.replacements,[])
+    assert.equal(rush.act(target),false)
+  })
+  assert.equal(site.hired,undefined)
+})
+
 test('An expedition frame rejects another captain’s candidate or an oversized list',()=>{
   const {g,fill}=field('giant','shared')
+  withEscorts(g)
   fill()
   const summary=g.summary(),j=summary.basin!.journey!,list=j.replacements!
+  assert.ok(j.partnerCompany!.length)
   j.replacements=[{...list[0],slot:j.partnerCompany![0]}]
   assert.throws(()=>unpackExpedition(pack(g,0,summary)),/Bad world frame/)
   j.replacements=[...list,list[0]]

@@ -4,6 +4,7 @@ import type { Dead } from './afterlife'
 import { cityEnemy, cityRelation } from './cityStates'
 import { TYPES, type Mob, type Structure } from './content'
 import type { FrontierTown } from './frontier'
+import { kingdomOf } from './kingdomCombat'
 import { contain } from './map'
 import { dist2, facing, type Fighter, type Side, type Vec } from './model'
 import { ground } from './raids'
@@ -17,7 +18,7 @@ export type CityRaid=Vec & {
 export type CityWatch={
   raids:CityRaid[]
   answered:Partial<Record<Side,number>>
-  recovery:Record<number,number>
+  attacks:Record<number,{realm:Side;ready:number}>
   stepped?:number
 }
 
@@ -35,6 +36,11 @@ export function hostileGuard(b:Basin,m:Mob,s:Side,captain=b.game.seatId){
 export function cityHostiles(b:Basin,s:Side,captain=b.game.seatId):Mob[]{
   return s?[]:b.cityGuards?.filter(m=>hostileGuard(b,m,s,captain))??[]
 }
+export function hostileCreatures(b:Basin,s:Side,captain=b.game.seatId){
+  if(s||!b.cityGuards?.length)return b.creatures
+  const guards=cityHostiles(b,s,captain)
+  return guards.length?b.creatures.concat(guards):b.creatures
+}
 
 export function cityGuardCount(b:Basin,t:FrontierTown){
   if(!t.city||t.owner!==-1)return 0
@@ -48,7 +54,7 @@ function post(b:Basin,t:FrontierTown,slot:number){
 
 function enlist(b:Basin,t:FrontierTown){
   const city=t.city!,n=cityGuardCount(b,t)
-  city.watch={raids:[],answered:{},recovery:{}}
+  city.watch={raids:[],answered:{},attacks:{}}
   for(let i=0;i<n;i++){
     const m=b.wild.cityGuard(t.id,t,city.kind==='citadel'?155:113)
     Object.assign(m,post(b,t,m.id%strength(t)))
@@ -104,7 +110,7 @@ export function disbandWatch(b:Basin,t:FrontierTown){
     return
   }
   for(const raid of city.watch?.raids??[])if(!cityEnemy(b,t.id,raid.realm))withdraw(raid,men)
-  for(const m of men)if(inside(m))delete m.citySwing
+  for(const m of men)if(inside(m)&&!cityEnemy(b,t.id,city.watch?.attacks[m.id]?.realm??0))delete m.citySwing
   city.guards=cityGuardCount(b,t)
 }
 
@@ -157,10 +163,10 @@ function act(b:Basin,t:FrontierTown,m:Mob,order:Vec,foes:Opponent[],returning=fa
   }
   const p=spot(m,target)
   if(best>54**2)march(b,m,p,speed)
-  else if((v.recovery[m.id]??0)<=now){
+  else if((v.attacks[m.id]?.ready??0)<=now){
     m.dir=facing(m,p)
     m.citySwing=now+24
-    v.recovery[m.id]=now+90+m.id%12
+    v.attacks[m.id]={realm:kingdomOf(b,target)??0,ready:now+90+m.id%12}
   }
 }
 
@@ -178,9 +184,13 @@ function expedition(b:Basin,t:FrontierTown,raid:CityRaid,men:Mob[],foes:Opponent
     raid.state='fight'
     raid.arrived=now
   }
-  for(const m of party){
+  for(const [i,m] of party.entries()){
     const back=raid.state==='return'
-    const dest=back?post(b,t,m.id%strength(t)):goal
+    // Fan out around the square. A stopped party should still read as
+    // individual soldiers, and the captain can ride between their posts.
+    const angle=i*Math.PI*2/party.length
+    const dest=back?post(b,t,m.id%strength(t)):raid.state==='fight'&&town?
+      ground(b,{x:goal.x+Math.cos(angle)*84,y:goal.y+Math.sin(angle)*84}):goal
     act(b,t,m,dest,foes,back)
     if(back&&dist2(m,dest)<28**2){
       delete m.cityRaid

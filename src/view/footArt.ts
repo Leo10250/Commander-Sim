@@ -402,7 +402,7 @@ function armsFront(g:Brush,k:Role,p:Palette,n:number,pose:Pose){
   grip(x,y)
 }
 
-function offHand(g:Brush,k:Role,p:Palette,n:number,pose:Pose){
+function offHand(g:Brush,k:Role,p:Palette,n:number,pose:Pose,crest?:readonly string[]){
   const hit=pose==='bash'||pose==='cut',up=pose==='lift'||pose==='guard',t=rhythm[n]
   const x=k==='orc'?-7:hit?0:up?-5:-6,y=k==='orc'?-6:up?-10:-8
   const draw=(dx:number,dy:number,rows:string[])=>stamp(g,rows,dx,dy,p)
@@ -414,6 +414,10 @@ function offHand(g:Brush,k:Role,p:Palette,n:number,pose:Pose){
   }else if(k==='warrior'||k==='guard'||k==='orc'){
     oval(g,ink,x,y,6,6);oval(g,p.m,x,y,5,5);oval(g,p.c,x,y,4,4);oval(g,p.g,x,y,2,2)
     rect(g,p.h,x-1,y-1,2,2)
+    if(k==='guard'&&crest){
+      oval(g,p.b,x,y,4,4)
+      stamp(g,[...crest],x-2,y-2,{'#':p.l})
+    }
     if(k==='orc'){
       for(const d of [-1,1])line(g,p.w,x-3*d,y-3,x-5*d,y-6,2)
       draw(-3,-14,['#...#..#','ww##w##w','wwffwffw','.#uuuuu#','..#####.'])
@@ -534,7 +538,7 @@ function drum(g:Brush,p:Palette,n:number){
 // Scale the completed sprite once. Scaling hundreds of individual stamps
 // by a fractional amount would put translucent seams in a giant's face.
 let largeBody:Brush|undefined
-export function footArt(target:Brush,id:string,s:Side,pose:Pose,neutral:boolean,era:number,team:Attire|undefined,frame:number,cloth?:Cloth,loan?:Blade,pitch=0):boolean {
+export function footArt(target:Brush,id:string,s:Side,pose:Pose,neutral:boolean,era:number,team:Attire|undefined,frame:number,cloth?:Cloth&{crest?:readonly string[]},loan?:Blade,pitch=0):boolean {
   const drummer=id==='warDrummer', bow=id==='raiderBow'
   const role=drummer?'invader':bow?'raider':id
   if(!Object.hasOwn(arms,role))return false
@@ -614,7 +618,7 @@ export function footArt(target:Brush,id:string,s:Side,pose:Pose,neutral:boolean,
   else if(!alien){
     const wielder = bow?'archer':k
     armsFront(g,wielder,p,n,pose)
-    offHand(g,wielder,p,n,pose)
+    offHand(g,wielder,p,n,pose,cloth?.crest)
   }
   g.restore()
   if(big){

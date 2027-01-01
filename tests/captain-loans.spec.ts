@@ -39,6 +39,7 @@ test('a guest can lend only to their own elite and reclaim it during live play',
   await fixture(h,`
     const guest=battle.partner
     for(const seat of [0,1]){
+      battle.asCaptain(seat,()=>b.journey.join(battle.heroes[0],'shield'))
       const soldier=b.units(0).find(u=>u.hp&&u.captain===seat)
       Object.assign(soldier,{merit:10,x:guest.x+45,y:guest.y+20*seat})
     }

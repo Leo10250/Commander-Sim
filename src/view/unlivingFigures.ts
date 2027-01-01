@@ -4,11 +4,9 @@ import { ranged, TYPES, type Mob } from '../game/content'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import { gait } from './fieldPose'
 import { npcFrame } from './npcArt'
-import { companyCloth, companyMark } from './companyArt'
-import { playerColor } from './playerColors'
+import { companyCloth, companyPaint, type CompanyDye } from './companyArt'
 
-// Old ivory, verdigris and tarnished gold. Allied fire turns blue, the
-// livery beneath a revenant's armour still belongs to its former company.
+// Old ivory, verdigris and tarnished gold for the rites and their emblems.
 const ink='#15132d', bone='#fff2cc', shade='#af8f89', gold='#ffbd48', white='#ffffed'
 export function funeralColors(ally:boolean) {
   return {
@@ -18,9 +16,14 @@ export function funeralColors(ally:boolean) {
   }
 }
 type Paint=ReturnType<typeof funeralColors>
+// A grave remembers its old captain. A raised soldier, including the
+// ribbon on a named knight, wears the colours of whoever commands it now.
+export function deadLivery(dye:CompanyDye):Paint {
+  const p=companyPaint(dye)
+  return {...funeralColors(false),b:p.base,v:p.light,d:p.dark,t:p.base,e:p.light}
+}
 const sin=Math.sin, cos=Math.cos
 const frames=new Map<string,HTMLCanvasElement>()
-const silk=['#47c5ff','#5effc4','#ff8c5f','#fff1a2']
 
 // Deliberately rasterize each limb. Thin diagonal lines stay crisp in the
 // same low resolution as the hand-drawn skulls.
@@ -79,14 +82,14 @@ function equipment(m?:Memory){
 function revenant(g:Brush,c:Paint,frame:number,ally:boolean,moving:boolean,strike:boolean,wind:boolean,m?:Memory){
   const gear=equipment(m)
   const pose=wind?'lift':strike?'cut':moving?(frame<4?'walk':'stride'):'idle'
-  npcFrame(g,gear==='fang'?'axe':gear,ally?'blue':'plum',pose,frame)
+  npcFrame(g,gear==='fang'?'axe':gear,ally?'blue':'red',pose,frame)
   const lean=gear==='hunter'||gear==='veilKnife'
   const x=pose==='cut'?3:lean?2:1
   const y=-14+(wind?-1:moving&&!strike?(frame%4===2?-1:0):frame===6||strike&&lean?1:0)
   skull(g,c,x,y)
   if(gear==='fang')stamp(g,['#wwsii##.', '#isiiisi#', '.##i##i##'],x-4,y,c)
   if(m?.gear)stamp(g,['.#g#.','ggwgg'],x-3,y-6,c)
-  if(m?.color!==undefined)rect(g,silk[m.color%silk.length],x-9,y+4,3,2)
+  if(m?.color!==undefined)rect(g,c.v,x-9,y+4,3,2)
 }
 
 function ribs(g:Brush,c:Paint){
@@ -125,8 +128,7 @@ function rider(g:Brush,c:Paint,n:number,strike:boolean,m?:Memory,loan?:Loan){
     rect(g,c.b,-3-i,-12+h,2,4-i%3)
   }
   if(m?.color!==undefined||m?.name){
-    const col=silk[(m.color??0)%silk.length]
-    stroke(g,col,2,-2,-11,-7,-13,-11,-12+sin(n))
+    stroke(g,c.v,2,-2,-11,-7,-13,-11,-12+sin(n))
   }
   ribs(g,c)
   skull(g,c,0,-15)
@@ -289,8 +291,7 @@ function hearse(g:Brush,c:Paint,n:number,moving:boolean,cargo:number){
     spark(g,c,1+s*15,-21,n)
   }
 }
-function memorial(g:Brush,c:Paint,n:number,anchor:boolean){
-  const pure=c.t==='#36cfff'
+function memorial(g:Brush,c:Paint,n:number,anchor:boolean,ally:boolean){
   if(anchor){
     for(let i=0;i<4;i++){
       rect(g,ink,-14+2*i,-3-i*3,29-4*i,4)
@@ -319,7 +320,7 @@ function memorial(g:Brush,c:Paint,n:number,anchor:boolean){
     for(let i=0;i<16;i++){
       const y=-30+Math.round(sin(n+i*.45)*1.6)
       rect(g,ink,-i,y,2,18-i%4)
-      rect(g,i===14||i===1?gold:pure?c.b:c.l,-i,y+1,1,16-i%4)
+      rect(g,i===14||i===1?gold:ally?c.b:c.l,-i,y+1,1,16-i%4)
       rect(g,c.b,-i,y+1,1,2)
     }
     skull(g,c,-7,-22)
@@ -586,7 +587,7 @@ export function deadScale(k:DeadRole){
 // Every frame shares the same foot anchor as the ordinary battlefield atlas.
 export function deadFigure(role:DeadRole,tick=0,d:Partial<DeadMark>={},phase=0,still=false,loan?:Loan,duo=false){
   const {ally=false,memory,rank=0,cargo=0}=d
-  const seat=duo&&ally?d.captain??0:undefined
+  const seat=ally?d.captain??0:undefined
   const moving=!!d.moving&&!still
   const cast=role==='dragon'?d.cast!==undefined:(d.cast??0)>tick,broken=!!d.broken||(d.shattered??0)>tick
   const actor=role==='knight'||role==='wagon'?'graveKnight':role==='ghoul'?'zombie':role==='revenant'?'warrior':role==='caller'?'caller':undefined
@@ -594,18 +595,14 @@ export function deadFigure(role:DeadRole,tick=0,d:Partial<DeadMark>={},phase=0,s
   const wind=role==='revenant'&&(d.cast??0)>tick+9
   const kit=role==='knight'||role==='revenant'
   const key=[role,ally,duo,seat,frame,moving,cast,wind,broken,loan?.id,loan?.pose,loan?.pitch,Math.min(3,rank),Math.min(5,cargo),
-    kit&&equipment(memory),kit&&memory?.color,kit&&!!memory?.name,kit&&!!memory?.gear,!!memory?.vesper].join('/')
+    kit&&equipment(memory),kit&&memory?.color!==undefined,kit&&!!memory?.name,kit&&!!memory?.gear,!!memory?.vesper].join('/')
   const old=frames.get(key)
   if(old)return old
   const g=role==='dragon'?canvas(152,132):role==='giant'?canvas(88,108)
     :role==='wagon'||role==='knight'?canvas(84,68):role==='revenant'?canvas(72,72)
     :role==='king'||role==='caller'||role==='anchor'||role==='standard'?canvas(68,72):canvas(60,44)
-  const c=funeralColors(ally)
-  if(seat!==undefined){
-    const p=playerColor(seat)
-    g.palette=companyCloth[seat]
-    c.b=p.base;c.v=p.light;c.d=p.dark;c.t=p.base;c.e=p.light
-  }
+  const c=deadLivery(seat??'enemy')
+  if(seat!==undefined)g.palette=companyCloth[seat]
   const n=frame*Math.PI/4,step=moving?sin(n):0
   g.translate(g.canvas.width/2,g.canvas.height*.75)
   const w=role==='giant'||role==='dragon'?28:role==='wagon'?26:role==='knight'?15:role==='king'||role==='anchor'?12:8
@@ -622,12 +619,11 @@ export function deadFigure(role:DeadRole,tick=0,d:Partial<DeadMark>={},phase=0,s
       break
     case 'king':case 'caller':herald(g,c,n,cast,role==='king',rank);break
     case 'wagon':hearse(g,c,n,moving,cargo);break
-    case 'anchor':case 'standard':memorial(g,c,n,role==='anchor');break
+    case 'anchor':case 'standard':memorial(g,c,n,role==='anchor',ally);break
     case 'giant':ossuary(g,c,n,step,cast,rank);break
     case 'dragon':wyrm(g,c,n,cast,broken,!!memory?.vesper);break
   }
   g.restore()
-  if(duo)companyMark(g,seat??'enemy')
   frames.set(key,g.canvas)
   return g.canvas
 }

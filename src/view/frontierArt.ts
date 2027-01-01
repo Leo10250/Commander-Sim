@@ -4,9 +4,9 @@ import { atlas } from '../game/atlas'
 import { MID, TILT } from '../game/model'
 import { layout } from '../game/rampart'
 import { canvas, colors, darks, guardEmblem, lights, oval, random, rect, stamp, type Brush } from './art'
-import { bannerPosts, oathGate, oathHouse, oathShade, type Oath } from './oathArt'
+import { bannerPosts, oathGate, oathHouse, type Oath } from './oathArt'
 import { playerColor, townSeat } from './playerColors'
-import { drapery, flagEmblem, kingdomBanner, playerPennant } from './townFlags'
+import { buildingTrim, drapery, flagEmblem, kingdomBanner, playerPennant, type BuildingTrim } from './townFlags'
 import { arms } from './royalArms'
 import { cityLights, citySkyline, cityStyle } from './cityArt'
 
@@ -318,7 +318,7 @@ function windowPair(g: Brush, y: number, c: string) {
 }
 
 // A half-timbered frame with projecting eaves and a cross gable.
-function cottage(g: Brush, high: boolean, yellow: boolean) {
+function cottage(g: Brush, high: boolean, thatch: boolean, trim: BuildingTrim) {
   const y = high ? -20 : -12
   rect(g, ink, -12, y, 25, 2 - y)
   rect(g, '#c17d49', -11, y, 23, -y)
@@ -341,13 +341,13 @@ function cottage(g: Brush, high: boolean, yellow: boolean) {
   for (let i = 0; i < 11; i++) {
     const w = 9 + Math.ceil(i * .6)
     rect(g, ink, -w, y - 9 + i, w * 2 + 1, 2)
-    rect(g, i % 3 ? yellow ? '#f1a332' : '#de5731' : yellow ? '#b66a29' : '#a3392a',
+    rect(g, i % 3 ? thatch ? '#f1a332' : trim.base : thatch ? '#b66a29' : trim.dark,
       1 - w, y - 9 + i, w * 2 - 1, 1)
-    rect(g, yellow ? '#ffe575' : '#ff9861', 1 - w, y - 9 + i, 3, 1)
+    rect(g, thatch ? '#ffe575' : trim.light, 1 - w, y - 9 + i, 3, 1)
   }
   for (let i = 0; i < 10; i++) {
     rect(g, wood, 3 - i, y - 10 + i, i * 2 + 1, 2)
-    if (i > 1) rect(g, straw, 5 - i, y - 10 + i, i * 2 - 3, 1)
+    if (i > 1) rect(g, thatch ? trim.base : straw, 5 - i, y - 10 + i, i * 2 - 3, 1)
     rect(g, sun, 3 - i, y - 10 + i, 1, 1)
   }
   rect(g, wood, 1, y - 6, 5, 5)
@@ -359,7 +359,7 @@ function cottage(g: Brush, high: boolean, yellow: boolean) {
   }
 }
 
-function windmill(g: Brush) {
+function windmill(g: Brush, trim: BuildingTrim) {
   for (let i = 0; i < 34; i++) {
     const r = 7 + Math.floor(i / 5)
     rect(g, ink, -r - 1, i - 33, r * 2 + 3, 2)
@@ -369,14 +369,14 @@ function windmill(g: Brush) {
   for (let y = -30; y < -4; y += 10) rect(g, wood, -11, y, 23, 2)
   for (let i = 0; i < 13; i++) {
     rect(g, ink, -i - 1, i - 43, i * 2 + 3, 2)
-    rect(g, '#c44231', -i, i - 43, i * 2 + 1, 1)
-    rect(g, '#ff8852', -i, i - 43, i, 1)
+    rect(g, trim.dark, -i, i - 43, i * 2 + 1, 1)
+    rect(g, trim.base, -i, i - 43, i, 1)
   }
   windowPair(g, -8, '#609499')
   rect(g, wood, -3, -8, 7, 9)
 }
 
-function smithy(g: Brush, high: boolean, foundry: boolean, copper = false) {
+function smithy(g: Brush, trim: BuildingTrim, high: boolean, foundry: boolean, copper = false) {
   const y = high ? -22 : -13
   for (const s of both) {
     if (copper && s < 0) continue
@@ -402,13 +402,13 @@ function smithy(g: Brush, high: boolean, foundry: boolean, copper = false) {
   for (let i = 0; i < 9; i++) {
     const w = 8 + i
     rect(g, ink, -w - 1, y - 7 + i, w * 2 + 3, 2)
-    rect(g, copper ? '#9e4c32' : '#33606d', -w, y - 7 + i, w * 2 + 1, 1)
-    rect(g, copper ? '#d97436' : i % 3 ? '#5c96a1' : '#345764', -w, y - 7 + i, w + 3, 1)
+    rect(g, copper ? '#9e4c32' : trim.dark, -w, y - 7 + i, w * 2 + 1, 1)
+    rect(g, copper ? '#d97436' : i % 3 ? trim.base : trim.dark, -w, y - 7 + i, w + 3, 1)
     if (copper) for (const x of [-5, 0, 5]) rect(g, '#ffb86e', x, y - 7 + i, 1, 1)
     for (const s of both) rect(g, '#ffc362', s * w - 1, y - 7 + i, 2, 1)
   }
-  rect(g, '#bc5926', -16, y + 2, 33, 2)
-  rect(g, gold, -16, y + 2, 26, 1)
+  rect(g, trim.dark, -16, y + 2, 33, 2)
+  rect(g, copper ? trim.base : trim.light, -16, y + 2, 26, 1)
   if (high) windowPair(g, -17, '#ff752f')
   oval(g, ink, 0, -6, 7, 6)
   rect(g, ink, -7, -6, 15, 7)
@@ -419,7 +419,7 @@ function smithy(g: Brush, high: boolean, foundry: boolean, copper = false) {
   rect(g, gold, -6, 0, 13, 1)
 }
 
-function pavilion(g: Brush, high: boolean, palace: boolean, silk = false, owner = -1) {
+function pavilion(g: Brush, dye: BuildingTrim, high: boolean, palace: boolean, silk = false) {
   const w = palace ? 26 : 14, h = palace ? 41 : high ? 29 : 22
   for (const s of both) {
     line(g, ink, s * 7, 9 - h, s * (w + 4), 0)
@@ -431,11 +431,11 @@ function pavilion(g: Brush, high: boolean, palace: boolean, silk = false, owner 
     const top = i / h, r = Math.round(w * (1 - (1 - top) ** 1.35))
     rect(g, ink, -r - 1, i - h, r * 2 + 3, 2)
     const trim = i === h - 3 || i === h - 2 || i === Math.ceil(h * .61)
-    rect(g, trim ? gold : owner >= 0 ? darks[owner] : silk ? '#ad5232' : '#a61f36', -r, i - h, 2 * r + 1, 1)
-    rect(g, trim ? straw : silk ? '#ffd78b' : owner >= 0 ? colors[owner] : '#eb4237', -r, i - h, r * 1.35, 1)
+    rect(g, trim ? gold : dye.dark, -r, i - h, 2 * r + 1, 1)
+    rect(g, trim ? straw : silk ? '#ffd78b' : dye.base, -r, i - h, r * 1.35, 1)
     for (const s of both) {
       const u = s * r * .6
-      rect(g, owner >= 0 ? silk ? colors[owner] : lights[owner] : silk ? '#d33738' : s < 0 ? '#ffb13a' : '#f4772c', u, i - h, Math.max(1, r * .18), 1)
+      rect(g, silk ? dye.base : dye.light, u, i - h, Math.max(1, r * .18), 1)
       if (i > h * .6) {
         const mouth = (i - h * .6) * .51
         rect(g, ink, -mouth, i - h, mouth * 2 + 1, 1)
@@ -457,12 +457,12 @@ function pavilion(g: Brush, high: boolean, palace: boolean, silk = false, owner 
     oval(g, gold, 0, -h - 5, 2, 2)
   } else {
     rect(g, ink, 1, -h - 7, 9, 6)
-    rect(g, colors[owner] ?? '#eb3a28', 1, -h - 6, 8, 4)
+    rect(g, dye.base, 1, -h - 6, 8, 4)
     rect(g, straw, 1, -h - 6, 4, 1)
   }
 }
 
-function lodge(g: Brush, high: boolean, keep: boolean, hide = false, owner = -1) {
+function lodge(g: Brush, trim: BuildingTrim, high: boolean, keep: boolean, hide = false) {
   const w = keep ? 23 : 12, h = keep ? 36 : high ? 26 : 19
   for (let x = -w; x < w; x += 4) {
     const top = -h - Math.round(2 * Math.sin(x))
@@ -478,7 +478,7 @@ function lodge(g: Brush, high: boolean, keep: boolean, hide = false, owner = -1)
     for (let x = -w + 1; x < w; x += 4) rect(g, gold, x, y + 1, 1, 1)
   }
   oval(g, ink, 0, -h * .59, w, h * .42)
-  oval(g, darks[owner] ?? '#4b594c', 0, -h * .63, w - 2, h * .31)
+  oval(g, trim.dark, 0, -h * .63, w - 2, h * .31)
   rect(g, ink, -w * .5, -h * .52, w, h * .55)
   for (const s of both) {
     for (let i = 0; i < h; i++) {
@@ -497,21 +497,21 @@ function lodge(g: Brush, high: boolean, keep: boolean, hide = false, owner = -1)
     '...#########...', '..#wgggggggh#..', '.#wgggggggghh#.', '.#gggghhhgggh#.',
     '#gg#ggghggg#gh#', '#g###ggggg###h#', '#gg#gg###gg#gh#', '.#ggggg#ggghh#.',
     '..##ggggggh##..', '...#hgggghh#...', '...#hghghgh#...', '....#.#.#.#....',
-  ], -7, 0, { '#': ink, w: sun, h: darks[owner] ?? '#a94423', g: colors[owner] ?? '#8bad40' })
+  ], -7, 0, { '#': ink, w: sun, h: trim.dark, g: trim.base })
   else stamp(g, [
     '...#########...', '..#wwwwwwwwh#..', '.#wwwwwwwwwhh#.', '.#wwwggggwwhh#.',
     '#w####ggg####h#', '#w#gg##g##gg#h#', '#w####ggg####h#', '.#wwwgg#ggwhh#.',
     '..##gg###gh##..', '...#hwwwwhh#...', '...#h#w#w#h#...', '....#.#.#.#....',
-  ], -7, 0, { '#': ink, w: sun, h: '#d89957', g: lights[owner] ?? '#a4bb64' })
+  ], -7, 0, { '#': ink, w: sun, h: '#d89957', g: trim.light })
   g.restore()
-  rect(g, lights[owner] ?? '#91ff7b', -w * .42, -1, w * .84, 1)
+  rect(g, trim.base, -w * .42, -1, w * .84, 1)
 }
 
 // The last city tier raises a pair of tall landmarks on the ridge.
 // The silhouette stays local even after a foreign banner goes up.
-function tower(g: Brush, culture: Culture) {
+function tower(g: Brush, culture: Culture, dye: BuildingTrim) {
   const forge = culture === 'forge', orc = culture === 'orc', silk = culture === 'raider'
-  const wall = forge ? '#567483' : orc ? '#8f4b2d' : silk ? '#d95735' : '#ffda93'
+  const wall = forge ? '#726c73' : orc ? '#8f4b2d' : silk ? dye.base : '#ffda93'
   const trim = forge ? '#e38d3b' : orc ? '#c0cf89' : silk ? '#fff2aa' : '#9f4a2a'
   rect(g, ink, -10, -37, 21, 39)
   rect(g, wall, -9, -36, 19, 36)
@@ -562,10 +562,10 @@ function tower(g: Brush, culture: Culture) {
     for (let i = 0; i <= 21; i++) {
       const w = Math.round((silk ? .74 : .61) * i)
       rect(g, ink, -w - 1, i - 57, 2 * w + 3, 2)
-      rect(g, i % 4 ? '#c94128' : '#952a29', -w, i - 57, w * 2 + 1, 1)
-      rect(g, silk ? gold : '#ff8f4a', -w, i - 57, w, 1)
+      rect(g, i % 4 ? dye.base : dye.dark, -w, i - 57, w * 2 + 1, 1)
+      rect(g, silk ? gold : dye.light, -w, i - 57, w, 1)
       rect(g, straw, -w, i - 57, 2, 1)
-      if (silk) rect(g, '#ff6743', -w * .6, i - 57, w * .5, 1)
+      if (silk) rect(g, dye.base, -w * .6, i - 57, w * .5, 1)
     }
     oval(g, ink, 0, -58, 3, 3)
     oval(g, gold, 0, -58, 2, 2)
@@ -574,7 +574,7 @@ function tower(g: Brush, culture: Culture) {
       for (const x of [-6, 5]) rect(g, gold, x, -31, 2, 11)
       for (const x of [-11, 11]) {
         rect(g, ink, x - 2, -32, 5, 23)
-        rect(g, '#f53544', x - 1, -31, 3, 21)
+        rect(g, dye.base, x - 1, -31, 3, 21)
         rect(g, gold, x - 1, -14, 3, 2)
       }
     } else {
@@ -587,8 +587,7 @@ function tower(g: Brush, culture: Culture) {
   }
 }
 
-function market(g: Brush, x: number, y: number, culture: Culture) {
-  const cloth = { orchard: '#d34045', raider: '#9d1661', forge: '#23858d', orc: '#747c38' }[culture]
+function market(g: Brush, x: number, y: number, cloth: string) {
   oval(g, shadow, x, y, 13, 4)
   rect(g, ink, x - 10, y - 9, 21, 10)
   rect(g, oak, x - 9, y - 4, 19, 4)
@@ -601,13 +600,11 @@ function market(g: Brush, x: number, y: number, culture: Culture) {
   }
 }
 
-function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath, dye?: Dye) {
+function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath, banner?: Banner) {
   const {culture,rank:level} = t
   const g = canvas(576, 512), details: Detail[] = []
-  if (dye) {
-    const trim = drapery(dye.seat)
-    g.palette = { [colors[owner]]: trim.base, [darks[owner]]: trim.dark, [lights[owner]]: trim.light }
-  }
+  const trim = buildingTrim(owner, banner?.dye.seat, banner?.shared)
+  const wing = (x:number) => banner?.shared ? drapery(x > 0 ? 1 : 0) : trim
   g.translate(288, 256)
   g.scale(2, 2)
   const orchard = culture === 'orchard', forge = culture === 'forge', orc = culture === 'orc'
@@ -645,32 +642,32 @@ function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath,
         const y = -64 - 3 * level + 9 * Math.sin(Math.abs(i) / 19)
         rect(g, ink, i, y, 1, 1)
         if (!(i % 7)) for (let j = 0; j < 4; j++)
-          rect(g, i % 2 ? colors[owner] ?? '#de274c' : gold, i + j * .5, y + 1 + j, 4 - j, 1)
+          rect(g, i % 2 ? wing(i).base : gold, i + j * .5, y + 1 + j, 4 - j, 1)
       }
       for (const x of [-60, 60]) rect(g, wood, x, -64 - 3 * level, 2, 50)
     }
     if (!oath) district(0, -42, () => {
       if (!mature) g.scale(.8, .8)
-      if (orc) lodge(g, true, true, false, owner)
-      else pavilion(g, true, true, false, owner)
+      if (orc) lodge(g, trim, true, true)
+      else pavilion(g, trim, true, true)
     })
     if (mature) houses.push([-33, -50, 3], [33, -50, 3])
   } else if (orchard) {
     orchardYards(g,level,details,expanded)
     if (level > 0) {
-      district(-26,-45,() => windmill(g))
+      district(-26,-45,() => windmill(g, wing(-26)))
       details.push(['mill', -26,-72])
     } else tree(g, -15, -33)
   } else {
     ironworks(g,level,details)
-    district(-61,-42,() => smithy(g, true, true))
+    district(-61,-42,() => smithy(g, wing(-61), true, true))
     details.push(['smoke', -69,-88], ['wheel', -61,-56])
   }
   if (oath) {
-    if(!t.city&&(!expanded||!mature))district(orchard ? 13 : 0, -42, () => oathHouse(g, oath, mature, true))
+    if(!t.city&&(!expanded||!mature))district(orchard ? 13 : 0, -42, () => oathHouse(g, oath, trim, mature, true))
     for (const side of both) {
       const x = side * (expanded ? 104 : level > 2 ? 118 : level > 0 ? 96 : 66)
-      oathGate(g, oath, x, 24)
+      oathGate(g, oath, wing(x), x, 24)
       if (oath === 'healer') details.push(['blossom', x, -4])
       if (oath === 'fireDrake') details.push(['embers', x, 1])
     }
@@ -685,24 +682,24 @@ function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath,
         truss(g)
         details.push(['work', x, y])
       } else if (oath && (rank < 2 || y > 0 || landmark || !local)) {
-        oathHouse(g, oath, high || landmark, false, local)
+        oathHouse(g, oath, wing(x), high || landmark, false, local)
       } else if (landmark) {
-        tower(g, culture)
+        tower(g, culture, wing(x))
         if (forge) details.push(['smoke', x, y - 55], ['embers', x, y - 54])
         if (orc) details.push(['fire', x, y - 53])
       } else if (orchard) {
-        cottage(g, high, local)
+        cottage(g, high, local, wing(x))
         if (x === 42 || x === -72) details.push(['smoke', x - 8, y - (high ? 32 : 24)])
       } else if (forge) {
-        smithy(g, high, false, local)
+        smithy(g, wing(x), high, false, local)
         if (x === 44 || x === 67 || x === 82) details.push(['smoke', x + 8, y - (high ? 34 : 25)])
         if (x === 44 || x === -56) details.push(['embers', x, y - 2])
-      } else if (orc) lodge(g, high, false, local, owner)
-      else pavilion(g, high, false, local, owner)
+      } else if (orc) lodge(g, wing(x), high, false, local)
+      else pavilion(g, wing(x), high, false, local)
     })
   }
   for (const s of both) {
-    if (level > 0 && !(s===1&&forge)) market(g, s * 21, 27, culture)
+    if (level > 0 && !(s===1&&forge)) market(g, s * 21, 27, wing(s).base)
     const x = s * (level ? 37 : 23), y = level ? 23 : 18
     rect(g, ink, x - 1, y - 10, 3, 11)
     rect(g, oak, x, y - 10, 1, 10)
@@ -713,17 +710,13 @@ function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath,
   return { ground: g.canvas, details }
 }
 
-function townArt(t: FrontierTown, tick: number, reduced: boolean, oath?: Oath, owner = t.owner, dye?: Dye) {
+function townArt(t: FrontierTown, tick: number, reduced: boolean, oath?: Oath, owner = t.owner, banner?: Banner) {
   const building = !!t.built && tick - t.built < 126 && !reduced
-  if (t.culture !== 'orc' && t.culture !== 'raider') {
-    owner = -1
-    dye = undefined
-  }
   const key = (t.city?.kind??'') + t.culture + t.rank + (building ? 'frame' : '') + '/' + owner + (t.site>=0&&t.x>MID.x?'east':'') +
-    (atlas.expandedTowns&&t.site>=0?'city':'') + (oath ?? '') + (dye?.base ?? '')
+    (atlas.expandedTowns&&t.site>=0?'city':'') + (oath ?? '') + (banner?.shared ? 'both' : banner?.dye.seat ?? 0)
   let art = cache.get(key)
   if (!art) {
-    art = skyline(t, building, owner, oath, dye)
+    art = skyline(t, building, owner, oath, banner)
     cache.set(key, art)
   }
   return art
@@ -732,7 +725,7 @@ function townArt(t: FrontierTown, tick: number, reduced: boolean, oath?: Oath, o
 const takingColors = (t: FrontierTown, tick: number, reduced: boolean) =>
   !reduced && (t.culture === 'orc' || t.culture === 'raider') && t.owner >= 0 && t.changed && tick - t.changed < 42
 export function frontierArt(t: FrontierTown, tick: number, reduced: boolean, oath?: Oath, banner?: Banner) {
-  return (takingColors(t, tick, reduced) ? townArt(t, tick, reduced, undefined, -1) : townArt(t, tick, reduced, oath, t.owner, banner?.dye)).ground
+  return (takingColors(t, tick, reduced) ? townArt(t, tick, reduced, undefined, -1) : townArt(t, tick, reduced, oath, t.owner, banner)).ground
 }
 
 // A stored town has no last-seen player seat. The live ownership lists
@@ -803,9 +796,11 @@ function standard(g: Brush, t: FrontierTown, time: number, raised: number, oath?
     return
   }
   const city=s===-1&&t.city ? cityStyle[t.city.kind] : undefined
-  const light = city?.light ?? (oath ? arms[oath][1] : t.orcs ? '#b3ff47' : s === -1 ? '#f9dd98' : lights[s])
-  const cloth = city?.base ?? (oath ? arms[oath][0] : t.orcs ? '#3d2257' : s === -1 ? '#986036' : colors[s])
-  const shade = city?.dark ?? (oath ? oathShade[oath] : t.orcs ? '#20172f' : s === -1 ? '#6f4432' : darks[s])
+  // An older save can have an oath without a custom flag. Keep that crest
+  // on the owner's cloth, even for the Ember Throne.
+  const light = city?.light ?? (t.orcs ? '#b3ff47' : s === -1 ? '#f9dd98' : lights[s])
+  const cloth = city?.base ?? (t.orcs ? '#3d2257' : s === -1 ? '#986036' : colors[s])
+  const shade = city?.dark ?? (t.orcs ? '#20172f' : s === -1 ? '#6f4432' : darks[s])
   const length = Math.ceil((23 + t.rank) * (.39 + .61 * raised))
   const crest = city?.crest ?? (oath ? arms[oath][2] : sigils[t.orcs ? 'orc' : t.culture])
   for (let i = 0; i < length; i++) {
@@ -860,8 +855,8 @@ function hanging(s: number, oath?: Oath, dye?: Dye, emblem?: number) {
   } else if (oath) {
     rect(g,ink,5,9,13,14)
     rect(g,gold,6,10,11,12)
-    rect(g,arms[oath][0],7,11,9,10)
-    stamp(g,[...arms[oath][2]],8,12,{'#':arms[oath][1]})
+    rect(g,shade,7,11,9,10)
+    stamp(g,[...arms[oath][2]],8,12,{'#':sun})
   }else{
     g.translate(5, 10)
     guardEmblem(g, cloth, shade)
@@ -885,8 +880,8 @@ function regalia(g: Brush, t: FrontierTown, age: number, oath?: Oath, banner?: B
   // Keep the town's traditional crest inside the owner's colours.
   const dye = banner?.dye
   const trim = dye && drapery(dye.seat)
-  const cloth = trim ? trim.base : oath ? arms[oath][0] : colors[s]
-  const shade = trim ? trim.dark : oath ? oathShade[oath] : darks[s]
+  const cloth = trim?.base ?? colors[s]
+  const shade = trim?.dark ?? darks[s]
   const unfurl = (delay: number) => 1 - (1 - Math.min(1, Math.max(0, (age - delay) / 29))) ** 2
   const runner = Math.round([30, 44, 51, 55, 62][t.rank] * unfurl(4))
   // The carpet unrolls from the new standard down the south road.
@@ -896,7 +891,7 @@ function regalia(g: Brush, t: FrontierTown, age: number, oath?: Oath, banner?: B
     rect(g, cloth, -5, 2, 11, runner)
     for (const side of both) rect(g, gold, 7 * side, 2, 1, runner)
     for (let y = 8; y < runner - 8; y += 18) {
-      if (oath) stamp(g, [...arms[oath][2]], -3, y + 1, { '#': arms[oath][1] })
+      if (oath) stamp(g, [...arms[oath][2]], -3, y + 1, { '#': sun })
       else stamp(g, ['....g....', '...ggg...', '..gg.gg..', '.gg.w.gg.', 'gg.www.gg',
         '.gg.w.gg.', '..gg.gg..', '...ggg...', '....g....'], -4, y, { g: straw, w: sun })
     }
@@ -1006,26 +1001,27 @@ function ashes(g: Brush, time: number) {
   }
 }
 
-// Families rebuild a piece of home by the south-west road. Four small
-// sprites serve every combination of host settlement, rank and owner.
-const quarters = new Map<Culture, HTMLCanvasElement>()
-function quarter(g: Brush, t: FrontierTown, tick: number, time: number, reduced: boolean) {
+// Families keep their old skyline but fly the host town's colours.
+const quarters = new Map<string, HTMLCanvasElement>()
+function quarter(g: Brush, t: FrontierTown, tick: number, time: number, reduced: boolean, banner?: Banner) {
   const culture = t.quarter
   if (!culture) return
-  let image = quarters.get(culture)
+  const trim = buildingTrim(t.owner, banner?.dye.seat, banner?.shared)
+  const key = culture + trim.base + trim.light
+  let image = quarters.get(key)
   if (!image) {
     const q = canvas(64, 64)
     q.translate(32, 52)
     oval(q, shadow, 0, 2, 23, 8)
     oval(q, palette[culture][2], 0, 1, 22, 7)
     if (culture === 'orchard') {
-      windmill(q)
+      windmill(q, trim)
       tree(q, -14, 4)
-    } else if (culture === 'forge') smithy(q, true, true)
-    else if (culture === 'raider') pavilion(q, true, true)
-    else lodge(q, true, true)
+    } else if (culture === 'forge') smithy(q, trim, true, true)
+    else if (culture === 'raider') pavilion(q, trim, true, true)
+    else lodge(q, trim, true, true)
     image = q.canvas
-    quarters.set(culture, image)
+    quarters.set(key, image)
   }
   const age = reduced || !t.founded ? 1 : Math.max(0, Math.min(1, (tick - t.founded) / 74))
   g.save()
@@ -1081,7 +1077,7 @@ function tripHammer(g:Brush,time:number) {
 // frame works for fog memory and for players using reduced motion.
 export function frontierFlags(g: Brush, t: FrontierTown, tick: number, reduced: boolean, oath?: Oath, banner?: Banner) {
   const time = reduced ? 0 : tick / 60 + t.id * 1.37
-  const art = townArt(t, tick, reduced, oath, t.owner, banner?.dye)
+  const art = townArt(t, tick, reduced, oath, t.owner, banner)
   g.save()
   // A wave of light travels out of the square. The canvas and carved
   // shields behind it take the new colours, even after the army leaves.
@@ -1155,7 +1151,7 @@ export function frontierFlags(g: Brush, t: FrontierTown, tick: number, reduced: 
   }
   const age = t.changed && !reduced ? Math.max(0, tick - t.changed) : Infinity
   regalia(g, t, age, oath, banner)
-  quarter(g, t, tick, time, reduced)
+  quarter(g, t, tick, time, reduced, banner)
   if (t.scorched) ashes(g, time)
   if (t.orcs) stakes(g)
   standard(g, t, time, Math.min(1, age / 34), oath, banner)

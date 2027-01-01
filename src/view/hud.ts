@@ -1,5 +1,5 @@
 import { setHudAttribute } from './hudAttributes'
-import { deathPin } from './deathMark'
+import { mapDeathPin } from './deathMark'
 import {
   CAMPS,
   CAMP_HP,
@@ -66,6 +66,7 @@ import { listenForOrderPreview } from './orderCue'
 import { SquadHud,squadMarkup } from './squadHud'
 import { small } from '../menu'
 import { RewardTicker } from './rewardTicker'
+import { VictoryBanner } from './victoryBanner'
 
 const team = (side: Side) => (side === 0 ? 'blue' : 'red')
 const text = (el: HTMLElement, value: string) => {
@@ -85,6 +86,8 @@ function capacity(meter: HTMLElement, max: number, limit: number, unit: number) 
 export class Hud {
   private root: HTMLElement
   private rewards: RewardTicker
+  private victory?:VictoryBanner
+  get celebrating(){return !!this.victory?.active}
   private progress?: Progress
   private panels:HTMLElement[]=[]
   private slow?: HTMLElement
@@ -95,7 +98,7 @@ export class Hud {
   // The canvas and all fixed HUD panels share CSS pixel coordinates.
   watchPanels() {
     const panels = Array.from(this.root.querySelectorAll<HTMLElement>(
-      '.development, .score-stack, .world-panel, .hudtools, .orders, .fighter, .mini, .interactions > *, #tactical, #legend-choice, #lineage, '+
+      '.development, .score-stack, .world-panel, .hudtools, .orders, .fighter, .mini, .interactions > *, #tactical, #legend-choice, #lineage, #victory-banner, '+
       '#command-key, #realm-key, #paths-key, #lineage-toggle, #build-launch, #town-key, '+
       '#road-goal, #road-use, #road-receipt, #road-log, #road-vigil, #offensive-lines',
     ))
@@ -186,7 +189,7 @@ export class Hud {
           <button type="button" data-act="rescue">${icon('people')}${say('Rescue','救援')}<kbd>5</kbd></button>
         </div>
         <button data-act="ride" type="button" hidden><strong></strong><kbd>Y</kbd></button>
-        <button type="button" data-act="inspect" aria-label="${t('inspectSkills')}"><kbd>I</kbd>${icon('book')}</button>
+        <button type="button" data-act="inspect" aria-label="${t('inspectSkills')}"><kbd>I</kbd>${icon('book')}<span class="inspect-name">${say('Info','说明')}</span></button>
         ${size ? '' : automatic}
       </div>
       ${
@@ -218,7 +221,8 @@ export class Hud {
       this.root.append(stack)
     }
     this.root.classList.toggle('basin-hud', !!size)
-    this.root.classList.remove('reading-now')
+    this.root.classList.remove('reading-now','celebrating')
+    this.victory=size?new VictoryBanner(this.root):undefined
     library.mount(this.root)
     this.root.classList.remove('constructing')
     this.root.classList.remove('studying')
@@ -277,6 +281,7 @@ export class Hud {
     const orders = [...this.root.querySelectorAll<HTMLElement>('[data-order]')]
     const status = find('.order-status'),
       confirmation = find('#ordered')
+    const chargeHint = find('#charge-hint')
     const kingdom = size ? new KingdomPanel(this.root) : undefined
     const wing=find('.dragon-controls'), ride=find('[data-act=ride]'), rideText=find('[data-act=ride] strong')
     const gust=find('#wing-gust'),dash=find('#wing-dash'),wingCall=find('#wing-call'),callName=find('#wing-call strong')
@@ -287,7 +292,7 @@ export class Hud {
     let lastTick = -10
     let homeDanger = false
     this.update = (f, ping, auto) => {
-      this.rewards.update(f,me)
+      this.victory?.update(f)
       this.armory?.update(f)
       const pass = !me ? f.basin?.journey?.pass : undefined
       const expedition = pass && (below(pass) ?? pass.expedition)
@@ -438,7 +443,7 @@ export class Hud {
         wingCall.classList.toggle('resting',h.horn>0||horn<100)
         text(callName,h.horn>0?Math.ceil(h.horn)+'s':horn<100?Math.floor(horn)+'%':dragon.warden?say('Vesper','维斯帕'):say('Horn','号角'))
       }
-      const panelBusy=this.sidebar || !!this.overview?.open || tactics.active
+      const panelBusy=this.celebrating || this.sidebar || !!this.overview?.open || tactics.active
       this.legends?.update(f, panelBusy)
       this.lineage?.update(f,panelBusy)
       setHudAttribute(autoButton, 'aria-pressed', String(auto))
@@ -447,12 +452,15 @@ export class Hud {
       if(size) setHudAttribute(autoButton, 'title', t('autoHelp'))
       const wall = f.growth && view && h.hp && h.order === 'charge' && breachTarget(view, me, h)
       const breach = wall && (wall.hp ? say('Breaching defenses','攻破城防') : say('Pushing through','突入城内'))
+      const peace=view?.journey?.peaceAt!==undefined
+      if(peace)text(chargeHint,say('Engage nearby enemies. Pinned support stays put.','迎击附近的敌人，定点支援部队留在原地。'))
       if (size && orderTick !== h.orderTick) {
         orderTick = h.orderTick
         for (const el of orders) el.setAttribute('aria-pressed', String(h.order === el.dataset.order))
         text(
           confirmation,
-          view?.ford && h.order==='charge' ? say('Charge the bridge!','冲上桥面！') : breach || (h.order==='charge'&&view?.journey?.peaceAt===undefined&&local?.sightedAt!==undefined?
+          peace && h.order==='charge' ? say('Charge!','冲锋！') :
+          view?.ford && h.order==='charge' ? say('Charge the bridge!','冲上桥面！') : breach || (h.order==='charge'&&local?.sightedAt!==undefined?
             say('Charge the rival camp!','冲向敌方主营！'):t(h.order === 'hold' ? 'flagPlaced' : h.order === 'follow' ? 'followSent' : 'chargeSent')),
         )
       }
@@ -464,7 +472,8 @@ export class Hud {
             : h.order === 'follow'
               ? 'following'
               : 'advancing'
-        text(status, view?.ford ? '' : breach || t(armySize ? active : f.reserves[me] ? 'waveOrders' : 'outOfTroops'))
+        text(status, view?.ford ? '' : peace&&armySize&&active==='advancing'?say('Engaging nearby enemies','迎击附近敌人'):
+          breach || t(armySize ? active : f.reserves[me] ? 'waveOrders' : 'outOfTroops'))
       }
       confirmation.toggleAttribute('hidden', !size || !armySize || orderTick <= 0 || f.tick - orderTick >= 132)
       if (size) status.toggleAttribute('hidden', !confirmation.hidden)
@@ -501,7 +510,7 @@ export class Hud {
         attacking ? t('strike') :
         risk >= 0 && view ? join(siteName(view, risk), officeReady ? say('Under attack · Defend ›','遇袭 · 派队防守 ›') : say('Under attack','遇袭')) :
         raid ? raid :
-        view && visibility(f,me,CAMPS[enemy])!==2 ? '' :
+        view && (!hasCamp(view,enemy)||visibility(f,me,CAMPS[enemy])!==2) ? '' :
         !f.count[enemy] ? t('openCamp') :
         f.exposed[enemy] ? t('strike') :
         dist2(CAMPS[enemy], h) < (SIEGE_RADIUS + 60) ** 2 ? t('bring') : ''
@@ -519,6 +528,12 @@ export class Hud {
       }
     }
   }
+  // Resolve modal choices first so even a paused promotion queues its receipt.
+  resolvePrompts(f: Frame, me: Side) {
+    this.armory?.promptSkills()
+    this.rewards.update(f,me,this.celebrating||!!this.armory?.promptingSkills)
+  }
+
   render(f: Frame, ping: number, auto: boolean) {
     this.update(f, ping, auto)
   }
@@ -568,8 +583,8 @@ function drawMap(g: CanvasRenderingContext2D, f: Frame, me: Side,selected?:{x:nu
     g.fillRect(x + 1, y - 30, 20, 13)
   }
   if(!me)reinforcementMarks(g,f,g.canvas.width,g.canvas.height)
-  const hero = f.heroes[me], death = hero.lastDeath
-  if (death) deathPin(g, death.x * X, death.y * Y, { x: hero.x * X, y: hero.y * Y })
+  const hero = f.heroes[me]
+  mapDeathPin(g, f, me)
   const partner = chartPartner(f)
   if (partner) otherPin(g,f,{x:partner.x * X,y:partner.y * Y},{x:hero.x * X,y:hero.y * Y},11)
   for (const s of [foe(me), me]) {

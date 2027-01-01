@@ -27,7 +27,7 @@ test('External data must be a complete solo save with plain text and safe client
   const data = await checkpoint({intel: {}, feed: {}})
   const raw = gunzipSync(new Uint8Array(data)).toString()
   const invalid = (text: string) => assert.rejects(CampaignSave.read(new Uint8Array(gzipSync(text)).buffer, true))
-  await invalid(raw.replace('"version":2', '"version":99'))
+  await invalid(raw.replace(/"version":\d+/, '"version":99'))
   await invalid(raw.replace('"intro":false', '"intro":true'))
   await invalid(raw.replace('"intel"', '"<mark>"'))
   await invalid(raw.replace('"intel"', '"\\u003cmark>"'))

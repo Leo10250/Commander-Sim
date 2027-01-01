@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { withEscorts } from './fieldParty'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { releaseBlades } from '../src/game/crown'
@@ -14,6 +15,7 @@ function world(id:Side, expedition:boolean) {
     seed:351,growth:true,adventure:true,opening:true,expedition:expedition||undefined,
     plans:[defaultPlan(),defaultPlan()],
   },true)
+  if(expedition)withEscorts(g)
   const b=g.basin!,j=b.journey!,h=g.captain(id),other:Side=id?0:1
   const partner=expedition?g.captain(other):undefined
   const step=(n:number)=>{for(let i=0;i<n;i++)g.advance()}

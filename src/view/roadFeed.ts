@@ -95,6 +95,17 @@ export class RoadFeed {
   private interrupted=false
   private trips=new Set<string>()
   routine?:RoadRecord
+  reset() {
+    this.entries.length=0
+    this.trips.clear()
+    this.pending=[]
+    this.side=[]
+    this.sideUntil=0
+    this.round=-1
+    this.remaining=this.last=this.tick=0
+    this.interrupted=false
+    this.routine=undefined
+  }
   restore(snapshot:object){
     const {teachers:_,entries=[],...state}=snapshot as {teachers?:unknown;entries?:RoadRecord[]}
     Object.assign(this,new RoadFeed(),state,{entries:entries.filter(currentNotice)})
@@ -103,7 +114,8 @@ export class RoadFeed {
     this.side.forEach(restoreConvoy)
     if(this.routine)restoreConvoy(this.routine)
     const active=this.pending[0]
-    this.pending=this.pending.filter(currentNotice)
+    const peace=entries.some(e=>e.kind==='victory')
+    this.pending=this.pending.filter(e=>currentNotice(e)&&e.kind!=='victory'&&!(peace&&e.kind==='siege'))
     if(active!==this.pending[0]){
       this.remaining=0
       this.interrupted=true
@@ -171,13 +183,7 @@ export class RoadFeed {
   }
   update(round:number,tick:number,records:readonly RoadRecord[],blocked:boolean,campExposed?:boolean,invasion?:InvasionReport,support?:ArmySupport,captains?:Initiative) {
     if(this.round!==round || tick<this.tick) {
-      this.entries.length=0
-      this.trips.clear()
-      this.pending=[]
-      this.side=[]
-      this.sideUntil=0
-      this.remaining=this.last=0
-      this.routine=undefined
+      this.reset()
       this.round=round
     }
     const elapsed=tick-this.tick
@@ -193,6 +199,14 @@ export class RoadFeed {
       if(event.id<=this.last)continue
       this.last=event.id
       this.entries.push(event)
+      // The victory banner takes the siege's place. Retain both records in
+      // the journal, never replaying the siege orders after the war ends.
+      if(event.kind==='victory'){
+        const active=this.pending[0]
+        this.pending=this.pending.filter(e=>e.kind!=='siege')
+        if(active!==this.pending[0])this.remaining=0
+        continue
+      }
       // Direct refusals use the live status toast, including during a siege.
       // Preserve their journal entries without interrupting story notices.
       if(event.kind==='changed'&&event.issue)continue

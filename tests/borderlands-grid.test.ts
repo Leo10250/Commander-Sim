@@ -5,13 +5,15 @@ import { atlas, BANK, CROSSINGS, FROST, PIERS, configureWorld, riverRoutes, setI
 import { Battle } from '../src/game/battle'
 import { watchfires } from '../src/game/beacons'
 import { defaultPlan } from '../src/game/content'
+import { resetLandscape } from '../src/game/landscape'
 import { departurePier, isWater, makeSites } from '../src/game/map'
 import { CAMPS, FIELD, MID, SIDES, TILT, dist2, homeBank } from '../src/game/model'
 import { Navigation } from '../src/game/navigation'
 import { Nearby } from '../src/game/nearby'
 import { layout } from '../src/game/rampart'
 import { region } from '../src/game/regions'
-import { COLS, ROWS, exploredCell, sight, visibility } from '../src/game/vision'
+import { RouteAtlas } from '../src/game/routes'
+import { COLS, ROWS, FieldIntel, exploredCell, sight, visibility } from '../src/game/vision'
 import { pack, unpackSolo } from '../src/game/wire'
 import { LAND_SCALE, apron } from '../src/view/terrain'
 import { sectors } from '../src/view/territory'
@@ -86,6 +88,35 @@ test('the longer river keeps both landings accessible without lengthening the fi
   }
 })
 
+test('last sightings survive a classic restore but stay out of the larger world with the same seed', () => {
+  const intel = new FieldIntel()
+  const frame = (borderlands?: true) => {
+    const g = new Battle(40, 1, {
+      seed: 351, growth: true, adventure: true, opening: true, borderlands, plans: [defaultPlan(), defaultPlan()],
+    }, true)
+    Object.assign(g.heroes[0], { x: FIELD.width - 40, y: FIELD.height - 40 })
+    return unpackSolo(pack(g))
+  }
+  const original = frame(), town = original.basin!.sites[1]
+  town.owner = 1
+  Object.assign(original.heroes[0], { x: town.x, y: town.y })
+  intel.project(original, 0)
+  assert.equal(visibility(original, 0, town), 2)
+  const memory = JSON.parse(JSON.stringify(intel))
+  assert.equal(memory.lastSeed, 351)
+  const larger = frame(true), otherTown = larger.basin!.sites[1]
+  intel.project(larger, 0)
+  assert.equal(visibility(larger, 0, otherTown), 0)
+  assert.equal(larger.basin!.sites[1].owner, -1)
+  assert.equal(dist2(larger.basin!.sites[1], otherTown), 0)
+  assert(dist2(otherTown, town) > 0)
+  Object.assign(intel, memory)
+  const restored = frame()
+  intel.project(restored, 0)
+  assert.equal(visibility(restored, 0, town), 0)
+  assert.equal(restored.basin!.sites[1].owner, 1)
+})
+
 test('a party at the southeast edge is visible, targetable and able to navigate after each resize', () => {
   const nav = new Navigation({ buildings: [], freeze: false, journey: { founded: false } })
   for (const borderlands of [undefined, true, undefined, true] as const) {
@@ -123,5 +154,46 @@ test('a party at the southeast edge is visible, targetable and able to navigate 
     assert(dist2(step, target) < dist2(corner, target))
     assert(dist2(step, corner) < 80 ** 2)
     assert(step.x < FIELD.width && step.y < FIELD.height)
+  }
+})
+
+test('live marches and route previews detour only around capitals still standing on either map', () => {
+  const state = { founded: true, peaceAt: undefined as number | undefined }
+  const nav = new Navigation({ buildings: [], freeze: false, journey: state })
+  const previews = new RouteAtlas()
+  for (const borderlands of [undefined, true, undefined] as const) {
+    const g = new Battle(40, 1, {
+      seed: 351, growth: true, adventure: true, opening: true, borderlands, plans: [defaultPlan(), defaultPlan()],
+    }, true)
+    const b = g.basin!, view = b.snapshot()
+    // Isolate the capital footprint from walls, trees and defenders.
+    view.buildings = []
+    view.creatures = []
+    resetLandscape()
+    for (const side of SIDES) {
+      const camp = CAMPS[side], dir = camp.x > FIELD.width / 2 ? -1 : 1
+      const start = { x: camp.x - dir * 400, y: camp.y }
+      const goal = { x: camp.x + dir * 530, y: camp.y, mission: 'guard' as const, post: -1, site: -1 }
+      assert(b.journey!.join(start, 'pike'))
+      const soldier = b.units(0).find(u => u.hp && !dist2(u, start))!
+      for (const standing of [true, false, true]) {
+        state.founded = side === 1 || standing
+        state.peaceAt = side === 1 && !standing ? 1222 : undefined
+        Object.assign(view.journey!, state)
+        nav.refresh()
+        let at = start, closest = Infinity
+        for (let i = 0; i < 100 && dist2(at, goal) > 360 ** 2; i++) {
+          const step = nav.walk(at, goal, 0)
+          const k = Math.max(1, Math.sqrt(dist2(step, at)) / 12)
+          at = { x: at.x + (step.x - at.x) / k, y: at.y + (step.y - at.y) / k }
+          closest = Math.min(closest, Math.sqrt(dist2(at, camp)))
+        }
+        assert(dist2(at, goal) <= 360 ** 2)
+        assert(standing ? closest > 65 : closest < 24)
+        const { walk } = previews.compare(view, 0, goal, [soldier])
+        const detour = Math.max(...walk.points.map(p => Math.abs(p.y - camp.y)))
+        assert(standing ? detour > 65 : detour < 24)
+      }
+    }
   }
 })

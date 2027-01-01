@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { withEscorts } from './fieldParty'
 import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { guestOrder } from '../src/game/adventureOrders'
@@ -9,6 +10,7 @@ import { pack, unpackExpedition } from '../src/game/wire'
 function scene(){
   const game=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,
     plans:[defaultPlan(),defaultPlan()]},true)
+  withEscorts(game)
   const b=game.basin!,w=b.journey!.harvesters,v=w.view
   const step=(ticks:number)=>{for(let i=0;i<ticks;i++)game.advance()}
   const frame=(seat:Side)=>game.asCaptain(seat,()=>unpackExpedition(pack(game)).basin!.journey!)

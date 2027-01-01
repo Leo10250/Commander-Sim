@@ -292,7 +292,7 @@ test('Expedition captains share one crew with private packs, while rival rulers 
   }
 })
 
-test('The ordering captain’s embargo is checked again when the shared team reaches a market',()=>{
+test('An embargo on either co-ruler blocks both supply orders and goods already on the way',()=>{
   const {g,b,w,move,shop,seller,quote,collect,crew}=world('shared')
   move(shop)
   seller.stock.scrap=1
@@ -303,5 +303,8 @@ test('The ordering captain’s embargo is checked again when the shared team rea
   assert.ok(!crew())
   assert.equal(w.crown.coins,4)
   assert.equal(seller.stock.scrap,1)
+  assert.ok(!quote('scrap').order)
+  g.asCaptain(1,()=>assert.ok(!quote('scrap').order))
+  w.princes.disputes=[]
   assert.ok(quote('scrap').order)
 })

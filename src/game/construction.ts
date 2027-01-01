@@ -252,21 +252,30 @@ export class Construction {
     }
     let squad: number | undefined
     if (producing && attacker !== -1 && from) {
-      const team = rival !== undefined && this.b.realms ? this.b.realms.team(foe(rival)) : this.b.teams[attacker],
-        hero = this.b.game.heroes[attacker]
+      const game = this.b.game
+      const hero = !attacker && from === game.partner ? game.partner : game.heroes[attacker]
       const source = from === hero && hero.slot >= 0 ? this.b.units(attacker)[hero.slot] : from
       const id = 'group' in source && typeof source.group === 'number' ? source.group : 0
-      const q = team.squads[id - 1]
-      if (q && this.b.buildings[q.post] === b && (q.postSerial === undefined || q.postSerial === b.serial)) {
+      // Both captains can send squad 1. Resolve the strike and the notice
+      // together, even for a projectile landing during the other seat's tick.
+      const credit = () => {
+        const team = this.b.teams[attacker]
+        const q = team.squads[id - 1]
+        if (!q || this.b.buildings[q.post] !== b || (q.postSerial !== undefined && q.postSerial !== b.serial)) return
         squad = id
         const to = this.b.buildings.filter(
           (p) => p.owner === side && p.kind === 'training' && online(p),
         ).length
         team.squadNews =
           b.kind === 'training'
-            ? { id, event: 'raided', at: this.b.game.tick, from: to + 1, to }
-            : { id, event: 'sacked', at: this.b.game.tick, building: b.kind }
+            ? { id, event: 'raided', at: game.tick, from: to + 1, to }
+            : { id, event: 'sacked', at: game.tick, building: b.kind }
       }
+      if (id && !attacker && game.partner) {
+        const captain = 'captain' in source && (source.captain === 0 || source.captain === 1)
+          ? source.captain : rival !== undefined ? foe(rival) : 0
+        game.asCaptain(captain, credit)
+      } else if (id) credit()
     }
     if (producing) this.b.disruption.open(b, attacker, from, squad)
     else if (attacker !== -1 && b.down > 0 && b.progress === 1 && producer(b.kind)) this.b.disruption.razed(b, attacker)

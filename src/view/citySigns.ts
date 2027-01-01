@@ -1,7 +1,8 @@
 import { cityRelation } from '../game/cityStates'
 import type { FrontierTown } from '../game/frontier'
+import type { Mob } from '../game/content'
 import type { JourneyView } from '../game/journey'
-import type { Frame,Side } from '../game/model'
+import { TILT, type Frame, type Side } from '../game/model'
 import { visibility } from '../game/vision'
 import { say } from '../i18n'
 import { cityStyle } from './cityArt'
@@ -45,4 +46,30 @@ export function cityNews(f:Frame,t:FrontierTown){
     say('Defeat guards ×','击败守军 ×')+t.city!.guards:
     say('Hold the flag for 4s','守旗 4 秒')
   return say('At peace · Open to trade','和平往来 · 可通商')
+}
+
+// Civil colours stay on the shield. Red points belong only to guards
+// whom the local commander can actually fight, even on a shared map.
+export function cityGuardTell(g:CanvasRenderingContext2D,f:Frame,m:Mob,x=m.x,y=m.y*TILT){
+  const town=m.cityGuard===undefined?undefined:f.basin?.frontier?.towns[m.cityGuard]
+  if(!town?.city)return
+  if(cityAlert(town,f.basin?.journey)!=='war')return cityStyle[town.city.kind].light
+  g.save()
+  g.translate(x,y)
+  g.beginPath()
+  g.moveTo(-5,4);g.lineTo(0,9);g.lineTo(5,4)
+  g.lineJoin='round'
+  g.lineWidth=5;g.strokeStyle='#271832';g.stroke()
+  g.lineWidth=2.5;g.strokeStyle='#ff5950';g.stroke()
+  if(m.citySwing!==undefined&&m.citySwing>f.tick){
+    // Same cone and reach as the server's locked spear thrust.
+    g.scale(1,TILT)
+    const half=Math.acos(.18),start=m.dir-half,end=m.dir+half
+    g.beginPath();g.arc(0,0,76,start,end)
+    g.lineWidth=5;g.strokeStyle='#280e2488';g.stroke()
+    g.lineWidth=2;g.strokeStyle='#ff6852';g.stroke()
+    g.beginPath();g.arc(0,0,76,start,end-(m.citySwing-f.tick)*2*half/24)
+    g.strokeStyle='#ffdf89';g.stroke()
+  }
+  g.restore()
 }

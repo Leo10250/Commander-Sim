@@ -14,7 +14,15 @@ export function closedToYou(f:Frame,town:number){
   const t=f.basin?.frontier?.towns[town],j=f.basin?.journey
   return !!(t&&j?.wealth&&tradeEmbargoed(t,j.wealth.princes,f.tick,j.realms?.captain))
 }
-export const merchantEmbargo=(f:Frame,w:Merchant)=>[w.from,w.to,w.origin??w.from].some(id=>closedToYou(f,id))
+const embargoedTown=(f:Frame,w:Merchant)=>[w.from,w.to,w.origin??w.from].find(id=>closedToYou(f,id))
+export const merchantEmbargo=(f:Frame,w:Merchant)=>embargoedTown(f,w)!==undefined
+export function embargoAdvice(f:Frame,id:number|Merchant){
+  const town=typeof id==='number'?id:embargoedTown(f,id)
+  if(town===undefined||!closedToYou(f,town))return
+  const t=f.basin!.frontier!.towns[town]
+  return townName(t)+(t.city&&t.owner===-1?say(' · Negotiate peace in P → W.',' · 按 P → W 与城邦议和。'):
+    say(' · Defeat the pursuers or wait for a truce.',' · 击败追兵或等待停战。'))
+}
 export const pendingClaim=(f:Frame,id?:number)=>disputes(f)?.find(d=>
   d.state==='claim' && d.until>f.tick && (!f.basin?.journey?.realms||d.captain===roadCaptain(f)) && (id===undefined||d.id===id))
 export const claimTime=(f:Frame,d:Dispute)=>Math.max(0,Math.ceil((d.until-f.tick)/60))+say('s',' 秒')

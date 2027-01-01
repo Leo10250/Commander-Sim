@@ -45,7 +45,7 @@ type Journey = {
 const pos=(p:Vec)=>({x:p.x,y:p.y})
 const by=(p:Vec)=>(a:Vec,b:Vec)=>dist2(p,a)-dist2(p,b)
 const houses=['Darya','Kestrel','Miko','Jin','Laleh']
-const cityHouses={harbor:'Nerina',citadel:'Halvar'}
+export const cityHouses={harbor:'Nerina',citadel:'Halvar'} as const
 export const MERCHANT_LIMIT=houses.length+Object.keys(cityHouses).length
 const keepsakes:Find[]=['fox','wasp','moth','drumling','wisp']
 export const harborName=['','Jetty','Lantern Wharf','Gold Meridian','City of Ten Thousand Flags']
@@ -74,7 +74,7 @@ export function raidWagon(v:PrincesView,w:Merchant,towns:readonly FrontierTown[]
 export const raidCoins=(w:Merchant)=>4+2*w.tier+Math.min(8,w.purse)
 export const raidGift=(w:Merchant)=>w.guards.some(hp=>hp>0)?w.quote?.gift:undefined
 export function patron(v:PrincesView,h:Vec){
-  return v.merchants.filter(w=>w.good && !w.wait && !w.challenged && dist2(h,w)<156**2)
+  return v.merchants.filter(w=>w.good && !w.wait && !w.returning && !w.challenged && dist2(h,w)<156**2)
     .sort((a,b)=>Number(!!b.hiring)-Number(!!a.hiring)||by(h)(a,b))[0]
 }
 export function port(v:PrincesView,h:Vec){
@@ -234,6 +234,10 @@ export class Princes {
     w.from=here.id
     w.to=dest.id
     w.load=w.good?1:0
+    // A refused city load is being returned to its own store. It will
+    // earn no sale, so never quote another escort on the way back.
+    if(returning&&w.good)w.returning=true
+    else delete w.returning
     w.stopped=false
     w.wait=0
     t.accompanied=0
@@ -320,10 +324,10 @@ export class Princes {
   }
   private protected(w:Merchant){
     const signer=this.trips[w.id].signer??0,game=this.b.game,escort=game.captain(signer)
-    if(escort.hp&&!escort.back&&dist2(escort,w)<336**2)return true
+    if(escort.hp&&!escort.back&&!escort.away&&dist2(escort,w)<336**2)return true
     if(!game.partner)return !!game.army.closest(0,w,226)
     let guarded=false
-    game.army.nearby(w,226,u=>{if(u.captain===signer)guarded=true},0)
+    game.army.nearby(w,226,u=>{if(u.captain===signer&&!u.away&&!u.captive&&!u.recovering)guarded=true},0)
     return guarded
   }
 
@@ -546,7 +550,7 @@ export class Princes {
   sign(id:number,town:number,cargo?:Good){
     const b=this.b,h=this.hero,j=b.journey!,w=this.view.merchants[id]
     if(!h.hp||h.back||h.slot!==-1||j.dragon.mounted||j.walking.aboard||j.harvest.flight!==undefined||
-      !w||w.wait||w.challenged||w.to!==town||!w.good||w.good!==cargo||dist2(w,h)>=156**2||
+      !w||w.wait||w.returning||w.challenged||w.to!==town||!w.good||w.good!==cargo||dist2(w,h)>=156**2||
       this.view.merchants.some(m=>m.contract!==undefined)||
       [w.from,w.to,this.origin(w)].some(t=>isEmbargoed(b,t)))return false
     w.contract=this.tick
@@ -578,7 +582,7 @@ export class Princes {
       if(w.good && w.origin===undefined)w.origin=t.origin
       const waiting=w.hiring&&this.recruiting(w)
       const near=b.game.nearestHero(0,w)
-      if(b.journey!.opening&&w.good&&!w.challenged&&w.contract===undefined&&!w.wait&&dist2(near,w)<200**2){
+      if(b.journey!.opening&&w.good&&!w.returning&&!w.challenged&&w.contract===undefined&&!w.wait&&dist2(near,w)<200**2){
         const gift=keepsakes[w.id],j=b.journey!
         w.quote={price:this.open(this.towns[w.to])?this.price(w.to,w.good):3,
           deed:b.deeds?.available('tradeRun',this.route(w)),

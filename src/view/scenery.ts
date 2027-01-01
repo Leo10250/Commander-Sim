@@ -1,11 +1,11 @@
 import type { Building, Family, Legend, Path, SiteName, Structure } from '../game/content'
-import { greatSeal, spires } from './legendArt'
+import { greatSeal, materials, spires } from './legendArt'
 import { BUILDINGS, FINALS, LANDMARKS, TECHNIQUES } from '../game/content'
 import { colors, darks, lights, canvas, oval, rect, type Brush } from './art'
 import { flag } from './terrain'
 import { playerColor } from './playerColors'
 import type { Side } from '../game/model'
-import { drapery, flagKey } from './townFlags'
+import { buildingTrim, flagKey } from './townFlags'
 import type { FlagDesign } from '../game/flagDesign'
 import { districtKind, facade, masonry } from './cityKit'
 import { crown } from './siegeArt'
@@ -192,9 +192,9 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
     for (let i = -4; i <= 4; i++) {
       const y = i * 3
       R(ink, -5, y - 19, 11, 22)
-      R(era>=2?'#83818a':'#81533f', -4, y - 18, 9, 19)
-      R(era>=2?'#d9d3c7':'#c88b56', -3, y - 17, 6, 2)
-      R(era>=2?'#535368':'#5e332b', -4, y - 15, 9, 1)
+      R(c, -4, y - 18, 9, 19)
+      R(hi, -3, y - 17, 6, 2)
+      R(d, -4, y - 15, 9, 1)
       if(era===3) R(i%2?c:light,-4,y-11,9,2)
     }
     if (k === 'gate') {
@@ -330,7 +330,7 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
     oval(g,'#84ffe3',0,-35,24,5)
     oval(g,c,0,-38,23,7)
     oval(g,ink,0,-42,13,12)
-    oval(g,'#2c708c',0,-43,12,10)
+    oval(g,d,0,-43,12,10)
     R('#91fff0',-6,-51,5,7)
     R('#dfffea',-8,-48,3,3)
     for(let i=0;i<5;i++)R(hi,-19+i*9,-33+i%2,5,3)
@@ -382,19 +382,34 @@ export function illustration(k: House, s: number, era = 0, style: Family | Path 
   const g = large ? canvas(116, 126) : canvas(88, 98)
   g.translate(large ? 58 : 44, large ? 99 : 77)
   const neutral = s < 0
-  if (dye && !neutral) {
-    const trim = drapery(dye.seat)
-    g.palette = { [colors[s]]: trim.base, [darks[s]]: trim.dark, [lights[s]]: trim.light }
+  const defense = k === 'wall' || k === 'gate'
+  const trim = defense && dye ? dye : buildingTrim(s, dye?.seat, shared)
+  const highlight = shared && defense ? playerColor(1).base : trim.light
+  // Skin only this sheet. Spell effects and the rest of the landscape
+  // continue to use the original materials for this legend.
+  const palette:Record<string,string> = {}
+  if (legend === 'storm' || legend === 'frost' || legend === 'phoenix') {
+    const material = materials[legend]
+    palette[material.d] = trim.dark
+    palette[material.m] = trim.base
+    palette[material.h] = highlight
+    if (legend === 'storm' && (s !== 0 || dye?.seat === 1)) palette[material.a] = '#fff4ce'
   }
+  if (dye && !neutral) {
+    palette[colors[s]] = trim.base
+    palette[darks[s]] = trim.dark
+    palette[lights[s]] = highlight
+  }
+  g.palette = palette
   if(legend && !neutral && k !== 'wall' && (k==='capital'||k==='citadel'||k==='keep'||k==='ashwick'||k==='bramble'||k==='outpost'||BUILDINGS.some(v=>v===k))){
     const small = k==='tower'||k==='fort'||k==='bastion'
     spires(g,legend,s===0?0:1,era,k==='capital',small)
   }
   house(
     g, k,
-    neutral ? '#bd6541' : colors[s],
-    neutral ? '#763c34' : darks[s],
-    neutral ? '#ffc573' : lights[s],
+    neutral ? trim.base : colors[s],
+    neutral ? trim.dark : darks[s],
+    neutral ? trim.light : lights[s],
     era, style, legend,
   )
   if(legend && !neutral && k==='capital')greatSeal(g,legend,s===0?0:1,era)

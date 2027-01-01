@@ -205,13 +205,17 @@ function advance(b:Basin,r:Raid){
 
 export function advanceRaids(b:Basin){
   const v=b.journey!.nations.princes.view
-  if(!v.raids?.length||b.journey!.pass?.expedition||b.journey!.pass?.panel)return
+  if(!v.raids?.length)return
   for(let i=v.raids.length-1;i>=0;i--){
-    // The home calendar still advances on a mountain expedition, but the
-    // wagon and its escort stand still. Count only actual combat steps.
+    // Only pause the raider's own fight during a mountain expedition.
+    // The other captain's raid may be live on the same calendar.
     const r:Raid=v.raids[i]
-    r.elapsed=(r.elapsed??0)+2
-    if(!b.game.asCaptain(r.captain,()=>advance(b,r)))v.raids.splice(i,1)
+    const active=b.game.asCaptain(r.captain,()=>{
+      if(b.journey!.pass?.expedition||b.journey!.pass?.panel)return true
+      r.elapsed=(r.elapsed??0)+2
+      return advance(b,r)
+    })
+    if(!active)v.raids.splice(i,1)
   }
   if(!v.raids.length)delete v.raids
 }

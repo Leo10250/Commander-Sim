@@ -115,4 +115,10 @@ test('the bearing clears HUD panels and is replaced with a grounded skull once i
   assert.equal(rotations.length, 1)
   deathPin(g, 100, 6, { x: 100, y: 28 })
   assert.ok(positions[2].y >= 10 && Math.abs(positions[2].x - 100) >= 21)
+  // On a 2x canvas there is no room below the keep. Avoid both the
+  // town and the commander above it without clipping the skull.
+  const keep = { x: 100, y: 50 }
+  const pin = deathPin(g, keep.x, keep.y, { x: 100, y: 16 }, keep, 2)
+  assert.deepEqual(pin, positions[3])
+  assert.ok(Math.abs(pin.x - keep.x) >= 22 && pin.y <= 82)
 })

@@ -1,5 +1,5 @@
 import type { WildPlace } from '../game/wilderness'
-import { canvas, oval, random, rect, type Brush } from './art'
+import { canvas, oval, random, rect, stamp, type Brush } from './art'
 
 type Kind=WildPlace['kind']
 const ink='#201c32', umber='#553038', bronze='#a45331', gold='#ffb735', gleam='#fff59d'
@@ -164,37 +164,64 @@ function caldera(g:Brush, spent:boolean) {
 }
 
 function chest(g:Brush,spent:boolean){
+  // Separate the raised lid from the front straps. The dark well and
+  // bright lip need to survive the smaller, dimmed view on the trail.
+  if(spent)return stamp(g,[
+    '...........######...........',
+    '...........#hggb#...........',
+    '....########hggb########....',
+    '...#hhhhhhgggggggggggggb#...',
+    '..#hggbbbbbbbbbbbbbbbbggb#..',
+    '..#gg#ssssssssssssssss#gb#..',
+    '..#hg#dwwwwwwwwwwwwwwd#gg#..',
+    '..#gg#dddddddddddddddd#gb#..',
+    '..#gb#ssssssssssssssss#gb#..',
+    '..#bb#dddddddddddddddd#bb#..',
+    '...#b#ssssssssssssssss#b#...',
+    '...######################...',
+    '..#hggg#bbbbbbbbbbbb#gggb#..',
+    '..#ggb#ssssssssssssss#ggb#..',
+    '.#hgb#seeeeeeeeeeeeees#ggb#.',
+    '.#gg#seeeeeeeeeeeeeeees#gb#.',
+    '#hgb#eeeeeeeeeeeeeeeeee#ggb#',
+    '#ggb#eeeeeeeeeeeeeeeeee#ggb#',
+    '#hhhhhhhhhhhhhhgggggggggggb#',
+    '#ggggggggg########ggggggggb#',
+    '###########hhgggb###########',
+    '.#swghg#rw#ggssgg#rw#ghgsd#.',
+    '.#dwghg#ww#ggssgg#ww#ghgdd#.',
+    '.#dsghg#dd#bbbbbb#dd#ghgsd#.',
+    '.#swgbg#ww########ww#gbgsd#.',
+    '.#dwhgg#rwwwwwwwwwww#hggdd#.',
+    '.#ssggb#dddddddddddd#ggbss#.',
+    '.#ssbbbssssssssssssssbbbss#.',
+    '.##########################.',
+  ],-14,-26,{'#':ink,s:umber,d:'#8d3d31',w:'#d4662e',r:'#fb9333',b:'#ca702c',g:gold,h:gleam,e:'#110d22'})
+
   const r=(x:number,y:number,w:number,h:number,c:string)=>rect(g,c,x,y,w,h)
   r(-13,-12,26,15,ink)
   r(-11,-11,22,12,umber)
   r(-10,-7,20,6,'#b7592b')
   r(-10,-7,20,2,'#e78431')
   r(-12,0,24,2,'#713431')
-  if(!spent){
-    r(-13,-15,26,6,ink)
-    r(-11,-17,22,8,ink)
-    r(-11,-14,22,4,bronze)
-    r(-9,-15,18,4,'#e47b29')
-    r(-9,-15,18,2,'#ffae33')
-    r(-12,-10,24,2,gold)
-    r(-12,-10,24,1,gleam)
-    r(-4,-11,8,7,ink)
-    r(-3,-10,6,5,gold)
-    r(-1,-9,2,3,umber)
-    for(const [x,y] of [[-17,3],[-13,5],[11,4],[15,2],[12,1]]){
-      r(x,y,4,3,umber)
-      r(x,y,4,2,gold)
-      r(x+1,y,2,1,gleam)
-    }
-  }else{
-    r(-13,-19,26,11,ink)
-    r(-12,-18,24,9,bronze)
-    r(-10,-17,20,8,umber)
-    r(-11,-9,22,3,ink)
+  r(-13,-15,26,6,ink)
+  r(-11,-17,22,8,ink)
+  r(-11,-14,22,4,bronze)
+  r(-9,-15,18,4,'#e47b29')
+  r(-9,-15,18,2,'#ffae33')
+  r(-12,-10,24,2,gold)
+  r(-12,-10,24,1,gleam)
+  r(-4,-11,8,7,ink)
+  r(-3,-10,6,5,gold)
+  r(-1,-9,2,3,umber)
+  for(const [x,y] of [[-17,3],[-13,5],[11,4],[15,2],[12,1]]){
+    r(x,y,4,3,umber)
+    r(x,y,4,2,gold)
+    r(x+1,y,2,1,gleam)
   }
   for(const x of [-10,7]){
-    r(x,spent?-18:-15,3,spent?19:16,spent?'#d1924e':gold)
-    r(x,spent?-17:-14,1,15,gleam)
+    r(x,-15,3,16,gold)
+    r(x,-14,1,15,gleam)
     r(x+1,-4,1,2,umber)
   }
 }

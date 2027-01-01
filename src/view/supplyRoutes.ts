@@ -9,7 +9,7 @@ import { exportable, goods, needs, stock, STORE_LIMIT, type Good } from '../game
 import { say } from '../i18n'
 import { escortHint } from './convoyText'
 import { stormDelay } from './stormText'
-import { closedToYou, coins, merchantEmbargo } from './highwayStatus'
+import { closedToYou, coins, embargoAdvice, merchantEmbargo } from './highwayStatus'
 import { otherTown, townName } from './frontierText'
 import { heldByDead } from './lessonTowns'
 import type { Tale } from './trails'
@@ -19,7 +19,7 @@ export function supplyRoute(f:Frame, town:number, cargo:Good) {
   const b=f.basin!, j=b.journey!, w=j.wealth!, {towns,roads,wagons}=b.frontier!
   const t=towns[town], gate=w.crown.gate
   const target='supply/'+town+'/'+cargo
-  const merchant=w.princes.merchants.find(m=>m.to===town && m.good===cargo && !m.wait && (m.contract!==undefined||visibility(f,0,m)===2))
+  const merchant=w.princes.merchants.find(m=>m.to===town && m.good===cargo && !m.wait && !m.returning && (m.contract!==undefined||visibility(f,0,m)===2))
   const wagon=wagons.find(m=>m.to===town && m.kind==='trade' && m.cargo===cargo && m.load>0 && !m.returning)
   const cart=wagon?.requested?wagon:merchant??wagon
   const title=goodName(cargo)+' → '+townName(t)
@@ -33,7 +33,8 @@ export function supplyRoute(f:Frame, town:number, cargo:Good) {
     return !u.danger&&!reserved&&w.crown.embargo!==u.id&&!closedToYou(f,u.id)&&exportable(w.stores[u.id],cargo,
       j.diaspora?.houses.find(q=>q.town===u.id),protectedWorks)
   }):undefined
-  const producer=connected.find(u=>w.stores[u.id].specialty===cargo)
+  const producers=connected.filter(u=>w.stores[u.id].specialty===cargo)
+  const producer=producers.find(u=>!closedToYou(f,u.id))??producers[0]
   const trader=cart===merchant?merchant:undefined
   const canEscort=trader&&!merchantEmbargo(f,trader)&&!w.princes.merchants.some(m=>m.contract!==undefined)
   const mark=trader?.name??(wagon?say('Supply wagon','补给马车'):townName(source??(local?t:producer??t)))
@@ -41,7 +42,7 @@ export function supplyRoute(f:Frame, town:number, cargo:Good) {
     (canEscort?say('. F at the cart offers a paid escort.','。在商车旁按 F 可接护送任务。'):say('. Protect it until delivery.','。保护马车直至抵达。')):
     source?say('Request one load from ','请求一车货物 · ')+mark+say('. Arrives by wagon.','，由马车送达。'):
     local?say('Produced here while the town is safe.','城镇安全时由本地生产。'):
-    producer?mark+say(' produces this. No spare load yet.','出产此物，暂时没有多余库存。'):
+    producer?embargoAdvice(f,producer.id)??mark+say(' produces this. No spare load yet.','出产此物，暂时没有多余库存。'):
       say('No known supplier on this road. Explore the trade routes.','沿路没有已知供应地。探索商路。')
   const path:Tale={kind:'supply',target,title,mark,story,radius:105,place:cart??source??(local?t:producer??t),
     action:canEscort?'barter:escort:'+trader.id:undefined,
@@ -131,7 +132,7 @@ export function merchantTrail(f:Frame,target:string):Tale|undefined{
   const b=f.basin!,merchants=b.journey?.wealth?.princes.merchants
   const [,,id,to,cargo]=target.split('/')
   const m=merchants?.find(w=>w.id===+id)
-  if(!m||!m.good||m.wait||m.to!==+to||m.good!==cargo||merchants?.some(w=>w.contract!==undefined)||
+  if(!m||!m.good||m.wait||m.returning||m.challenged||m.to!==+to||m.good!==cargo||merchants?.some(w=>w.contract!==undefined)||
     visibility(f,0,m)!==2||merchantEmbargo(f,m))return
   const dest=b.frontier!.towns[m.to]
   const title=m.name+' · '+goodName(m.good)+(dest&&visibility(f,0,dest)?' → '+townName(dest):'')

@@ -162,6 +162,7 @@ test('war checks the other blue army, its tower and pending attacks even with no
   const { game, b, hero, orchard, own } = world('war')
   own(orchard.id)
   const guest = game.partner!
+  assert.ok(game.asCaptain(1,()=>b.journey!.join(guest,'shield')))
   const soldier = b.units(0).find(u => u.hp && u.captain === 1)!
   hero.lastDeath = {x:orchard.x + 350, y:orchard.y}
   const here = {x:orchard.x, y:orchard.y}

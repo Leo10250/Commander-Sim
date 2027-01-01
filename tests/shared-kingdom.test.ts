@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { withEscorts } from './fieldParty'
 import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan, kindIndex } from '../src/game/content'
@@ -15,6 +16,8 @@ test('two rulers pledge separate towns, keep their armies and return beside each
   const move = (h: Fighter, p: Vec) => { h.x = p.x; h.y = p.y }
   const step = (ticks: number) => { for (let i = 0; i < ticks; i++) game.advance() }
 
+  assert.equal(journey.followers,0)
+  withEscorts(game)
   step(6)
   move(host, capital)
   for (const guard of b.wild.militia(capital.wild)) b.wild.damage(guard, 3000, 0, true, true)
