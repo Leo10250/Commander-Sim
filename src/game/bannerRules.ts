@@ -63,10 +63,12 @@ export type BannersView = {
   active:boolean // at least one call is in effect
   note?:{at:number;town:number;kind:'trained'|'arrived'|'lost'|'ready'|'army';count:number}
 }
+export type RaidBend='crossing'|'downstream'
 export type BannerOrder =
   | {action:'stance';town:number;order:import('./initiativeTypes').StandingOrder}
   | {action:'recallRelief';town:number}
-  | {action:'raid';wagon:number;standing:boolean}
+  | {action:'raid';wagon:number;standing:boolean;bend?:RaidBend}
+  | import('./captainSiege').SiegeOrder
   | {action:'recallRaid'}
   | {action:'patrol';town:number}
   | {action:'call'|'home';town?:number}

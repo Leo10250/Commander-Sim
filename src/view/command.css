@@ -96,6 +96,11 @@
   font-size:20px; background:#223e55; color:#f8f4d6; line-height:1;
 }
 #app #hud.campaign .mini #initiative-front>button:last-child:is(:hover,:focus-visible) { background:#694346 }
+#app #hud.campaign .mini #initiative-front nav{display:flex;gap:3px;padding:6px 4px 4px}
+#app #hud.campaign .mini #initiative-front nav button{flex:1 0 auto;font-size:13px;min-height:28px;padding:3px;color:#dfefff;background:#213a54;border:1px solid #59738d}
+#app #hud.campaign .mini #initiative-front nav button:first-child{color:#9efae7;border-color:#5bb5b4}
+#app #hud.campaign .mini #initiative-front nav button:is(:hover,:focus-visible){color:#ffdf82;border-color:#ffdf82}
+#initiative-front .company-badge{width:16px;height:16px;margin-right:4px}
 #app #hud.campaign .fighter { padding:5px 6px; gap:5px }
 #app #hud.campaign .score-stack { top:calc(66px + var(--gap)) }
 #app #hud.campaign:has(.deployed) .score-stack { top:calc(121px + var(--gap)) }

@@ -47,24 +47,32 @@ export class RivalCampaign {
     if(now<this.next||team.squads[SLOT-1]||hasAlarm(team,now)||b.game.exposed[1])return
     const j=b.journey!,v=j.conquest?.rival,exercise=v?.marshal?.trial?v.marshal:undefined
     if(!b.game.heroes[1].hp)return
+    // A scout who saw a garrison leave can point the next invasion at
+    // that gap while another town fights. Normal muster costs still apply.
+    const opening=(id:number)=>{
+      const at=v?.initiative?.sightings?.[id]?.open
+      return !v?.trial&&at!==undefined&&now-at<45*SECOND
+    }
+    const otherFront=!!j.memory&&!v?.trial&&b.frontier!.towns.some(t=>t.owner===0&&t.danger)
     // The rehearsal starts two drafts before the first march. Solo still
-    // observes the existing quiet season and avoids overlapping crises.
+    // observes the existing quiet season and the Blood Moon truce.
     if(exercise){
       if(exercise.bouts&&(!exercise.rematch||now<exercise.rematch))return
     }else if(v?.trial){
       if(v.wave<2)return
     }else if(j.memory && (!team.era || !warSeason(now,j.foundedAt) ||
-      dayPhase(now)>=2 || j.afterlife.moon || b.frontier!.towns.some(t=>t.owner===0&&t.danger)))return
+      dayPhase(now)>=2 || j.afterlife.moon))return
     const quota=exercise?Math.min(v!.mobilize,exercise.bouts?40:24):v?v.mobilize:this.levy.rehearsalQuota
     if(!quota||rivalRanks(b).length-this.levy.reserve<Math.ceil(quota*.74))return
     const towns=b.frontier!.towns
-    const held=towns.filter(t=>t.owner===0&&!t.orcs&&!b.journey!.unliving.occupied(t))
+    const held=towns.filter(t=>t.owner===0&&!t.orcs&&!b.journey!.unliving.occupied(t)&&
+      (!otherFront||!t.danger&&opening(t.id)))
     if(!held.length)return
     const forts=towns.filter(t=>t.owner===1&&!t.orcs&&!j.unliving.occupied(t)&&!t.danger)
     const closest=(p:Vec)=>forts.reduce<Vec>((a,c)=>dist2(c,p)<dist2(a,p)?c:a,CAMPS[1])
     const lostForge=(id:number)=>v?.sources.some(s=>s.town===id&&!s.held&&s.iron)
     const score=(t:typeof towns[number])=>Math.sqrt(dist2(t,closest(t)))+(t.id===this.last?2300:0)
-      -t.rank*90-(lostForge(t.id)?1800:0)
+      -t.rank*90-(lostForge(t.id)?1800:0)-(opening(t.id)?1800:0)
     const target=exercise?held.find(t=>t.id===exercise.home):held.sort((a,c)=>score(a)-score(c))[0]
     if(!target)return
     const base=exercise?.base??closest(target)

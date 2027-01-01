@@ -1,5 +1,6 @@
 import type { Decision, Packet } from './delivery'
 import { Battle } from './battle'
+import { remember } from './memorial'
 import { passOrder, type PassOrder } from './mountainPass'
 import { deployTrial, type Trial } from './warTrial'
 import { startsTown } from './worldTrial'
@@ -14,6 +15,7 @@ import { cleanInput, pack, packSeats } from './wire'
 import type { Find, Slot } from './treasures'
 
 export type Control =
+  | {type:'remember';round:number;id:string;serial:number}
   | {type:'pass';round:number;order:PassOrder}
   | {type:'mountainInput';round:number;cmd:import('./model').Input}
   | { type:'saveCampaign'; round:number; client:ClientMemory }
@@ -208,6 +210,11 @@ self.onmessage = ({ data: msg }: MessageEvent<Control>) => {
       }
       send()
       self.postMessage({ type: 'works', round: msg.round, id: msg.id, result } satisfies WorksReply)
+      break
+    }
+    case 'remember': {
+      if(solo&&paused&&battle?.basin&&battle.round===msg.round&&battle.outcome===null&&
+        remember(battle.basin,msg.id,msg.serial))send()
       break
     }
     case 'field': {

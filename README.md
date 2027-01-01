@@ -10,11 +10,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Playable now · 9.5 — Captains Take Initiative.** [Lead the siege of Bramble](http://127.0.0.1:5319/?world=initiative). Ride west with **A**, then press **3** near the gate to charge. Aldric can leave Ashwick to defend Redwake. Noll has orders to raid an iron wagon, and Rurik can lead the forge guard to its rescue.
+**Playable now · 9.11 — Through Their Eyes.** [Follow Noll into Westforge](http://127.0.0.1:5319/?world=eyes). Leo wanted to stay with a distant battle long enough to see who takes command when the captain falls.
 
-Leo wants to trust his captains without missing the moments when they need him. Watch the short live views above the minimap or click one to pause on that squad. Check **P → History** afterward. For a second run, set Aldric to **Tab → Army → Hold your post** before he reaches Redwake.
+Choose **1 · Send & watch** to follow the Mountain Guard’s banner through the siege. Try **Follow Noll only** to stay with him personally. **Pin view** keeps the fight beside the minimap while you ride. **Tab** pauses for orders and **Esc** returns you to your hero. Choose **2 · Send only** on a fresh start to compare automatic coverage.
 
-**Open question** — Could you keep leading the siege and still tell which captain needed help, what each risked and how the other battles ended?
+**Open question** — Does watching Cedric reach the standard change how it feels to read the names back in Ashwick?
 
 The [campaign roadmap](CAMPAIGN.md) tracks all five chapters, the epilogue, playable experiments and open decisions.
 

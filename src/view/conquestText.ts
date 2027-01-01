@@ -295,6 +295,8 @@ export function campaignCard(f:Frame,path?:Tale){
   const v=f.basin!,j=v.journey!
   if(j.conquest?.invasion)return invasionCard(f,j.conquest.invasion)
   if(!path)return ''
+  if(path.target?.startsWith('memorial/'))return '<span class="road-steps">'+say('In Their Memory','铭记英魂')+
+    '</span><strong>'+path.title+'</strong><small>'+path.hint+'</small><small class="war-status">'+path.status+'</small>'
   const rival=j.conquest?.rival
   if(rival&&(path.kind==='rival'||rival.trial&&path.target==='conquest'))return rivalCard(f,rival,path)
   if(path.target==='pass')return '<span class="road-steps">'+say('III · The Age of Exploration','第三章 · 探索时代')+

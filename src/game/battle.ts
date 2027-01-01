@@ -989,6 +989,7 @@ export class Battle {
       protocol: PROTOCOL,
       ack: this.seats[0].ack,
       basin: this.basin?.snapshot(),
+      ...(this.soloGrowth&&this.basin?.journey?{friendlyLives:this.army.troops[0].map(u=>u.serial)}:{}),
       round: this.round,
       tick: this.tick,
       size: this.size,

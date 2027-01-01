@@ -23,7 +23,13 @@ import { localTroop } from '../game/stand'
 import { convoyPosition, onRoad } from '../game/ironConvoy'
 import { drawIronCart } from './convoyArt'
 import { raidAction, raidingCaptain, roadCaptain, vigilBadge, waitingCaptain } from './roadVigilArt'
-import { InitiativeFront } from './initiativeFront'
+import { InitiativeFront, siegeCaptain } from './initiativeFront'
+import { WatchTarget } from './watchTarget'
+import type { Realm } from './realm'
+import { companyRoll, legionFX, legionKit } from './legionArt'
+import { companyBadge, companyName } from './companyIdentity'
+import { Ramparts } from './ramparts'
+import type { Sprite } from 'pixi.js'
 
 // A small, live second camera borrows the minimap's footprint. Reuse the
 // actual terrain and animation atlas without a second WebGL context.
@@ -31,6 +37,7 @@ export class Front {
   private g=canvas(352,184)
   private button=document.createElement('button')
   private caption=document.createElement('span')
+  private colors?:number
   private reports=new InitiativeFront()
   private scene?:ReturnType<InitiativeFront['update']>
   private panel=document.createElement('div')
@@ -38,13 +45,23 @@ export class Front {
   private sighting=document.createElement('small')
   private map:HTMLElement
   private houses=new Map<string,HTMLCanvasElement>()
+  private walls?:Ramparts
   private id=0
   private hover=0
+  private frame?:Frame
+  private pin=document.createElement('button')
+  private follow(){
+    const f=this.frame,after=this.reports.aftermath
+    if(!f)return
+    if(this.realm.watch.pinned)return this.realm.watch.pinned
+    if(after)return WatchTarget.aftermath(f,after)
+    return WatchTarget.squad(f,this.id)
+  }
 
-  constructor(hud:HTMLElement, focus:(id:number)=>void) {
+  constructor(hud:HTMLElement, focus:(id:number)=>void,private realm:Realm) {
     this.map=hud.querySelector<HTMLElement>('.mini canvas')!
     this.button.id='front'
-    this.button.title=say('Pause and focus this squad','暂停并查看这支小队')
+    this.button.title=say('Watch in fullscreen','全屏观战')
     this.button.hidden=true
     this.panel.id='initiative-front'
     this.panel.hidden=true
@@ -54,16 +71,30 @@ export class Front {
     dismiss.textContent='×'
     dismiss.onclick=()=>{
       this.reports.dismiss()
+      this.realm.watch.pinned=undefined
       this.panel.hidden=true
     }
-    this.panel.append(dismiss)
-    const command=document.createElement('b')
-    command.textContent=say('Command ↗','指挥 ↗')
-    this.button.append(this.caption,this.g.canvas,this.action,this.sighting,command)
+    const bar=document.createElement('nav'),watch=document.createElement('button'),command=document.createElement('button')
+    watch.textContent=say('Watch','观战')
+    command.textContent=say('Command','指挥')
+    command.onclick=()=>{
+      const w=this.follow()
+      this.reports.dismiss()
+      if(w)this.realm.commandWatch(w)
+      else focus(this.id)
+    }
+    this.pin.onclick=()=>{
+      if(this.realm.watch.pinned)dismiss.click()
+      else this.realm.watch.pinned=this.follow()
+    }
+    bar.append(watch,this.pin,command)
+    this.panel.append(bar,dismiss)
+    this.button.append(this.caption,this.g.canvas,this.action,this.sighting)
     this.map.after(this.button,this.panel)
-    this.button.onclick=()=>{
-      if(this.scene)this.reports.dismiss()
-      focus(this.id)
+    watch.onclick=this.button.onclick=()=>{
+      const w=this.follow()
+      if(w)this.realm.observe(w)
+      else focus(this.id)
     }
     hud.querySelectorAll<HTMLButtonElement>('#companies button').forEach((el,i)=>{
       el.onpointerenter=()=>{this.hover=i+1}
@@ -72,6 +103,7 @@ export class Front {
   }
 
   update(f:Frame, open:boolean) {
+    this.frame=f
     const team=f.basin!.teams[0], tick=f.tick
     const initiative=f.basin!.journey?.conquest?.rival?.initiative
     const index=team.squads.findIndex(q=>{
@@ -88,54 +120,97 @@ export class Front {
     const live=v?.watch&&v.point&&dist2(v.point,f.heroes[0])>470**2&&
       (v.phase==='battle'||v.tactic==='intercept')&&roadCaptain(f,v.watch.group)?v.watch.group:0
     const raid=raidingCaptain(f)
-    // Earlier rehearsals keep their departure preview. With several
-    // autonomous squads, reserve the camera for short combat reports.
-    const ambush=!initiative&&raid&&dist2(raid.point,f.heroes[0])>470**2&&
-      (raid.phase==='battle'||raid.phase==='ambush'||raid.phase==='march'&&tick-raid.ordered<180)?raid.group:0
-    this.scene=this.reports.update(f,raid,open||!!this.hover||!!live)
-    const report=this.scene
-    this.id=open ? 0 : this.hover || live || report?.captain.group || ambush || index+1
-    if(Boolean(report)!==(this.button.parentElement===this.panel)){
-      this.panel.hidden=!report
-      if(report)this.panel.prepend(this.button)
+    const pin=this.realm.watch.pinned
+    this.scene=this.reports.update(f,raid,open||!!pin||!!this.hover||!!live)
+    const report=this.scene,after=this.reports.aftermath
+    const panel=!open&&!!(pin||after||report||(!this.hover&&live))
+    this.id=open?0:pin?pin.group:after?0:this.hover||live||report?.captain.group||index+1
+    this.panel.hidden=!panel
+    if(panel!==(this.button.parentElement===this.panel)){
+      if(panel)this.panel.prepend(this.button)
       else this.map.after(this.button)
     }
+    if(panel){
+      const text=pin?say('Unpin','取消固定'):say('Pin','固定')
+      if(this.pin.textContent!==text)this.pin.textContent=text
+      this.panel.classList.toggle('pinned',!!pin)
+    }
+    // Preserve the bottom progress strip even on shorter displays.
+    this.g.canvas.style.objectPosition=report?.siege?'center bottom':''
     const q=team.squads[this.id-1]
     if(!q) this.id=0
-    this.button.hidden=!this.id
+    this.button.hidden=!this.id&&!panel
+    if(panel&&(pin||after)){
+      const color=pin?pin.color:after!.color
+      const status=(pin?say('PINNED','已固定'):say('RESULT','战果'))+' · '+(pin?.name??after!.name)
+      if(this.caption.textContent!==status||this.colors!==color){
+        this.colors=color
+        this.caption.textContent=status
+        if(color!==undefined)this.caption.insertAdjacentHTML('afterbegin',companyBadge(color))
+      }
+      this.button.style.setProperty('--front',pin?'#ffdf86':'#86f4d1')
+      const action=pin?.action??after!.action,detail=pin?(pin.transfer||pin.detail):after!.detail
+      if(this.action.textContent!==action)this.action.textContent=action
+      if(this.sighting.textContent!==detail)this.sighting.textContent=detail
+      return
+    }
     if(!q) return
     const leader=raid?.group===this.id?raid:undefined
     const standby=waitingCaptain(f,this.id)
-    const captain=report?.captain??leader??standby??roadCaptain(f,this.id)
-    this.button.style.setProperty('--front',report?.captain.warned?'#ff9479':captain?'#ffe08a':inks[this.id])
+    const siege=siegeCaptain(f,this.id)
+    const captain=report?.captain??siege??leader??standby??roadCaptain(f,this.id)
+    this.button.style.setProperty('--front',report?.captain.warned?'#ff9479':siege?.phase==='capture'?'#89ffeb':captain?'#ffe08a':inks[this.id])
     if(report){
       if(this.action.textContent!==report.action)this.action.textContent=report.action
       if(this.sighting.textContent!==report.sighting)this.sighting.textContent=report.sighting
+    }else if(panel){
+      this.action.textContent=say('Defend the pass','守卫山隘')
+      this.sighting.textContent=''
     }
     const status=report?say('LIVE','实况')+' · '+report.captain.name+' · '+report.captain.left+'/'+report.captain.sent:
+      siege?siege.name+' · '+siege.left+'/'+siege.sent+' · '+squadState(q.state):
       leader?leader.name+' · '+leader.left+'/'+leader.sent+' · '+raidAction(leader):
       standby?standby.name+say(' · Awaiting orders',' · 待命'):
       (captain?.name??company(this.id))+' · '+squadState(q.state)
-    if(this.caption.textContent!==status) this.caption.textContent=status
+    const colors=captain&&f.basin!.journey?.standard?.companies?.find(c=>
+      c.captain?.slot===captain.slot || (c.primary&&'handoff' in captain&&typeof captain.handoff==='number'))?.color
+    if(this.caption.textContent!==status||this.colors!==colors){
+      this.colors=colors
+      this.caption.textContent=status
+      if(colors!==undefined){
+        this.caption.insertAdjacentHTML('afterbegin',companyBadge(colors))
+        const badge=this.caption.querySelector('img')!
+        badge.alt=badge.title=companyName(colors)
+        badge.width=badge.height=16
+        badge.style.marginRight='4px'
+      }
+    }
   }
 
   draw(f:Frame, land:HTMLCanvasElement, figure:ReturnType<typeof basinAtlas>, fog:Shroud, reduced:boolean, clock:number) {
+    if(this.button.hidden)return
+    const pin=this.realm.watch.pinned,after=this.reports.aftermath
     const v=f.basin!, q=v.teams[0].squads[this.id-1]
-    if(!q) return
-    const raid=raidingCaptain(f,this.id),captain=this.scene?.captain??raid??waitingCaptain(f,this.id)??roadCaptain(f,this.id)
+    if(!q&&!pin&&!after) return
+    const raid=raidingCaptain(f,this.id),siege=siegeCaptain(f,this.id)
+    const captain=this.scene?.captain??siege??raid??waitingCaptain(f,this.id)??roadCaptain(f,this.id)
     const wagon=raid&&v.journey?.conquest?.rival?.convoys?.find(c=>c.id===raid.wagon&&onRoad(c)&&visibility(f,0,c)===2)
     const cart=wagon&&convoyPosition(wagon,f.tick)
-    const g=this.g, lead=captain?f.armies[0][captain.slot]:q.banner?.planted!==undefined ? q : q.center
+    const fallen=captain&&'handoff' in captain&&typeof captain.handoff==='number'
+    const g=this.g, lead=pin?(pin.slot===undefined?pin.point:f.armies[0][pin.slot]):after?after.point:
+      captain?fallen?captain.point:f.armies[0][captain.slot]:q?.banner?.planted!==undefined ? q : q?.center
     if(!lead)return
     // Frame the encounter around the allied captain. Only bring a rival
     // into the shot while a witness can still see them.
     const enemy=this.scene?.rivalSlot===undefined?undefined:f.armies[1][this.scene.rivalSlot]
     const rival=enemy?.hp && visibility(f,0,enemy)===2 ? enemy : undefined
-    const target=rival??cart
-    const z=raid || this.scene ? .75 : 1, w=352/z,h=184/z
-    const weight=target?Math.min(.5,88/Math.max(1,Math.sqrt(dist2(lead,target)))):0
+    const objective=this.scene?.siege?.focus
+    const target=pin?undefined:objective??rival??cart
+    const encounter=this.scene?.lesson && rival && dist2(lead,rival)<380**2
+    const z=siege||after ? .55 : encounter ? .6 : raid || this.scene || pin ? .75 : 1, w=352/z,h=184/z
+    const weight=encounter ? .5 : target ? Math.min(.5,(siege?138:88)/Math.max(1,Math.sqrt(dist2(lead,target)))) : 0
     const p=target?{x:lead.x+(target.x-lead.x)*weight,y:lead.y+(target.y-lead.y)*weight}:lead
-    const left=w/2-p.x, top=91/z-p.y*TILT
+    const left=w/2-p.x, top=(encounter||siege?106:91)/z-p.y*TILT
     const screen=(at:Vec)=>({x:Math.round(left+at.x),y:Math.round(top+at.y*TILT)})
     const inView=(at:Vec)=>Math.abs(at.x-p.x)<244/z && Math.abs(at.y-p.y)<213/z
     const pad=apron(false)
@@ -167,7 +242,32 @@ export class Front {
       const rank=settlementRank(site)
       house(site,rank===4?'citadel':site.name,site.owner,Math.min(3,rank))
     }
-    for(const post of v.buildings) if(!post.vacant)house(post,buildingArt(post),post.owner,v.teams[post.owner].era)
+    if(siege){
+      // Reuse the world's damaged spans and actual gaps. A regular
+      // Westforge still has just its freestanding bastion.
+      const buildings=v.buildings.filter(b=>!b.vacant && b.span!==undefined && visibility(f,0,b)===2)
+      if(buildings.length){
+        const walls=this.walls??=new Ramparts()
+        walls.update({...v,buildings},0,left,top,1,w,h,f,reduced)
+        for(const wall of walls.children as Sprite[])if(wall.visible){
+          g.save()
+          g.globalAlpha=wall.alpha
+          g.drawImage(wall.texture.source.resource,wall.x-wall.width/2,wall.y-wall.height/2,wall.width,wall.height)
+          g.restore()
+        }
+      }
+    }
+    for(const post of v.buildings){
+      if(post.vacant || (siege && (post.span!==undefined || visibility(f,0,post)!==2)))continue
+      house(post,buildingArt(post),post.owner,v.teams[post.owner].era)
+    }
+    if(siege?.phase==='capture' && objective && visibility(f,0,objective)===2){
+      const {x,y}=screen(objective)
+      g.beginPath()
+      g.ellipse(x,y,77,37,0,0,2*Math.PI)
+      g.strokeStyle='#081930';g.lineWidth=9;g.stroke()
+      g.strokeStyle='#89ffeb';g.lineWidth=4;g.stroke()
+    }
     for(const [i,w] of wildPlaces().entries())if(inView(w) && visibility(f,0,w)) {
       if(v.frontier && (w.kind==='camp'||w.kind==='stockade'))continue
       const a=screen(w)
@@ -181,7 +281,7 @@ export class Front {
       g.drawImage(tex.source.resource,r.x,r.y,r.width,r.height,-r.width/2,-r.height*.75,r.width,r.height)
       g.restore()
     }
-    const j=v.journey
+    const j=v.journey, banner=j?.standard, roll=companyRoll(banner)
     if(cart&&inView(cart)){
       const at=screen(cart)
       g.save()
@@ -195,14 +295,16 @@ export class Front {
     for(const s of SIDES) {
       const team=v.teams[s]
       for(const [i,u] of f.armies[s].entries()) if(u.hp && u.kind && inView(u)&&!specialists[s].has(i)) {
-        if(this.scene && s===1 && visibility(f,0,u)!==2)continue
+        if(s===1 && visibility(f,0,u)!==2)continue
         const move = !reduced && u.moving
         const frame=gait(u.kind,i+s*13,clock,move,reduced)
         const pose=u.swing>0?(u.swing>.11?'cut':'follow'):move?(frame<4?'walk':'stride'):'idle'
         body(u,figure(u.kind,s,false,pose,false,false,team.era,team,undefined,frame),u.dir)
+        const regiment=s===0?roll?.get(i):undefined
+        if(banner&&regiment)body(u,legionKit(banner,i,u.kind,pose,regiment),u.dir)
       }
       const h=f.heroes[s]
-      if(h.hp && inView(h) && (!this.scene || !s || visibility(f,0,h)===2))
+      if(h.hp && inView(h) && (!s || visibility(f,0,h)===2))
         body(h,figure(h.kind??h.weapon??team.plan.weapon,s,!h.back,'idle',false,s===0,team.era,team),h.dir)
     }
     for(const group of [v.creatures,j?.militia,j?.afterlife?.allies])for(const m of group??[]){
@@ -229,9 +331,21 @@ export class Front {
     if(j?.diaspora)workshopUnits(g,f,clock*.06,reduced,u=>inView(u)&&visibility(f,0,u)===2)
     if(j?.heart)wolfPaint(g,f,clock*.06,reduced)
     g.restore()
-    if(captain){
+    const bearer=banner&&captain&&(fallen||banner.captain===captain.slot)&&('wait' in captain||'bend' in captain||raid)
+    if(banner&&(bearer||roll)){
+      const officer=f.armies[0][banner.captain]
+      const point=banner.carried?f.heroes[0]:officer?.hp?officer:undefined
+      legionFX(g,f,banner,screen,Math.min(1.4,1.15/z),clock*.06,reduced,point)
+    }
+    if(pin){
       const at=screen(lead)
-      g.drawImage(vigilBadge(),at.x-10,Math.max(3,at.y-67))
+      g.beginPath();g.ellipse(at.x,at.y,20,9,0,0,Math.PI*2)
+      g.lineWidth=5;g.strokeStyle='#171529';g.stroke()
+      g.lineWidth=2;g.strokeStyle='#ffe497';g.stroke()
+    }else if(captain){
+      const at=screen(lead)
+      if(!bearer&&roll?.get(captain.slot)?.captain?.slot!==captain.slot)
+        g.drawImage(vigilBadge(),at.x-10,Math.max(3,at.y-67))
       if(rival){
         const {x,y}=screen(rival)
         g.beginPath()
@@ -240,15 +354,19 @@ export class Front {
         g.fillStyle='#ff775f';g.fill()
       }
     }
-    else if(q.banner?.planted!==undefined)standard(g,{x:176+(q.site>=0?54:0),y:91},this.id,reduced?0:f.tick*16,true)
+    else if(q?.banner?.planted!==undefined)standard(g,{x:176+(q.site>=0?54:0),y:91},this.id,reduced?0:f.tick*16,true)
     drawStorm(g,f,0,left,top,1,reduced)
     fog.draw(g,f,0,left,top,1,z)
     g.restore()
-    if(cart?.progress){
+    const fort=this.scene?.siege?.post
+    const meter=fort ? fort.hp/fort.max :
+      siege?.phase==='capture' && objective && visibility(f,0,objective)===2 ? siege.progress : cart?.progress
+    if(meter){
       g.fillStyle='#081930'
-      g.fillRect(0,0,352,10)
-      g.fillStyle='#79ffdf'
-      g.fillRect(0,0,Math.round(352*cart.progress),7)
+      const y=siege?174:0
+      g.fillRect(0,y,352,10)
+      g.fillStyle=fort?'#ff9172':'#79ffdf'
+      g.fillRect(0,y+(siege?2:0),Math.round(352*meter),7)
     }
   }
 }

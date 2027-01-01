@@ -4,7 +4,7 @@ import { homeCart } from '../game/mountainRoad'
 import { tradeLabels } from './mountainTradeArt'
 import { beginFieldLabels, finishFieldLabels } from './fieldLabels'
 import { convoyLabels } from './convoyArt'
-import { marshalKit, marshalLabel, visibleMarshal } from './marshalArt'
+import { marshalKit, marshalLabel, visibleMarshal, visibleOfficer } from './marshalArt'
 import { installKingsRoad } from '../game/kingsRoad'
 import { raiseLandscape, resetLandscape, fell } from '../game/landscape'
 import {setIceFord} from '../game/atlas'
@@ -20,7 +20,8 @@ import { matriarch, raiderBow, wildPlaces, wildTier, WILD_ID } from '../game/wil
 import { soldierId, warMotions, type WarMotion } from './warArt'
 import { skyMotions } from './dragonPose'
 import { formationMotions } from './formationFX'
-import { legionFX, legionKit, legionTown } from './legionArt'
+import { companyRoll, legionFX, legionKit, legionTown } from './legionArt'
+import { drawMemorials } from './memorialArt'
 import { deadFigure, deadScale } from './unlivingFigures'
 import { diasporaPaint } from './diasporaArt'
 import { forgottenPaint } from './forgottenArt'
@@ -394,7 +395,7 @@ export class World {
     const visual = {...drawn, heroes}
     const clock = this.animation = Math.max(this.animation, f.tick*1000/60 + offset)
     const motions = formationMotions(f,clock*.06,reduced,skyMotions(f,clock*.06,reduced,warMotions(f,clock*.06,reduced)))
-    const free = command?.open ? command.view(dt) : command?.realm?.eye()
+    const free = command?.open ? command.view(dt) : command?.realm?.eye(visual,dt)
     const shake = reduced || free || f.basin?.onslaught?.frozen ? 0 : this.effects.shake(now) + this.legends.landing(f,now)
     const z = free?.z ?? this.scale
     const trial=f.basin?.onslaught
@@ -464,6 +465,7 @@ export class World {
       }
     }
     const frontier=f.basin?.frontier,legion=f.basin?.journey?.standard
+    const roll=companyRoll(legion)
     const afterlife=drawn.basin?.journey?.afterlife
     let carrier:Vec|undefined
     let banner=0
@@ -770,10 +772,11 @@ export class World {
           s===1?i:undefined,
           frame,motion,
         )
-        if(s===0 && legion && body && (i===legion.captain || legion.members.includes(i))){
+        const regiment=s===0?roll?.get(i):undefined
+        if(s===0 && legion && body && (i===legion.captain || (roll?regiment:legion.members.includes(i)))){
           if(i===legion.captain)carrier=p
           const kit=nextSprite()
-          kit.texture=legionKit(legion,i,kind,state)
+          kit.texture=legionKit(legion,i,kind,state,regiment)
           kit.tint=body.tint
           kit.alpha=body.alpha
           kit.rotation=body.rotation
@@ -925,6 +928,8 @@ export class World {
         g.restore()
       }
       if(afterlife)unlivingFX(this.overlay,drawn,this.side,heroes[0],ox,oy,z,clock*.06,reduced)
+      if(!this.side&&legion?.memorials?.length)
+        drawMemorials(this.overlay,visual,ox,oy,z,reduced,!inset&&!free)
       if(legion){
         if(legion.carried || (legion.captain>=0 && heroes[0].slot===legion.captain))carrier=heroes[0]
         // Keep the enemy's casting pose visible behind our own colours.
@@ -933,7 +938,7 @@ export class World {
           m.hp&&m.undead&&m.undead.role!=='ghoul'&&m.undead.role!=='revenant'&&
           Math.abs(m.x-bearer.x+34)<47&&Math.abs(m.y-bearer.y+15)<56))this.overlay.globalAlpha=.36
         legionFX(this.overlay,drawn,legion,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,clock*.06,reduced,
-          carrier,motions?.get(legion.captain)?.lift)
+          carrier,slot=>motions?.get(slot)?.lift,!!command?.realm?.watch.subject)
         this.overlay.globalAlpha=1
       }
       if(f.basin?.journey)this.legends.draw(this.overlay,visual,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,now,reduced)
@@ -942,6 +947,8 @@ export class World {
         if(!original && marshal)marshalLabel(this.overlay,marshal,ox,oy,z)
         if(!this.side)convoyLabels(this.overlay,visual,ox,oy,z)
         if(original && marshal)marshalLabel(this.overlay,marshal,ox,oy,z)
+        const officer=!this.side&&visibleOfficer(f,visual)
+        if(officer)marshalLabel(this.overlay,officer,ox,oy,z)
         if(!original && pass?.forge)tradeLabels(this.overlay,visual,this.side,ox,oy,z,wagon)
       }
       this.overlay.restore()

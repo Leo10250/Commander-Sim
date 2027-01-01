@@ -12,6 +12,8 @@ import { advanceRoad, layover, startRoad } from './mountainRoad'
 import { RivalLevy } from './rivalLevy'
 import { prepareCaptainRaid } from './captainRaid'
 import { startInitiative } from './initiativeTrial'
+import { rematchRoad, startRurik } from './rurikTrial'
+import { startDiversion } from './frontsTrial'
 import { convoyTrial, rivalTrial } from './rivalEconomy'
 import { stageMarshal } from './marshal'
 import { advanceVigil } from './roadVigil'
@@ -98,9 +100,9 @@ function stageAmbush(b:Basin,to:number){
   return path
 }
 
-function stageCaptains(b:Basin,bramble:Vec){
+function stageCaptains(b:Basin,bramble:Vec,cover?:Vec){
   const j=b.journey!,h=b.game.heroes[0]
-  const clearing={x:h.x,y:h.y}
+  const clearing=cover??{x:h.x,y:h.y}
   // The main army is already across the river facing Bramble's east gate.
   Object.assign(h,ground(b,{x:bramble.x+880,y:bramble.y}),{dir:Math.PI})
   for(let i=0;i<4;i++)for(const kind of ['shield','pike','archer','armored','knight','archer',
@@ -176,8 +178,16 @@ function startRival(b:Basin,mode:RivalStart){
     b.survey[0].refresh(b,0)
   }
   if(mode==='marshal')return startMarshal(b)
+  if(mode==='brothers'||mode==='remembrance'||mode==='eyes'){
+    startDiversion(b,forge.id,sunder.id,true,true)
+    if(mode!=='brothers')j.conquest!.rival!.siege!.remembrance=true
+    if(mode==='eyes')j.conquest!.rival!.siege!.eyes=true
+    return
+  }
+  if(mode==='diversion'||mode==='standard')return startDiversion(b,forge.id,sunder.id,mode==='standard')
   const path=mode==='westforge'?undefined:stageAmbush(b,sunder.id)
-  const clearing=mode==='captains'||mode==='initiative'?stageCaptains(b,bramble):undefined
+  const rematch=mode==='rurik'&&path?rematchRoad(b,forge.id,path):undefined
+  const clearing=mode==='captains'||mode==='initiative'||rematch?stageCaptains(b,bramble,rematch?.clearing):undefined
   if(!path){
     Object.assign(h,ground(b,{x:forge.x,y:forge.y-760}),{dir:Math.PI/2,hp:maxHealth(h)})
     // The vanguard cleared the nearby den on the way to Westforge.
@@ -231,16 +241,17 @@ function startRival(b:Basin,mode:RivalStart){
   b.survey[0].refresh(b,0)
   b.survey[1].refresh(b,1)
   j.reports.length=0
-  // On this second front the convoy has already cleared the wolf lodge.
-  // Keep the same draft deadline as the personal ambush checkpoint.
-  if(path)convoyTrial(b,clearing?path.slice(4):path,sunder.id)
+  // Only the rematch starts at the forge. The earlier ambushes pick up
+  // the escort past the wolf lodge, with a shorter journey to the depot.
+  if(path)convoyTrial(b,rematch?.path??(clearing?path.slice(4):path),sunder.id)
   else rivalTrial(b)
   if(clearing){
     const rival=j.conquest!.rival!
     rival.captainTrial=true
-    rival.next=rival.convoys![0].due=g.tick+rival.period
+    if(!rematch)rival.next=rival.convoys![0].due=g.tick+rival.period
     prepareCaptainRaid(b)
     if(mode==='initiative')startInitiative(b,forge.id)
+    if(rematch)startRurik(b,forge.id)
   }
 }
 

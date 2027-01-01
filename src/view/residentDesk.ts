@@ -13,6 +13,8 @@ import { stewardPortrait } from './stewardArt'
 import { hallName, hallPurpose } from './stewardText'
 import { firstService, legacyBenefit, legacyUse, teachingQuote } from './successionText'
 import type { Plan } from './townDesk'
+import { townMemorials } from '../game/memorial'
+import { battlePlace,honored,lossNames,memoryLine } from './memorialText'
 
 const day=(tick:number)=>say('Day ','第 ')+dayNumber(tick)+say('',' 天')
 
@@ -133,7 +135,7 @@ function highlandWork(t:FrontierTown,r:Resident){
   </div>`
 }
 
-function residentPreview(f:Frame,t:FrontierTown,r:Resident,place?:Place){
+function residentPreview(f:Frame,t:FrontierTown,r:Resident,place?:Place,memory?:string){
   const work=place&&'lead' in place?place:undefined
   const hall=place&&'gift' in place?place:undefined
   const line=place?.line,kind=work?.kind??r.craft
@@ -145,7 +147,7 @@ function residentPreview(f:Frame,t:FrontierTown,r:Resident,place?:Place){
       say('I wrapped the cuttings in snow for the trip. Look how well they’ve taken to this soil.','我用雪裹着枝条翻过山来。你看，它们在这里扎根了。')
   const from=residentOrigin(f,r.from)
   const intro=r.name+' · '+roleName(r.craft)+(from?say(' from ',' · 来自')+from:'')
-  return `<div class="resident-speech"><strong>${intro}${line?`<span>${title}</span>`:''}</strong>“${quote}”</div>
+  return `<div class="resident-speech"><strong>${intro}${line?`<span>${title}</span>`:''}</strong>${memory??'“'+quote+'”'}</div>
     ${line?lessonView(t,line,hall):''}
     ${hall?captainHall(hall):work||!r.highland?civicWork(f,t,kind,work):''}`
 }
@@ -156,8 +158,10 @@ export function residentPlans(f:Frame,t:FrontierTown):Plan[]{
   const {projects,residents}=t.life!
   const halls=f.basin!.journey!.stewards?.filter(v=>v.town===t.id&&v.line)??[]
   const focus=residentFocus(t,f.heroes[0],halls)
+  const records=townMemorials(f.basin!.journey!.standard,t.id)
   const places:Place[]=[...projects,...halls]
   return residents.map(r=>{
+    const memory=records.find(m=>m.witness?.name===r.name)
     const priority=(p:Place)=>p===(focus.hall??focus.work)&&r.name===focus.resident.name?4:
       p.line?.heir.name===r.name?3:p.line?.mentor===r.name?2:'lead' in p&&p.lead.name===r.name?1:0
     const mine=places.filter(p=>priority(p)>0).sort((a,b)=>priority(b)-priority(a))
@@ -166,8 +170,9 @@ export function residentPlans(f:Frame,t:FrontierTown):Plan[]{
       line?.mentor===r.name?say('Mentor','师傅'):place&&'lead' in place?workName(place.kind):r.from!==undefined?
       say('From ','来自')+residentOrigin(f,r.from):say('Local idea','居民设想')
     return {art:workerPortrait(r.craft),label:r.name,description:roleName(r.craft),status,info:'',
-      priority:place?priority(place):focus.resident.name===r.name?4:r.highland?1:0,
-      preview:(mine.length?mine.map(p=>residentPreview(f,t,r,p)).join(''):residentPreview(f,t,r))+
+      priority:memory&&!focus.hall&&!focus.work?5:place?priority(place):focus.resident.name===r.name?4:r.highland?1:0,
+      preview:(mine.length?mine.map((p,i)=>residentPreview(f,t,r,p,!i&&memory?memoryLine(f,memory):undefined)).join(''):
+        residentPreview(f,t,r,undefined,memory&&memoryLine(f,memory)))+
         (r.highland?highlandWork(t,r):'')}
   }).sort((a,b)=>b.priority-a.priority)
 }
@@ -209,8 +214,15 @@ function moment(f:Frame,t:FrontierTown,e:LocalMoment){
 }
 
 export function localHistory(f:Frame,t:FrontierTown){
-  const rows=t.life!.history.slice().reverse().map(e=>
-    `<div><b>${day(e.at)}</b><span>${moment(f,t,e)}</span></div>`)
+  const entries=t.life!.history.map(e=>({at:e.at,text:moment(f,t,e)}))
+  for(const m of townMemorials(f.basin!.journey!.standard,t.id)){
+    entries.push({at:m.raised!,text:battlePlace(f,m)+' · '+say('Remembering ','纪念 ')+lossNames(m)})
+    if(m.visited!==undefined){
+      const name=honored(m)?.name
+      entries.push({at:m.visited,text:name?say('You laid flowers for '+name+'.','你为 '+name+' 献了花。'):say('You left flowers.','你在碑前献了花。')})
+    }
+  }
+  const rows=entries.sort((a,b)=>b.at-a.at).map(e=>`<div><b>${day(e.at)}</b><span>${e.text}</span></div>`)
   return `<div class="resident-history">
     <strong>${say('Town history','城镇大事记')}</strong>
     ${rows.join('')||say('No milestones yet.','尚无大事记录。')}

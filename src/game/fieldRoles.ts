@@ -1,6 +1,7 @@
 import { TYPES, type Kind } from './content'
 import { fieldRoster } from './fieldCommand'
 import type { Frame } from './model'
+import type { RivalView } from './rivalEconomy'
 
 export const FIELD_ROLES = ['infantry', 'cavalry', 'ranged', 'siege', 'support'] as const
 export type FieldRole = typeof FIELD_ROLES[number]
@@ -18,6 +19,13 @@ export function fieldRole(k: Kind): FieldRole {
   return job === 'support' ? 'ranged' : 'infantry'
 }
 
+// The field selection and the order handler must agree even when a
+// captain has just left or the player is still reading the briefing.
+export function independentCompanies(rival?:RivalView){
+  return [rival?.raid??rival?.stagedRaid,rival?.siege?.active??rival?.siege?.staged,
+    ...rival?.initiative?.active.filter(r=>!r.side)??[]]
+}
+
 // A banner marching to the commander or a rally flag is already in the
 // field. A homeward column belongs to its town even before it gets there.
 export function fieldForce(f: Frame, includeRaid=false): number[] {
@@ -26,8 +34,7 @@ export function fieldForce(f: Frame, includeRaid=false): number[] {
   const excluded = new Set(banners?.homeSlots ?? banners?.detached)
   // Follow, Hold and Charge apply to the main front. Direct selection
   // of the captain's own squad can still replace the standing order.
-  const rival=journey?.conquest?.rival,raid=rival?.raid??rival?.stagedRaid
-  if(!includeRaid)for(const order of [raid,...rival?.initiative?.active.filter(r=>!r.side)??[]])
+  if(!includeRaid)for(const order of independentCompanies(journey?.conquest?.rival))
     if(order&&f.basin.teams[0].squads[order.group-1]?.ordered===order.ordered)
       for(const {slot} of order.ranks)if(f.armies[0][slot]?.group===order.group)excluded.add(slot)
   // The wire's busy bit also covers a stun or a strike in progress. A

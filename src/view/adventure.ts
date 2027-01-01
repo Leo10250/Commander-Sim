@@ -20,6 +20,9 @@ import { say } from '../i18n'
 import { miniFigure } from './basinArt'
 import { fieldActions, type FieldAction as Choice } from './fieldActions'
 import { TownDesk } from './townDesk'
+import { MEMORIAL_REACH, memorialSite, townMemorials } from '../game/memorial'
+import { MemorialDesk } from './memorialDesk'
+import { lossNames } from './memorialText'
 import { nearResidents, residentFocus } from '../game/settlementTypes'
 import { roleName, workName } from './settlementText'
 import { captainTask, hallName } from './stewardText'
@@ -108,6 +111,17 @@ export function nearby(f:Frame,path?:Tale) {
       detail:townName(towns[j.opening!.town])+say(' pays · Prepare for a raid','出资 · 准备抵御袭击')})
     if (r?.phase==='waiting' && dist2(h,r)<=GREETING_RADIUS**2)
       local.unshift({id:'meet',label:say('Talk to ','交谈 · ')+r.names.join(' & '),detail:say('Invite the guards you saved','邀请获救的护卫加入')})
+    if(j.standard?.memorials?.length){
+      const home=towns.find(t=>t.owner===0&&dist2(h,memorialSite(t))<=MEMORIAL_REACH**2)
+      const stone=home&&townMemorials(j.standard,home.id)[0]
+      if(home&&stone){
+        const choice:Choice={id:'memorial',town:home.id,label:stone.visited===undefined?
+          say('Read the names','阅读碑文'):say('Revisit the memorial','重访纪念碑'),
+          detail:townName(home)+' · '+lossNames(stone)}
+        if(stone.visited===undefined)local.unshift(choice)
+        else local.push(choice)
+      }
+    }
   }
   const lead=path?.action??(j.wealth?.princes.merchants.some(w=>w.hiring)&&r?.phase==='company'&&j.seat<0?
     local.find(a=>a.id.startsWith('barter:escort:'))?.id:undefined)
@@ -142,7 +156,7 @@ export class AdventureHud {
   private remote:Choice[]=[]
   private options:Choice[]=[]
   private previous?:{options:Choice[]; index:number}
-  private desk?:TownDesk
+  private desk?:TownDesk|MemorialDesk
   private council?:Council
   private returnToCommand=false
   private index=0
@@ -317,7 +331,13 @@ export class AdventureHud {
     const blocked=paused||covered||expanded||verdict
     const camp=j.conquest && visibility(f,0,CAMPS[1])===2?f.exposed[1]:undefined
     const event=roadFeed.update(f.round,f.tick,j.reports??[],blocked,camp,army,j.banners?.support,captains)
-    const note=warning??(urgent&&path?{title:path.title,detail:path.hint||path.mark,tone:'danger' as const,art:icon('hold')}:event?notice(f,event):undefined)
+    const atStone=this.local.some(a=>a.id==='memorial')
+    const tribute=event?.kind==='memorial'&&event.event==='remembered'
+    const noticeNow=event?notice(f,event):undefined
+    const quiet=atStone&&path?.action==='memorial'&&!tribute&&noticeNow?.tone!=='danger'
+    const note=warning??(urgent&&path?{title:path.title,detail:path.hint||path.mark,tone:'danger' as const,art:icon('hold')}:quiet?undefined:noticeNow)
+    this.report.classList.toggle('tribute',!!tribute&&atStone&&!covered)
+    if(tribute&&atStone&&!covered)this.prompt.hidden=true
     this.hud.classList.toggle('notice-open',covered||expanded||!!note||verdict)
     this.report.hidden=!note
     if(note){
@@ -334,7 +354,11 @@ export class AdventureHud {
     const summary=routine&&levySummary()
     const update=summary&&recent&&'town' in recent&&recent.town!==undefined&&towns[recent.town]?
       townName(towns[recent.town])+' · '+summary:routine?routine.title+' · '+routine.detail:''
-    const dispatch=!paused&&roadFeed.dispatch?dispatchNotice(f,roadFeed.dispatch):undefined
+    // A pinned siege already shows the live order directly above this log.
+    const message=roadFeed.dispatch
+    const pinned=message?.kind==='captainSiege'&&!this.goal.hidden&&
+      this.goal.querySelector('[data-siege-front]')?.getAttribute('data-siege-front')===String(message.town)
+    const dispatch=!paused&&!pinned&&message?dispatchNotice(f,message):undefined
     const lines=[losses||(!dispatch&&update),rest].filter(Boolean)
     this.log.hidden=!dispatch&&(!lines.length||!!(status&&army))
     if(!this.log.hidden){
@@ -382,6 +406,17 @@ export class AdventureHud {
         `${miniFigure('horseBow')} Mara · ${say('Archer · Fires volleys','骑射手 · 齐射')}`).join('')
       this.choose(say('The guards of Redwake','赤帆营的护卫'),say('“You saved our families. Take us back to Redwake and we’ll fight for our home.”','“你救了我们的家人。带我们回赤帆营，我们会为家园而战。”'),
         [{id:'greet',message:{type:'greet',round},label:say('Form a party','组建队伍'),detail:say('1 Follow · 2 Hold · 3 Charge','1 跟随 · 2 坚守 · 3 冲锋')}],cast)
+    } else if(action.id==='memorial'){
+      if(!this.open&&!this.pause(true))return
+      this.open=true
+      this.hud.classList.add('conversing')
+      this.menu.hidden=false
+      this.menu.classList.remove('road-warning')
+      this.desk=new MemorialDesk(this.menu,f,action.town!,choice=>{
+        if(!choice)return this.back()
+        this.execute(choice)
+        this.close()
+      })
     } else if(action.id==='residents') {
       this.towns(false,action.town,'residents')
     } else if(action.id==='captain') {
@@ -457,7 +492,7 @@ export class AdventureHud {
   }
 
   private opensDetail(choice:Choice){
-    return ['meet','build','stock','council','captain','residents'].includes(choice.id)||((choice.id==='forge'||choice.warning)&&this.options.length>1)
+    return ['meet','build','stock','council','captain','residents','memorial'].includes(choice.id)||((choice.id==='forge'||choice.warning)&&this.options.length>1)
   }
   private confirm(){
     const choice=this.options[this.index]

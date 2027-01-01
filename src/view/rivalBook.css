@@ -14,6 +14,36 @@
 #field-orders #paths #rival-key {color:#ffb793;border-color:#c77364;background:#442339}
 #field-orders #paths #rival-key[aria-pressed=true] {color:#291831;background:var(--fire)}
 #paths .rival-book {font-weight:650;line-height:1.25;font-variant-numeric:tabular-nums}
+#paths .officer-file {
+  background:linear-gradient(115deg,#572339,#261a33 64%,#1c2138);
+  padding:.7em .82em;border-bottom:2px solid #bc745e;
+}
+#paths .officer-file>div:first-child {
+  display:grid;grid-template-columns:4.15em minmax(0,1fr);gap:.8em;align-items:center
+}
+#paths .officer-file img {
+  height:4.15em;object-fit:contain;background:linear-gradient(160deg,#c45149,#602439 65%,#301329);
+  border:1px solid #ffb67c;box-shadow:0 0 0 2px #150f21
+}
+#paths .officer-file strong {display:block;color:#ffdf99;font-size:1.24em;font-weight:900;line-height:1.1}
+#paths .officer-file small {display:block;color:#ffe8d7;font-size:.93em;margin-top:.27em}
+#paths .officer-read {
+  display:grid;gap:.15em;padding:.42em .62em;margin-top:.6em;
+  font-size:.94em;background:#100f229c;border-left:3px solid #ffcb77;color:#fff0dc
+}
+#paths .officer-read b {color:#ffcf7b}
+#paths .officer-read[data-seen=true] {border-color:#8de6ff}
+#paths .officer-read[data-seen=true] b {color:#8de6ff}
+#paths .officer-read span {color:#d7e8fc}
+#paths .officer-log {margin:.55em .82em .65em;font-size:.92em}
+#paths .officer-log summary {cursor:pointer;color:#ffc593;font-weight:800;padding:.24em 0}
+#paths .officer-log summary kbd {margin-left:.6em}
+#paths .officer-log summary:hover,#paths .officer-log summary:focus-visible {color:#fff1c4}
+#paths .officer-log>div {border-top:1px solid #44536a;padding:.38em 0;display:grid;gap:.18em}
+#paths .officer-log small {color:#bad0e6;font-size:.95em}
+#paths .officer-log b {color:#ffa489}
+#paths .officer-log [data-result=seized] b {color:#8cebd6}
+#paths .officer-file+.rival-routes {margin-top:.55em}
 #paths .marshal-page {
   padding:.75em .82em;background:linear-gradient(121deg,#632637,#2d192e 55%,#201b33);
   border-bottom:2px solid #df9168
@@ -127,6 +157,19 @@
 #field-orders #paths [data-raid] small {color:inherit;font-size:.85em;font-weight:650}
 #field-orders #paths [data-raid=standing] {background:var(--fire);color:#15243a;text-shadow:none;border-color:#ffdf91}
 #field-orders #paths [data-raid=standing] kbd {background:#27334b;color:#ffe8ba;border-color:#27334b}
+#field-orders #paths [data-raid=crossing] {--bend:#ffdb72;--road:#452c27}
+#field-orders #paths [data-raid=downstream] {--bend:#75fff0;--road:#0d3843}
+#field-orders #paths :is([data-raid=crossing],[data-raid=downstream]) {
+  background:linear-gradient(115deg,var(--road),#152437);
+  color:var(--bend);border-color:var(--bend);flex:1 1 10em
+}
+#field-orders #paths :is([data-raid=crossing],[data-raid=downstream]) kbd {
+  color:#122037;background:var(--bend);border-color:var(--bend);text-shadow:none
+}
+#field-orders #paths :is([data-raid=crossing],[data-raid=downstream]) small {color:#e3ecf7}
+#field-orders #paths :is([data-raid=crossing],[data-raid=downstream]):disabled {
+  --road:#263340;--bend:#b6c7da;border-style:dashed;opacity:.82
+}
 #field-orders #paths [data-raid]:not([aria-keyshortcuts]) kbd {display:none}
 #field-orders #paths [data-raid]:is(:hover,:focus-visible):enabled {border-color:#fff2c4;filter:brightness(1.17)}
 #field-orders #paths [data-raid]:disabled {opacity:.55;cursor:default}

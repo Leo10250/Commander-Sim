@@ -24,6 +24,31 @@ function run(g:Battle,ticks:number){
   assert.equal(g.tick,end)
 }
 
+test('a proven survivor inherits the road order and starts an independent record',()=>{
+  const {g,b,j,v,army,order}=campaign()
+  const soldier=b.units(0)[v.stagedRaid!.ranks[2].slot]
+  soldier.merit=7
+  run(g,31)
+  const next=j.legion.view!.lieutenant!
+  assert.equal(next.slot,soldier.slot)
+  assert.ok(order())
+  const raid=v.raid!,wagon=raid.wagon
+  v.raidHistory!.victories=2
+  g.fallen(Object.assign(b.units(0)[raid.slot],{hp:0}))
+  run(g,18)
+  assert.ok(raid.handoff)
+  run(g,146)
+  assert.equal(raid.predecessor,'Noll')
+  assert.equal(raid.decision,'regroup')
+  assert.equal(raid.name,next.name)
+  assert.equal(raid.wagon,wagon)
+  assert.equal(v.raidHistory!.victories,0)
+  assert.equal(v.raidHistory!.serial,next.serial)
+  assert.equal(b.teams[0].squads[raid.group-1]!.captain,soldier.slot)
+  assert.ok(army.order({action:'recallRaid'}))
+  assert.equal(b.teams[0].squads[raid.group-1],null)
+})
+
 test('Noll secures the road during a separate assault, resumes mid-fight and intercepts the next shipment',async()=>{
   const {b,g,v,c,army,order,save}=campaign()
   const home=[...army.homeSlots]

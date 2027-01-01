@@ -1,5 +1,6 @@
 import type { Infantry } from './army'
 import { orderCaptainRaid, recallCaptainRaid } from './captainRaid'
+import { orderSiege } from './captainSiege'
 import { orderInitiative, recallRelief } from './initiative'
 import { RELIEF_RESERVE } from './initiativeTypes'
 import type { Basin } from './basin'
@@ -383,8 +384,13 @@ export class KingdomBanners implements BannersView {
     if(!this.posts.length)return false
     const {action}=order
     if(action==='stance'||action==='recallRelief')return orderInitiative(this.b,order)
+    if(action==='siege'||action==='recallSiege'){
+      const accepted=orderSiege(this.b,order)
+      if(accepted)this.refresh()
+      return accepted
+    }
     if(action==='raid'||action==='recallRaid'){
-      const accepted=action==='raid'?orderCaptainRaid(this.b,order.wagon,order.standing):recallCaptainRaid(this.b)
+      const accepted=action==='raid'?orderCaptainRaid(this.b,order.wagon,order.standing,order.bend):recallCaptainRaid(this.b)
       if(accepted)this.refresh()
       return accepted
     }
@@ -427,6 +433,7 @@ export class KingdomBanners implements BannersView {
     if(action==='all'){
       recallRelief(this.b)
       recallCaptainRaid(this.b)
+      orderSiege(this.b,{action:'recallSiege'})
       this.tactics.clear()
       this.b.recall(0)
       this.b.teams[0].pin=null

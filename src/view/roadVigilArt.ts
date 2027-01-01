@@ -63,6 +63,7 @@ export function waitingCaptain(f:Frame,group:number){
 }
 
 export function raidAction(r:CaptainRaid){
+  if(r.handoff!==undefined)return say('Banner down','军旗倒下')
   switch(r.phase){
     case 'march':return say('Intercepting','拦截中')
     case 'ambush':return say('In ambush','埋伏中')
@@ -193,21 +194,22 @@ export function raidMarks(g:Brush,r:CaptainRaid,w:number,h:number){
   const a=loc(r.point),b=loc(r.target),pin=vigilPin(a)
   g.save()
   g.imageSmoothingEnabled=false
-  // The gold diamond shows where the captain intends to cut the red road.
+  // The diamond keeps the chosen site's color on both maps.
   // The crest follows the soldier even if the wagon has already moved on.
   if(Math.hypot(b.x-a.x,b.y-a.y)>20){
+    const color=r.bend==='downstream'?'#75fff0':gold
     g.beginPath()
     g.moveTo(a.x,a.y)
     g.lineTo(b.x,b.y)
     g.strokeStyle=ink;g.lineWidth=5;g.stroke()
     g.setLineDash([5,4])
-    g.strokeStyle=gold;g.lineWidth=2;g.stroke()
+    g.strokeStyle=color;g.lineWidth=2;g.stroke()
     g.setLineDash([])
     g.save()
     g.translate(b.x,b.y)
     g.rotate(Math.PI/4)
     g.strokeStyle=ink;g.lineWidth=6;g.strokeRect(-6,-6,12,12)
-    g.strokeStyle=gold;g.lineWidth=3;g.strokeRect(-6,-6,12,12)
+    g.strokeStyle=color;g.lineWidth=3;g.strokeRect(-6,-6,12,12)
     g.restore()
   }
   rect(g,ink,a.x-2,pin.y<a.y?a.y-12:a.y,5,12)

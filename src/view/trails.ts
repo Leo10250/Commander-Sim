@@ -22,6 +22,7 @@ import { campaignGoal, passTrail, warFronts } from './conquestText'
 import { invasionGoal } from './invasion'
 import { convoyTrail } from './convoyIntel'
 import { rivalTrail } from './rivalIntel'
+import { memorialTrails } from './memorialText'
 import { escortCue } from './escort'
 
 type Entry = {
@@ -383,6 +384,7 @@ export function tales(f:Frame, pinned?:string, home=pinned):Tale[] {
   return [
     { kind:'kingdom', ...main },
     ...warFronts(f),
+    ...memorialTrails(f),
     ...(rival?[rival]:[]),
     ...(pass&&main.target!=='pass'?[pass]:[]),
     ...(deed?[deed]:[]),
@@ -402,6 +404,7 @@ export class TrailTracker {
   private contract?:Tale
   private lastReport=0
   private raidShown=false
+  private memorialShown=false
   private pin?:Tale
   private recover?:'dragon'|'blades'
   get tracked(){
@@ -452,7 +455,17 @@ export class TrailTracker {
     // Start the raid checkpoint facing the first wagon. Once the player
     // changes that pin, neither a new shipment nor a reload replaces it.
     const rival=j.conquest?.rival
-    if(rival?.captainTrial&&!this.raidShown){
+    if(rival?.siege?.remembrance&&!rival.siege.active&&!this.memorialShown){
+      const m=memorialTrails(f)[0]
+      if(m){
+        this.memorialShown=true
+        if(!this.pin||this.pin.target==='rival/'+rival.siege.target)this.pin=m
+      }
+    }
+    if(rival?.siege?.trial&&(rival.siege.diversion!==undefined||rival.siege.brothers)&&!this.raidShown){
+      this.raidShown=true
+      this.pin??=rivalTrail(f,'rival/'+(rival.siege.diversion??rival.siege.target))
+    }else if(rival?.captainTrial&&!rival.initiative?.rematchTrial&&!this.raidShown){
       if(!rival.stagedRaid){
         this.raidShown=true
         const town=f.basin!.frontier!.towns.find(t=>t.site===1)
@@ -477,7 +490,8 @@ export class TrailTracker {
     }
     if(!this.pin)return
     const {kind,target}=this.pin
-    const path:Tale|undefined=target==='pass'?passTrail(f):kind==='deed'?deedTrail(f,target):kind==='kingdom'?this.home??{kind,...kingdom(f,target)}:
+    const path:Tale|undefined=target?.startsWith('memorial/')?memorialTrails(f).find(p=>p.target===target):
+      target==='pass'?passTrail(f):kind==='deed'?deedTrail(f,target):kind==='kingdom'?this.home??{kind,...kingdom(f,target)}:
       kind==='front'?warFronts(f).find(p=>p.target===target):kind==='rival'?rivalTrail(f,target):
       kind==='escort'?cart:kind==='supply'?supplyTrail(f,target):kind==='rumor'?account(f,target):
       j.discoveries.includes(kind)?{kind,...stories[kind](f,target)}:undefined

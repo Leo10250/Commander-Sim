@@ -239,6 +239,8 @@ export type Contact = Vec & {
   hard?: boolean
 }
 export type Summary = {
+  /** Life IDs for the local campaign camera. A replacement can reuse a slot. */
+  friendlyLives?: number[]
   contacts?: Contact[]
   protocol: number
   ack: import('./delivery').Acknowledgement

@@ -65,10 +65,10 @@ function survivors(b:Basin,side:Side,d:Detachment){
   return d.ranks.filter(s=>alive(roster[s.slot],s)).map(s=>roster[s.slot])
 }
 
-export function freeForRoad(b:Basin,u:Infantry){
+export function freeForRoad(b:Basin,u:Infantry,allowEngine=false){
   const team=b.teams[u.side]
   return u.hp>0&&!u.group&&!u.duty&&!u.captive&&!u.recovering&&!TYPES[u.kind].major&&
-    !machine(u.kind)&&!TYPES[u.kind].air&&u.slot!==team.crew&&u.slot!==team.assetSlot
+    (allowEngine||!machine(u.kind))&&!TYPES[u.kind].air&&u.slot!==team.crew&&u.slot!==team.assetSlot
 }
 
 function muster(b:Basin,v:RoadVigil){

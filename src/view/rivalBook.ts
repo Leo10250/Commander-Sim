@@ -2,6 +2,7 @@ import { onRoad } from '../game/ironConvoy'
 import type { Frame } from '../game/model'
 import { MANEUVER_SECONDS, OBSERVE_SECONDS, type Marshal } from '../game/marshal'
 import type { RivalSource, RivalView } from '../game/rivalEconomy'
+import { rematch, type Encounter } from '../game/rivalry'
 import { rival } from '../game/rivals'
 import { say, t } from '../i18n'
 import { canvas, oval, random, rect, stamp } from './art'
@@ -14,7 +15,9 @@ import { marshalPortrait } from './marshalArt'
 import { charging, marshalBrief, marshalName, marshalOutcome, marshalPlan, marshalRecord } from './marshalText'
 import { duration } from './memoryText'
 import { raidAssignment, raidOffer } from './raidOrders'
+import { siegeOrders } from './siegeOrders'
 import { draftTime, rivalId, rivalTrail, sourceGoods } from './rivalIntel'
+import { encounterResult, officerBrief, recordedPlan } from './rivalryText'
 import { distance, road, type Tale } from './trails'
 
 // The report is painted only when opened. The front rank trades its
@@ -82,17 +85,52 @@ function meter(label:string,value:number,cap:number,color:string){
   return `<div style="--ink:${color};--fill:${pct}%"><span>${label}</span><b>${value}</b> / ${cap}<i></i></div>`
 }
 
+function officerLog(f:Frame,history:Encounter[]){
+  const entries=history.slice().reverse().map(e=>{
+    const name=townName(f.basin!.frontier!.towns[e.town])
+    // Only the checkpoint has a prologue. Later entries report actual
+    // encounters, including raids where Noll never saw the watch.
+    const first=e.prior==='first'
+    const at=e.prior?(first?say('First raid','首次伏击'):say('Second raid','第二次伏击')):duration(e.at/60)
+    const line=e.prior?(first?
+      say('“We had the iron before Rurik got there.”','“Rurik 赶到时，铁料早已到手了。”'):
+      say('“We took the iron again. This time he saw my banner.”','“铁料又到手了。这回他看清了我的旗号。”')):encounterResult(e)
+    return `<div data-result="${e.result}">
+      <small>${at} · ${name} · ${recordedPlan(e)}</small>
+      <span>${e.prior?e.raider:e.name} · <b>${line}</b></span>
+    </div>`
+  }).join('')
+  return `<details class="officer-log"><summary aria-keyshortcuts="D">${say('Past encounters','交锋记录')} · ${history.length}<kbd>D</kbd></summary>${entries}</details>`
+}
+
 function shipments(f:Frame,r:RivalView,pin:string|undefined,routes:Tale[]){
   const known=r.convoys?.filter(c=>c.known)??[]
-  if(!known.length&&!r.raid&&!r.raidHistory)return ''
+  const historyLog=r.initiative?.rivalries
+  if(!known.length&&!r.raid&&!r.raidHistory&&!historyLog?.length)return ''
+  const active=known.filter(onRoad)
+  // Lead with the recognizable officer's wagon. Keep the first selectable
+  // map route and the first set of keyboard orders on that same shipment.
+  const focus=active.find(c=>c.id===r.raid?.wagon)??active.find(c=>rematch(r,c))
+  if(focus&&active[0]!==focus)active.unshift(...active.splice(active.indexOf(focus),1))
+  const file=officerBrief(f,r,focus??known.find(c=>c.id===historyLog?.at(-1)?.wagon))
+  const dossier=file?`<div class="officer-file">
+    <div>${miniFigure(file.last.role,1,false,1)}<div>
+      <strong>${say('Captain ','队长 ')+file.last.name} · ${file.town}</strong>
+      <small>${file.why}</small>
+    </div></div>
+    <div class="officer-read" data-seen="${file.seen}">
+      <div><b>${file.label}</b> · ${file.move}</div>
+      ${file.tip?'<span>'+file.tip+'</span>':''}
+    </div>
+  </div>`:''
   const b=f.basin!
-  const moving=known.filter(onRoad).map(c=>{
+  const moving=active.map(c=>{
     const path=convoyTrail(f,c),selected=path.target===pin
     const d=distance(road(f.heroes[0],c,b.freeze,b.journey?.walking?.breaches))
     const button=selected?say('Untrack','取消追踪'):say('Track','追踪')+' › '+d
     const art=canvas(32,28)
     convoyPin(art,c,()=>({x:16,y:14}))
-    const offer=raidOffer(r,c,'journal')
+    const offer=r.siege?.active?'':raidOffer(r,c,'journal')
     const track=`<button class="rival-convoy" data-rival-track="${routes.push(path)-1}" aria-pressed="${selected}">
       <img alt="" src="${art.canvas.toDataURL()}"><span><strong>${path.title}</strong>
         <small>${cargo(c)} · ${escorts(c)} · ${f.tick<c.depart?say('Gathering escort','护卫集结中'):convoyTime(c)}</small>
@@ -112,8 +150,9 @@ function shipments(f:Frame,r:RivalView,pin:string|undefined,routes:Tale[]){
     h.denied?say(`${h.denied} fewer enemy ${h.denied===1?'knight':'knights'}`,`敌军少征 ${h.denied} 名骑士`):''
   ].filter(Boolean).join(' · '):''
   const need=moving&&!r.raid&&!r.raider&&!r.trial?say('A living standard bearer can lead raids for you.','在世的旗手可以替你率队伏击。'):''
-  return `<div class="rival-suppliers"><b>${say('Iron convoys','铁料车队')}</b></div>
+  return `${dossier||'<div class="rival-suppliers"><b>'+say('Iron convoys','铁料车队')+'</b></div>'}
     <div class="rival-routes">${assignment}${moving}${resolved}</div>
+    ${historyLog?.length?officerLog(f,historyLog):''}
     ${history?'<p class="raid-history">'+history+'</p>':''}
     ${need?'<p>'+need+'</p>':''}
     ${moving?'<p>'+raidInstructions()+'</p>':''}`
@@ -154,7 +193,8 @@ export function rivalBook(page:HTMLElement,f:Frame,pin?:string){
   const dynasty=rival(b.worldSeed??0)
   const routes:Tale[]=[]
   const profile=r.marshal?commander(f,r.marshal,pin,routes):''
-  const convoys=shipments(f,r,pin,routes)
+  const siege=siegeOrders(f,'journal')
+  const convoys=r.siege?.trial?'':shipments(f,r,pin,routes)
   const sources=r.sources.filter(s=>s.known)
   const rows=sources.sort((a,b)=>Number(b.held)-Number(a.held)||b.iron-a.iron||b.food-a.food).map(s=>{
     const target=rivalId(s),path=rivalTrail(f,target)
@@ -180,10 +220,13 @@ export function rivalBook(page:HTMLElement,f:Frame,pin?:string){
     !r.capital&&!r.sources.some(s=>s.secure)?say('No safe recruiting grounds','没有安全的征兵地点'):
     say('Awaiting replacements','等待补员')
   const invasion=b.journey!.conquest!.invasion
+  const leadWithRoad=!!r.initiative?.rivalries?.length&&!invasion&&!r.marshal?.trial
   const march=r.launching&&invasion?say(`${invasion.count} troops committed to `,`${invasion.count} 人出征`)+townName(b.frontier!.towns[invasion.town]):
     r.mobilize?say(`Up to ${r.mobilize} can march for ${r.marchCost} provisions.`,`消耗 ${r.marchCost} 粮草可派出至多 ${r.mobilize} 人。`):
     say('No troops ready to march.','暂无可出征的士兵。')
   page.innerHTML=`<div class="rival-book">
+    ${siege}
+    ${leadWithRoad?convoys:''}
     ${profile}
     <div class="rival-muster"><img alt="" src="${muster(r)}"><div>
       <strong>${say(dynasty.name[0],dynasty.name[1])}</strong>
@@ -193,7 +236,7 @@ export function rivalBook(page:HTMLElement,f:Frame,pin?:string){
     <div class="rival-stores">${meter(say('Troops','兵力'),r.army,r.capacity,'#ff9b80')}
       ${meter(say('Provisions','粮草'),r.food,r.foodCap,'#ffdc85')}${meter(say('Iron','铁'),r.iron,r.ironCap,'#a6daff')}</div>
     <div class="rival-last">${last}${denied}</div>
-    ${convoys}
+    ${leadWithRoad?'':convoys}
     <div class="rival-suppliers"><b>${r.convoys?say('Suppliers','补给地'):say('Supplies per draft','每轮补给')}</b>
       <small>${say(`Camp +${r.capital} provisions`,`主营 +${r.capital} 粮草`)}</small></div>
     <div class="rival-routes">${rows}</div>

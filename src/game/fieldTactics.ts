@@ -1,6 +1,7 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { sendFieldOrder } from './fieldCommand'
+import { independentCompanies } from './fieldRoles'
 import { dist2, type Order, type Vec } from './model'
 
 // Orders to a subset don't need a squad banner. Keep the order on that
@@ -47,8 +48,7 @@ export class FieldTactics{
   issue({tactic,slots,whole}:TacticalOrder){
     const b=this.b, g=b.game, h=g.heroes[0], army=b.journey!.banners!
     const picked=new Set(slots)
-    const rival=b.journey!.conquest?.rival,raid=rival?.raid??rival?.stagedRaid
-    if(whole)for(const order of [raid,...rival?.initiative?.active.filter(r=>!r.side)??[]])
+    if(whole)for(const order of independentCompanies(b.journey!.conquest?.rival))
       if(order&&b.teams[0].squads[order.group-1]?.ordered===order.ordered)
         for(const u of order.ranks)if(b.units(0)[u.slot].group===order.group)picked.delete(u.slot)
     const home=new Set(army.homeSlots)

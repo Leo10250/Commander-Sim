@@ -1,14 +1,14 @@
 import type { Basin } from './basin'
 import type { BannerOrder } from './bannerRules'
 import { advanceSupport } from './armySupport'
-import { TYPES } from './content'
+import { TYPES, type Dispatch } from './content'
 import type { RivalView } from './rivalEconomy'
 import type { Initiative, InitiativeReport, Response, ResponseEvent, ResponseOption, ResponseReason } from './initiativeTypes'
 import { dist2, type Side, type Vec } from './model'
 import { waypoint } from './map'
 import { freeForRoad, sendDetachment } from './roadVigil'
 import { disband } from './squads'
-import { rivalOptions } from './rivalRelief'
+import { rivalOptions, watchName, watchSuccessor } from './rivalRelief'
 
 const xy=({x,y}:Vec)=>({x,y})
 const distance=(a:Vec,b:Vec)=>Math.sqrt(dist2(a,b))
@@ -29,6 +29,8 @@ function record(b:Basin,a:Initiative,r:Omit<InitiativeReport,'kind'|'event'|'at'
   const e:InitiativeReport={kind:'initiative',event,at:b.game.tick,side,home,town,name,role,crisis,
     ...(side?{sent:0,left:0}:{sent,left,eta,foes,reason,assisted})}
   if(event==='missing')e.lastSeenAt=r.lastSeenAt
+  if(event==='succession')e.handoff=r.handoff
+  if(event==='sighted'&&r.lesson){e.lesson=r.lesson;e.raider=r.raider}
   if(!side&&r.reassigned)e.reassigned=r.reassigned
   a.history.push(e)
   if(a.history.length>36)a.history.shift()
@@ -96,7 +98,7 @@ function choose(b:Basin,a:Initiative,options:ResponseOption[]){
     const strength=o.units.length+o.allies
     const reason:ResponseReason|undefined=o.reason??(!o.group?'busy':o.units.length<4?'watch':
       eta>38?'late':o.foes>strength*1.8?'outnumbered':undefined)
-    const priority=(o.crisis==='road'?60:0)+eta-Math.min(10,o.foes-o.allies)
+    const priority=(o.crisis==='road'?60:o.lesson?40:0)+eta-Math.min(10,o.foes-o.allies)
     return [{o,reason,priority,eta}]
   }).sort((x,y)=>Number(!!x.reason)-Number(!!y.reason)||x.priority-y.priority)
   if(!choices.length)return
@@ -113,6 +115,7 @@ function choose(b:Basin,a:Initiative,options:ResponseOption[]){
   }
   const squad=sendDetachment(b,side,group,units,target,captain.slot)
   const r:Response={side,home,town,crisis,name,role,slot:captain.slot,serial:captain.serial,...squad,
+    lesson:o.lesson,raider:o.raider,passAt:o.passAt,
     phase:'march',point:xy(captain),target:xy(target),wagon,foes:foes||undefined,eta,sent:units.length,left:units.length}
   a.active.push(r)
   if(!side){
@@ -187,19 +190,74 @@ export function orderInitiative(b:Basin,o:Extract<BannerOrder,{action:'stance'|'
   return true
 }
 
+function inheritWatch(b:Basin,a:Initiative,r:Response,q:Dispatch){
+  const next=watchSuccessor(b,a,r)
+  if(!next)return false
+  const {soldier:u,index}=next,now=b.game.tick,scouts=b.survey[0]
+  const fall=scouts.live(b.units(1)[r.slot]),seen=scouts.live(u)
+  // A last sighting belongs to a person. Never pin a new officer's name
+  // to an old location. Our scouts must witness both ends of a handoff.
+  if(fall&&!seen)record(b,a,r,'wounded')
+  else if(!fall&&r.seen!==undefined&&!r.missing)record(b,a,{...r,lastSeenAt:r.seen},'missing')
+  const towns=b.frontier!.towns,home=towns[r.home],town=towns[r.town]
+  const cart=r.wagon===undefined?undefined:b.journey!.conquest!.rival!.convoys?.find(c=>c.id===r.wagon)
+  const threats=opposition(b,1,u,420)
+  const calledHome=home.danger&&(r.crisis!=='town'||now>=(r.homeAlarm??Infinity))
+  const convoyEnded=r.crisis==='convoy'&&(!cart||cart.state==='lost'||cart.state==='captured'||cart.state==='delivered')
+  const withdraw=home.owner!==1||calledHome||town.owner!==1||convoyEnded||
+    r.left<Math.max(4,r.sent*.5)||u.hp<TYPES[u.kind].hp*.35||threats>r.left*1.5
+  r.handoff={from:r.name,decision:withdraw?'withdraw':'press'}
+  a.officer={slot:u.slot,serial:u.serial,index}
+  q.captain=u.slot
+  r.slot=u.slot
+  r.serial=u.serial
+  r.name=watchName(index)
+  r.role=u.kind
+  r.point=xy(u)
+  // The new officer knows which wagon to save, not the old captain's
+  // personal ambush history or his prediction about a particular bend.
+  delete r.lesson
+  delete r.raider
+  delete r.passAt
+  delete r.warned
+  delete r.seen
+  delete r.lastSeen
+  delete r.missing
+  if(cart&&!withdraw){
+    r.target=xy(cart)
+    Object.assign(q,r.target)
+  }
+  if(seen){
+    r.seen=now
+    r.lastSeen=xy(u)
+  }
+  if(withdraw)finish(b,a,r,fall&&seen?'succession':'withdraw')
+  else if(seen)record(b,a,r,fall?'succession':'sighted')
+  return true
+}
+
 function track(b:Basin,a:Initiative,r:Response){
   const now=b.game.tick,roster=b.units(r.side),captain=roster[r.slot],q=command(b,r)
-  const alive=r.ranks.filter(m=>roster[m.slot].serial===m.serial&&roster[m.slot].hp>0&&!roster[m.slot].captive)
+  const alive=r.ranks.filter(m=>{
+    const u=roster[m.slot]
+    return u.serial===m.serial&&u.hp>0&&!u.captive&&(!r.side||u.group===r.group&&!u.recovering)
+  })
   r.left=alive.length
+  const up=captain.serial===r.serial&&captain.hp>0&&!captain.captive&&!captain.recovering
+  if(up)r.point=xy(captain)
   if(r.phase==='return'){
+    if(up&&r.side&&b.survey[0].live(captain)){
+      r.seen=now
+      r.lastSeen=xy(captain)
+      r.missing=false
+    }
     if(!q||!r.left||dist2(q.center,r.target)<190**2||now-r.returning!>45*60||b.frontier!.towns[r.home].owner!==1){
       if(q)disband(b,1,r.group)
       remove(a,r)
     }
     return
   }
-  const up=captain.serial===r.serial&&captain.hp>0&&!captain.captive&&!captain.recovering
-  if(up)r.point=xy(captain)
+  if(!up&&r.side&&q&&inheritWatch(b,a,r,q))return
   if(r.side){
     if(b.survey[0].live(r.point)){
       if(r.seen===undefined||r.missing)record(b,a,r,'sighted')
@@ -217,9 +275,16 @@ function track(b:Basin,a:Initiative,r:Response){
   const wagon=r.wagon!==undefined?v.convoys?.find(c=>c.id===r.wagon):undefined
   if(town.owner!==r.side||r.crisis==='convoy'&&(!wagon||wagon.state==='lost'||wagon.state==='captured'))
     return finish(b,a,r,'lost')
-  if(home.owner!==r.side||home.danger||!r.side&&j.conquest!.fronts.some(t=>t.town===r.home))
+  // A reinforcement column at a second town learns of the siege by
+  // messenger. Nearby defenders act immediately. The column must still
+  // disengage and cover the whole distance back with its surviving ranks.
+  if(!home.danger)delete r.homeAlarm
+  else if(r.side&&r.crisis==='town'&&r.homeAlarm===undefined){
+    r.homeAlarm=now+Math.ceil(distance(home,r.point)/330*60)
+  }
+  if(home.owner!==r.side||home.danger&&now>=(r.homeAlarm??now)||!r.side&&j.conquest!.fronts.some(t=>t.town===r.home))
     return finish(b,a,r,'withdraw','home')
-  if(wagon){
+  if(wagon&&r.lesson!=='picket'){
     r.target=xy(wagon)
     Object.assign(q,r.target)
   }
@@ -237,7 +302,10 @@ function track(b:Basin,a:Initiative,r:Response){
   }
   const alarm=r.crisis==='town'&&(town.danger||!r.side&&j.conquest!.fronts.some(t=>t.town===r.town)||
     f.horde?.packs.some(p=>p.to===r.town&&p.count>0&&(!r.side||b.survey[1].live(p))))
-  const safe=!alarm&&!foes&&(!wagon||wagon.state!=='contested')&&(near||r.crisis==='town')
+  // A picket stays at the remembered bend, even if the ambush moves.
+  // The escort gives up that ground to protect the wagon all the way in.
+  const guarding=wagon&&r.lesson&&(r.lesson==='escort'||wagon.remaining>(r.passAt??0)-1450)
+  const safe=!guarding&&!alarm&&!foes&&(!wagon||wagon.state!=='contested')&&(near||r.crisis==='town')
   if(wagon?.state==='delivered'||safe&&now-(r.lastContact??r.ordered)>2*60)
     return finish(b,a,r,r.contact!==undefined||wagon?.state==='delivered'?'held':'withdraw','safe')
   if(near&&foes){
@@ -264,6 +332,7 @@ export function advanceInitiative(b:Basin,v:RivalView){
       r.paused=(r.paused??0)+gap
       if(r.lastContact!==undefined)r.lastContact+=gap
       if(r.returning!==undefined)r.returning+=gap
+      if(r.homeAlarm!==undefined)r.homeAlarm+=gap
     }
   }
   a.updated=now

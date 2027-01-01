@@ -9,6 +9,8 @@ import { advanceConvoys, dispatchIron, launchConvoy, onRoad, type IronConvoy } f
 import type { Vec } from './model'
 import { advanceCaptainRaid, type RaidOrders } from './captainRaid'
 import { advanceInitiative } from './initiative'
+import { advanceSiege } from './captainSiege'
+import { rememberRoad } from './rivalry'
 import { rivalStation } from './initiativeTypes'
 
 type Forecast = {planned:number; heavy:number}
@@ -19,6 +21,7 @@ export type RivalSource = {
   dispatched?:number; reinforce?:boolean; reported?:boolean
 }
 export type RivalView = Forecast & RaidOrders & {
+  siege?:import('./captainSiege').SiegeFront
   initiative?:import('./initiativeTypes').Initiative
   marshal?:import('./marshal').Marshal
   army:number; capacity:number; reserve:number
@@ -31,6 +34,7 @@ export type RivalView = Forecast & RaidOrders & {
 }
 export type RivalReport =
   | import('./initiativeTypes').InitiativeReport
+  | import('./captainSiege').SiegeReport
   | import('./marshal').MarshalReport
   | import('./captainRaid').RaidReport
   | import('./ironConvoy').ConvoyReport
@@ -186,10 +190,14 @@ export function advanceRivalEconomy(b:Basin,away=false){
     survey(b,v,away)
   }
   if(!away)dispatchIron(b,v)
-  if(!away&&v.convoys)advanceCaptainRaid(b,v)
+  if(!away&&v.convoys){
+    rememberRoad(b,v)
+    advanceCaptainRaid(b,v)
+  }
   // Count available attackers only after escorts have taken their posts.
   v.reserve=Math.max(6,Math.ceil(v.army*.18))
   if(!away)advanceInitiative(b,v)
+  if(!away)advanceSiege(b,v)
   const ranks=Math.min(158,rivalRanks(b).length-v.reserve,v.food*8)
   v.mobilize=!v.launching&&v.capital&&ranks>=24?ranks:0
   v.marchCost=Math.ceil(v.mobilize/8)

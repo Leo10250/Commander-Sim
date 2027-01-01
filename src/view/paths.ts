@@ -1,6 +1,7 @@
 import type {Decree} from '../game/charters'
 import type { BannerOrder } from '../game/bannerRules'
 import { onRoad } from '../game/ironConvoy'
+import { raidSites } from '../game/captainRaid'
 import {wealthBook,wealthMap} from './wealthBook'
 import { FIELD, TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
 import { TYPES } from '../game/content'
@@ -17,6 +18,7 @@ import { escortCue } from './escort'
 import { apron, LAND_SCALE } from './terrain'
 import { mapFog } from './mapFog'
 import { chronicle } from './legionBook'
+import { companyHue } from './companyIdentity'
 import { walkingRecord } from './walkingBook'
 import { harvestRecord } from './harvestBook'
 import { godRecord, godTrail } from './godBook'
@@ -27,8 +29,10 @@ import {roadHistory} from './roadReports'
 import { raidMarks, vigilObjective } from './roadVigilArt'
 import { convoyPin, convoyRoute } from './convoyArt'
 import { convoyId } from './convoyIntel'
+import { diversionMarks, rematchMarks } from './cartography'
 import { rivalBook } from './rivalBook'
 import { raidOrder } from './raidOrders'
+import { siegeOrder, siegeOrders } from './siegeOrders'
 import { rivalId } from './rivalIntel'
 import { rivalBadge } from './rivalArt'
 import './paths.css'
@@ -97,7 +101,8 @@ export class Paths {
   private rivals:Tale[]=[]
   private tracker=new TrailTracker()
   private escortAbove=false
-  private get chosen(){return this.list.findIndex(t=>t.kind===this.tracked?.kind&&(t.kind!=='front'||t.target===this.tracked.target))}
+  private get chosen(){return this.list.findIndex(t=>t.kind===this.tracked?.kind&&
+    (t.kind!=='front'&&!this.tracked.target?.startsWith('memorial/')||t.target===this.tracked.target))}
   private get pinned(){return this.tracker.pinned}
   private hover=-1
   private readRumor=-1
@@ -122,7 +127,7 @@ export class Paths {
     Object.assign(this,progress)
   }
   constructor(private hud:HTMLElement,host:HTMLElement,private pause:(open:boolean)=>boolean,private untrack:()=>void,
-    private mobilize:(order:BannerOrder)=>void) {
+    private mobilize:(order:BannerOrder)=>void,observe:(color:number,slot?:number)=>void) {
     host.insertAdjacentHTML('beforeend',`
       <button id="paths-key" hidden><i>${icon('book')}</i> <span>${say('Journal','日志')}<small></small></span><kbd>P</kbd></button>
       <div id="paths" role="dialog" aria-label="${say('Field journal','冒险日志')}" hidden>
@@ -146,12 +151,24 @@ export class Paths {
     this.trigger.onclick=()=>{this.trigger.blur();this.show()}
     this.book.onclick=e=>{
       const btn=(e.target as Element).closest('button')
+      if(btn?.disabled)return
       if(btn?.dataset.decree)this.onTrade?.(btn.dataset.decree as Decree,Number(btn.dataset.town))
       else if(btn?.dataset.turn)this.turn(Number(btn.dataset.turn))
       else if(btn?.dataset.page)this.page(btn.dataset.page as Page)
-      else if(btn?.dataset.raid){
+      else if(btn?.hasAttribute('data-company-ride'))this.close()
+      else if(btn?.dataset.observe!==undefined){
+        if(btn.dataset.siege)this.mobilize(siegeOrder(btn))
+        this.close()
+        observe(Number(btn.dataset.observe),btn.dataset.soldier===undefined?undefined:Number(btn.dataset.soldier))
+      }
+      else if(btn?.dataset.siegeTown){
+        const town=Number(btn.dataset.siegeTown)
+        btn.closest('.siege-orders')!.outerHTML=siegeOrders(this.f!,'journal',town)
+        this.preview(this.rivals.findIndex(r=>r.target==='rival/'+town))
+      }
+      else if(btn?.dataset.raid||btn?.dataset.siege){
         // Field orders must reach the worker before the journal unpauses.
-        this.mobilize(raidOrder(btn))
+        this.mobilize(btn.dataset.siege?siegeOrder(btn):raidOrder(btn))
         this.close()
       }
       else if(btn?.hasAttribute('data-rival-track'))this.choose(Number(btn.dataset.rivalTrack))
@@ -235,7 +252,8 @@ export class Paths {
     const history=this.f.basin!.journey!.history
     this.cover=(unreadStory(history,this.readAt)??history?.chapters?.[0])?.id
     this.fill()
-    this.page(this.f.basin!.journey!.conquest?.rival?.trial||this.tracked?.kind==='rival'?'rival':'trails')
+    const rival=this.f.basin!.journey!.conquest?.rival
+    this.page(rival?.siege?.brothers?'legion':rival?.trial||rival?.initiative?.rematchTrial||rival?.siege?.trial||this.tracked?.kind==='rival'?'rival':'trails')
     this.readRumor=this.f.basin!.journey!.history?.heard[0]?.id??-1
     this.readAt=this.f.tick
     this.read=this.f.basin!.journey!.discoveries.length
@@ -255,6 +273,14 @@ export class Paths {
   // Browsing a shrine or workshop previews the route before it's pinned.
   private get pages(){
     if(this.record==='rival')return this.rivals
+    const j=this.f?.basin?.journey
+    if(this.record==='legion'&&j?.standard?.companies?.length){
+      // Keep map clicks and the route caption tied to the one visible mission.
+      if(this.tracked?.target?.startsWith('memorial/'))return this.list.filter(t=>t.target===this.tracked?.target)
+      const s=j.conquest?.rival?.siege
+      const target=s?.active?.town??(s?.brothers&&!s.last?s.target:undefined)
+      return target===undefined?[]:this.list.filter(t=>t.target==='rival/'+target)
+    }
     const preview=this.browsing
     if(!preview)return this.list
     return this.list.map(t=>t.kind===preview.kind?preview:t)
@@ -333,11 +359,13 @@ export class Paths {
     this.preview(-1)
   }
   key(key:string) {
-    if(!this.record&&(key==='KeyD'||key==='KeyS')){
-      const details=this.book.querySelector<HTMLDetailsElement>(key==='KeyD'?'.watch-book details':'.story-book details')
+    if(!this.record&&(key==='KeyD'||key==='KeyS')||this.record==='rival'&&key==='KeyD'){
+      const selector=this.record==='rival'?'.officer-log':key==='KeyD'?'.watch-book details':'.story-book details'
+      const details=this.book.querySelector<HTMLDetailsElement>(selector)
       if(details){
         details.open=!details.open
-        if(details.open)details.scrollIntoView({block:'start'})
+        if(this.record==='rival')details.scrollIntoView({block:'nearest'})
+        else if(details.open)details.scrollIntoView({block:'start'})
         else details.parentElement!.scrollIntoView({block:'start'})
       }
       return
@@ -346,9 +374,14 @@ export class Paths {
     if(tab)return this.page(tab[0])
     if(key==='Escape'&&this.record)return this.page()
     if(key==='Escape'||key==='KeyP')return this.close()
+    if(this.record==='legion'&&/^(Digit|Numpad)[12]$/.test(key)){
+      const choice=this.book.querySelector<HTMLButtonElement>('[data-company-choice="'+key.slice(-1)+'"]')
+      if(choice)return choice.click()
+    }
     if(this.record==='rival'){
-      if(/^(Digit|Numpad)[123]$/.test(key)){
-        this.book.querySelector<HTMLButtonElement>(`[data-raid][aria-keyshortcuts="${key.slice(-1)}"]`)?.click()
+      if(/^(Digit|Numpad)[1-6]$/.test(key)){
+        const orders=this.book.querySelectorAll<HTMLButtonElement>(`:is([data-raid],[data-siege])[aria-keyshortcuts="${key.slice(-1)}"]`)
+        if(orders.length===1)orders[0].click()
         return
       }
       if(key==='Enter'||key==='KeyF')return this.choose(this.active)
@@ -431,7 +464,13 @@ export class Paths {
   }
   private get active() {
     if(this.hover>=0)return this.hover
-    if(this.record==='rival')return Math.max(0,this.rivals.findIndex(p=>this.tracker.selected(p)))
+    if(this.record==='legion'&&this.f?.basin?.journey?.standard?.companies?.length)return this.pages.length?0:-1
+    if(this.record==='rival'){
+      const pinned=this.rivals.findIndex(p=>this.tracker.selected(p))
+      if(pinned>=0)return pinned
+      const diversion=this.f?.basin?.journey?.conquest?.rival?.siege?.diversion
+      return diversion===undefined?0:Math.max(0,this.rivals.findIndex(p=>p.target==='rival/'+diversion))
+    }
     if(this.record&&this.record!=='legion'&&this.record!=='history')return this.list.findIndex(t=>t.kind===this.record)
     if(this.chosen>=0)return this.chosen
     return this.list[0]?.place?0:-1
@@ -443,20 +482,29 @@ export class Paths {
     const el=this.book.querySelector<HTMLElement>('.paths-map div')!
     el.style.color=path?colors[path.kind]:''
     el.textContent=path?[path.mark,path.hint||path.status].filter(Boolean).join('   ·   '):say('Your travels','旅途足迹')
+    if(!path&&this.record==='legion'&&this.f?.basin?.journey?.standard?.companies?.length)
+      el.textContent=say('Company standards   ·   White diamond marks your position','战团军旗   ·   白色菱形是你的位置')
     if(this.record==='wealth')el.textContent=say('Trade routes   ·   Merchants   ·   Discoveries','商路 · 商人 · 探索发现')
     if(this.record==='rival'){
-      const raid=this.f!.basin!.journey!.conquest?.rival?.raid
+      const rival=this.f!.basin!.journey!.conquest?.rival
+      const raid=rival?.raid
       if(!path)el.textContent=say('No known enemy suppliers','暂无已知敌军补给地')
       if(path?.target?.startsWith('rival/convoy/'))el.textContent=raid?say(
         `Gold · ${raid.name}   /   Red · Convoy   /   Blue · You`,`金色 · ${raid.name}   /   红色 · 车队   /   蓝色 · 你`):say(
         'Gold · Your route to the wagon     /     Red · Convoy route','金色 · 你的拦截路线     /     红色 · 车队路线')
+      const convoy=rival?.convoys?.find(c=>c.known&&onRoad(c)&&convoyId(c)===path?.target)
+      const plan=!raid&&rival&&!rival.siege?.active&&convoy?raidSites(rival,convoy):undefined
+      if(plan?.crossing||plan?.downstream)el.textContent=[
+        plan.crossing&&say('Gold × Old bend','金色 × 旧弯道'),
+        plan.downstream&&say('Cyan » Downstream','青色 » 下游'),say('Red · Convoy','红色 · 车队')
+      ].filter(Boolean).join('   /   ')
       for(const btn of this.book.querySelectorAll<HTMLElement>('[data-rival-track]'))
         btn.classList.toggle('preview',Number(btn.dataset.rivalTrack)===this.active)
       const loads=this.book.querySelectorAll<HTMLElement>('.raid-load')
       for(const load of loads){
         const active=loads.length===1||!!load.querySelector('.preview')
         for(const order of load.querySelectorAll<HTMLButtonElement>('[data-raid]')){
-          if(active&&!order.disabled)order.setAttribute('aria-keyshortcuts',order.dataset.raid==='standing'?'1':'2')
+          if(active&&!order.disabled&&order.dataset.raidKey)order.setAttribute('aria-keyshortcuts',order.dataset.raidKey)
           else order.removeAttribute('aria-keyshortcuts')
         }
       }
@@ -528,6 +576,7 @@ export class Paths {
       return
     }
     const pages=this.pages
+    const companyMap=this.record==='legion'&&j.standard?.companies?.length
     const carts=j.conquest?.rival?.convoys?.filter(c=>c.known&&onRoad(c)&&pages.some(p=>p.target===convoyId(c)))??[]
     // The intercepted manifest identifies the wagon and its route. Keep
     // the ordinary fog on the road, the towns and their defenders.
@@ -569,6 +618,7 @@ export class Paths {
     const caption=(at:Vec,text:string,ink:string)=>{
       const px=clamp(x(at),60,w-60),py=y(at)
       const positions=[[0,-39],[0,39],[75,0],[-75,0],[0,70],[0,-70]]
+      if(companyMap)positions.push([-75,43],[-75,-43],[75,43],[75,-43],[0,98],[0,-98])
       for(const [dx,dy] of positions){
         const xx=clamp(px+dx,60,w-60),yy=py+dy
         if(yy<15||yy>h-15 || pins.some(q=>Math.abs(q.x-xx)<68 && Math.abs(q.y-yy)<36) ||
@@ -580,7 +630,15 @@ export class Paths {
       }
     }
     const r=j.regalia
-    if(dest)caption(dest,pages[active].mark,colors[pages[active].kind])
+    if(this.record==='rival'&&!j.conquest?.rival?.siege?.active){
+      const marks=rematchMarks(g,f,project)
+      for(const mark of marks)pins.push(project(mark.point))
+      for(const mark of marks)caption(mark.point,mark.label,mark.color)
+    }
+    const fronts=this.record==='rival'?diversionMarks(g,f,project):[]
+    for(const mark of fronts)pins.push(project(mark.point))
+    for(const mark of fronts)caption(mark.point,mark.label,mark.color)
+    if(dest&&!fronts.some(m=>dist2(m.point,dest)<1))caption(dest,pages[active].mark,colors[pages[active].kind])
     if(raid)caption(raid.point,raid.name,'#ffe08a')
     if(chase&&chase.to<0&&v.teams[0].sightedAt!==undefined)caption(chase.path.at(-1)!,say('Rival camp','敌方主营'),colors.rival)
     const watch=j.posting?.watch
@@ -608,6 +666,7 @@ export class Paths {
     if(e && !e.arrived)caption(e,say('Envoy','信使'),'#fff4ac')
     const entries=[...pages.entries()].sort(([a],[b])=>Number(a===active)-Number(b===active))
     for(const [i,{place:p,mark,kind}] of entries)if(p) {
+      if(fronts.some(m=>dist2(m.point,p)<1))continue
       const ink=colors[kind],px=clamp(x(p),24,w-24),py=clamp(y(p),26,h-24)
       const cart=carts.find(c=>convoyId(c)===pages[i].target)
       g.save()
@@ -633,7 +692,17 @@ export class Paths {
     const site=banner && (banner.fallen??f.armies[0][banner.captain])
     const onTrail=banner&&site&&this.list.some(t=>t.kind==='harvest'&&t.place&&dist2(t.place,site)<30**2)
     if(raid)raidMarks(g,raid,w,h)
-    else if(banner && site && !onTrail){
+    else if(this.record==='legion'&&banner?.companies?.length){
+      for(const roll of banner.companies){
+        const p=roll.primary?site:roll.fallen??(roll.captain&&f.armies[0][roll.captain.slot])
+        if(!p||!roll.members.length)continue
+        const px=x(p),py=y(p),c=companyHue(roll.color)
+        g.fillStyle='#14223c';g.fillRect(px-2,py-22,5,22);g.fillRect(px,py-22,17,13)
+        g.fillStyle=c;g.fillRect(px,py-20,2,19);g.fillRect(px+2,py-20,13,9)
+        caption(p,roll.captain?.name??say('Fallen banner','遗落军旗'),c)
+      }
+    }
+    else if(banner && site && !onTrail&&!(this.record==='rival'&&j.conquest?.rival?.siege?.active)){
       const px=x(site),py=y(site)
       const c=banner.fallen?'#ff9d7e':'#ffdf75'
       g.fillStyle='#14223c';g.fillRect(px-2,py-27,5,26);g.fillRect(px,py-27,21,16)

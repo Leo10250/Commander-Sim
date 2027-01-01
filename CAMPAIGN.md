@@ -1,8 +1,8 @@
 # Commander Sim · Campaign roadmap
 
-**Playable now · 9.5 — Captains Take Initiative.** [Besiege Bramble](http://127.0.0.1:5319/?world=initiative) while two captains decide whether to risk their garrisons. Watch the ambush on the Westforge road and the defense of Redwake from the field.
+**Playable now · 9.11 — Through Their Eyes.** [Follow Noll into Westforge](http://127.0.0.1:5319/?world=eyes). Stay with the Mountain Guard as the standard changes hands, or pin the battle while riding home.
 
-**Proposed next · [9.6 — Know Your Enemy](#planned-chapter-iv-experiments).** What would make you recognize the same rival officer in a later battle?
+**Playtest question** — Does seeing Cedric pick up the standard change how it feels to find Noll’s name in Ashwick?
 
 **Discover → Earn → Command.** You live in the world as one person. A dragon can drive you off on your first journey. Much later, you return with companions you rescued, soldiers trained in your towns and a weapon you earned. Both you and the world have changed.
 
@@ -15,7 +15,7 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 | I · The Wanderer | 0–30 min | 1–15 | *Where do I belong?* Find companions, earn a home, defend it and choose a civilization. | Playable through coronation. Keep testing how the first upgrades feel. |
 | II · The Young Kingdom | 30–75 min | 15–50 | *Can my kingdom survive without me?* Leave people in charge, ride away and discover what they accomplished. | Delegation, succession, local projects and automatic reinforcements are playable. Test how much of this you recognize on your return. |
 | III · The Age of Exploration | 75–150 min | 40–100 | *What else is out there?* Venture beyond familiar territory and bring back a power that changes life at home. | Playable through 8.8. Defeat Skadi, awaken Forgeheart and open a permanent trade route. **7.3** tests what happens to the people who made the crossing. |
-| IV · The Age of War | 150–240 min | 80–200 | *What happens when two kingdoms want the same land?* Command several fronts, disrupt supplies and confront rivals shaped by their own conquests. | Playable through **9.5**. The rival [raises troops](src/game/rivalEconomy.ts) and escorts [iron wagons](src/game/ironConvoy.ts). Your [captain](src/game/captainRaid.ts) can raid a route independently. [Marshal Vaska](src/game/marshal.ts) remembers battles. [Local captains](src/game/initiative.ts) respond to crises on both sides. [9.6–9.7](#planned-chapter-iv-experiments) explore longer rivalries and coordinated campaigns. |
+| IV · The Age of War | 150–240 min | 80–200 | *What happens when two kingdoms want the same land?* Command several fronts, disrupt supplies and confront rivals shaped by their own conquests. | Playable through **9.11**. The rival [raises troops](src/game/rivalEconomy.ts) and escorts [iron wagons](src/game/ironConvoy.ts). [Local captains](src/game/initiative.ts) respond to threats and [learn from ambushes](src/game/rivalry.ts). Lead a diversion while a veteran [besieges a supplier](src/game/captainSiege.ts). [Vaska](src/game/rivalCampaign.ts) can exploit a town her scouts saw empty out. Veterans on both sides can [take command](src/game/fieldSuccession.ts) under fire. Your [companies](src/game/companies.ts) remember who led them. Their [home towns](src/game/memorial.ts) remember the fallen. [Watch](src/view/watchView.ts) a distant battle through the handoff. |
 | V · The Last War | 240–360 min | 150–300+ | *What kind of world have I created?* Face a crisis shaped by past choices. Fight personally while commanders and allies pursue other objectives. | Proposed. [Solo still ends when a camp falls](src/game/battle.ts). |
 | Epilogue | Open-ended | Varies | *What endured?* Revisit the people, borders and institutions that survived the last war. | Proposed. Continuing in the resulting world remains open. |
 
@@ -52,8 +52,102 @@ The numbered experiments below form a separate series. Append the query to the d
 | **9.3 · Captains at War** | Entrust a supply route to a veteran while you besiege another settlement. | Solo with a living standard bearer and a known convoy or [Captains at War](http://127.0.0.1:5319/?world=captains) |
 | **9.4 · An Enemy With a Name** | Recognize a returning rival and counter what she learned from fighting you. | Solo during a rival invasion or [An Enemy With a Name](http://127.0.0.1:5319/?world=marshal) |
 | **9.5 · Captains Take Initiative** | Keep leading your siege while two distant fights unfold and decide when to take over. | Solo after coronation or [Captains Take Initiative](http://127.0.0.1:5319/?world=initiative) |
+| **9.6 · Know Your Enemy** | Recognize a rival officer, anticipate his next deployment and choose where to ambush his wagon. | Solo after encounters on a supply route or [Know Your Enemy](http://127.0.0.1:5319/?world=rurik) |
+| **9.7 · A War on Many Fronts** | Draw defenders to your battle so a captain can take another settlement. | Solo with a veteran and a known rival town or [A War on Many Fronts](http://127.0.0.1:5319/?world=diversion) |
+| **9.8 · The Standard Must Stand** | Recognize the soldier who takes command and watch them decide whether to fight on. | Solo with a veteran lieutenant on a siege or raid, or [The Standard Must Stand](http://127.0.0.1:5319/?world=standard) |
+| **9.9 · Brothers in Arms** | Recognize and command a company across generations of captains. | Solo after coronation with a veteran and sworn ranks, or [Brothers in Arms](http://127.0.0.1:5319/?world=brothers) |
+| **9.10 · In Their Memory** | Come home to a lowered company banner, read the names of those who fell and leave flowers for one of them. | Solo after a company suffers losses, or [In Their Memory](http://127.0.0.1:5319/?world=remembrance) |
+| **9.11 · Through Their Eyes** | Follow a person or a company through a live battle and its aftermath. | Solo overworld via **N → Watch army**, **P → Legion** or [Through Their Eyes](http://127.0.0.1:5319/?world=eyes) |
 
-## Current test · 9.5 — Captains Take Initiative
+## Current test · 9.11 — Through Their Eyes
+
+Leo wanted to stay with a captain after the little window disappeared. At Westforge, Cedric could take command a tenth of a second before the siege ended. [This checkpoint](http://127.0.0.1:5319/?world=eyes) keeps 9.10’s battlefield, soldiers and stakes.
+
+1. **Send & watch with 1.** Watch the red standard all the way from camp. The battle runs live. If Noll falls, look for the lieutenant moving toward his banner. If Cedric succeeds, the camera follows him through the capture and beyond. Use the wheel to zoom and **← / →** to switch forces.
+2. **Follow Noll only.** Try the same battle again and select this button before the breach. If he falls, the camera stays at his last position. Choose **Follow Cedric** once he takes over. Click a friendly soldier to follow them directly. A new recruit in the same roster slot cannot inherit the camera.
+3. **Pin view** to return to your hero with a live window above the minimap. **Watch** expands it again. **Command / Tab** pauses the battle for orders. **Esc** exits fullscreen. Your hero stays in the world and taking damage returns the view to them. Ride north from camp to see Ashwick’s memorial after the siege.
+4. **Send only with 2** on a fresh start. Watch when the automatic window opens, which moments you catch, and how long the result stays visible. Pin it to keep watching while you act elsewhere. **×** dismisses the report.
+
+In ordinary Solo, open **N → Watch army** or select a company in **P → Legion**. Expand **Roster** and choose a soldier by name. The camera is local to the current session. Existing town and wagon views still work. Enemy sightings respect fog of war. The mountain expedition retains its own surface camera while overworld battles are suspended.
+
+[Automatic coverage](src/view/initiativeFront.ts) waits for distant contact. The first engagement gets up to 18 seconds. A new development such as a breach turning into a capture, a sighted rival or a handoff can keep the view open for another eight seconds from that moment. A result stays for five seconds when available. A higher priority emergency can take over. Only the player opens fullscreen or pins a view.
+
+## 9.10 — In Their Memory
+
+Leo wanted to return to Ashwick and see what losing Noll and his soldiers meant to the town. In the [checkpoint](http://127.0.0.1:5319/?world=remembrance), 23 soldiers and three siege rams have come from Ashwick. The starting roll is in the Mountain Guard’s company record. The siege decides who comes home.
+
+1. **Send the Guard with 1.** Watch the live dispatch. If Noll falls and Cedric takes the standard, look for Cedric’s own words when you get home. Ride east with **D** if you want to intervene.
+2. **Return to Ashwick.** From the starting camp, ride north with **W** once the siege ends and the trail appears. Look for the lowered red banner and candles south of the gate. Press **F** to read the roll. Match the names and roles to the soldiers you sent.
+3. **Choose whom to remember.** Use the mouse or arrows and press **F** to lay flowers for one person on this roll. **Esc** leaves the choice open. You can revisit the stone, read older rolls with **PgUp / PgDn** and see the flowers you left. Find the resident who keeps the roll under **B → Ashwick → Residents**. Their words change with your choice.
+4. **Try 2 · Lead both** on a fresh start. Lead the Guard and the Star Hunters east and press **3** to charge. Compare the company records in **P → Legion**. If everyone survives, the town raises no memorial.
+
+In ordinary Solo, each of your companies sends its losses to its own home town. A siege or road detachment reports when its order ends. Other losses near the same town or on the road are grouped after a lull. **P → Trails** can guide you home. The visit is optional and gives no combat bonus. Siege engines are excluded. A medic saving the same soldier corrects the roll. A new recruit taking their place leaves the original name intact.
+
+The battle, names, witness, succession and dedication survive save and resume. Earlier saves begin recording new losses from this build onward. The old totals cannot identify soldiers who fell before the update. The [9.9 checkpoint](http://127.0.0.1:5319/?world=brothers) keeps its original opening orders.
+
+## 9.9 — Brothers in Arms
+
+Leo wanted a military company to have a life beyond its captain. The [checkpoint](http://127.0.0.1:5319/?world=brothers) starts with 26 Mountain Guard from Ashwick and 16 Star Hunters from Redwake. The Guard held Frosthaven with Noll. Eight Hunters served under Rowan before Iris took command. These are starting memories. The battle at Westforge plays out live.
+
+1. **Send the Guard with 1.** Watch their red mountain banner above the minimap. Wounded Noll has used his Last Stand. If he falls, Cedric needs to reach the standard. Stay with Iris or ride east with **D** to help. **P → Rival** still lets you recall a detachment.
+2. **Lead both with 2** on a fresh start. Pick the violet Star Hunters from **All troops** or **Tab** and press **2** to hold them back. Lead the Guard east. Select the Hunters again and call them forward with **1**. **3** charges and **0** selects every available field soldier. An independent detachment stays on mission.
+3. **Read the colours.** Look for the same crest on the soldiers, the captain’s standard, the troop picker and live dispatch. White stitches mark changes of command and gold studs mark victories, up to three of each. Open **P → Legion** and expand a battle entry. Compare the returning soldiers, earlier captains and losses with the starting roll. **P → History** keeps the siege dispatches.
+
+In ordinary Solo the founding company forms after coronation when the standard bearer gathers seven free sworn soldiers, including a veteran. A victory gives another proven soldier a chance to lead eight or more unassigned troops nearby. Up to four companies can form. Recruits from home can fill gaps when they reach the ranks and learn the company drill. A replacement in a dead soldier’s slot has to earn a place. No new roster management is required.
+
+The founding standard keeps the existing independent siege, ambush, horn and recovery rules. Other companies follow your field orders and can pass their own colours to a nearby survivor, favouring veterans. A company with no survivors stays in the record. Captures, successful defenses and seized convoys count when at least two of its soldiers are present. If the flag changes hands while the captain’s banner is down, the soldiers earn the honour. The record saves the full succession, lifetime totals, first victory and eleven most recent victories. This first pass gives persistent companies to the player’s army. Rival watches keep their 9.8 succession rules.
+
+## 9.8 — The Standard Must Stand
+
+Leo wanted the loss of a captain to matter to the soldiers who knew him. In 9.7 the Legion could pass down the banner, but the old captain’s siege ended the instant he fell. In 9.8 an eligible survivor can keep the same detachment together and make a decision under fire.
+
+1. **Meet Cedric.** In the [checkpoint](http://127.0.0.1:5319/?world=standard), Noll is wounded and has already used his Last Stand. The healers ride with you. Lieutenant Cedric, a shield guard who fought beside Noll at Frosthaven, is in the second rank behind a ram. The checkpoint supplies this history. Both men can survive or fall.
+2. **Draw out Rurik.** Choose **1 · Wait for Rurik**. Ride south with **S** for about a second and a half and press **3** at Sunder to charge. When Rurik arrives, press **1** to regroup and fight him. Look above the minimap for the siege. You can also order an immediate attack with **2** in the briefing or recall the detachment from **P → Rival**.
+3. **Watch the standard.** If Noll falls, the soldiers rally where he fell. Cedric must be alive, still assigned to this force and close enough to claim the banner. The live reports follow him through the handoff. A shield officer can rally the ranks before resuming the assault. If most of the square is secured the new captain presses on. Heavy losses, nearby enemies or wounds can make retreat the better choice.
+4. **Check who returned.** **P → History** records the fall, handoff, decision and outcome. **P → Legion** records the line of command and inherited drills. A retreat can save the next captain. A victory still requires the usual flag capture. Compare the same diversion with a healthy Noll in [9.7](http://127.0.0.1:5319/?world=diversion).
+
+### Succession in ordinary Solo
+
+- A [sworn soldier](src/game/legion.ts) can qualify through merit, rescues, a last stand or military service beside the captain with some merit. The lieutenant has a name and double chevron before the captain falls. No appointment is required.
+- A lieutenant on a [siege](src/game/captainSiege.ts) or [caravan raid](src/game/captainRaid.ts) gets one opportunity to [recover the standard](src/game/fieldSuccession.ts) during the operation. The same troops, casualties and objective carry over. Reassignment, recall and the player's own recovery of the banner take precedence. Without an eligible heir, the independent mission ends and the normal banner recovery rules apply. Save and resume preserves the handoff.
+- A [rival watch](src/game/rivalRelief.ts) responding to a crisis can also pass command to a nearby veteran. That officer can press on or bring the survivors home. Scouts must witness both the fall and the succession to report who replaced whom. Personal rivalries stay with their owners.
+
+## 9.7 — A War on Many Fronts
+
+Leo wants to occupy Rurik personally while Noll wins a siege elsewhere. The [checkpoint](http://127.0.0.1:5319/?world=diversion) stages two companies on separate approaches. Rurik starts with a real watch at Westforge. Sunder has its own guards. No relief or capture is ordered in advance.
+
+1. **Set the condition.** Choose **1 · Wait for Rurik** in the paused briefing. Noll holds outside Westforge with 26 troops including three rams. If you stay put, he waits. Use **P → Rival** or **Tab → Army** to change the order or recall him.
+2. **Draw the watch south.** Ride toward Sunder with **S** for about a second and a half. Press **3** near the village to charge. Stay near the approach. Rurik can bring up to 16 guards south if he sees enough danger and can spare the troops.
+3. **Fight your own battle.** When scouts spot Rurik well away from Westforge, Noll marches automatically. Watch your back. Press **1** in the field to regroup and turn to meet Rurik. Your field orders leave Noll’s company alone. If Rurik stays home or turns back unseen, **P → Rival → Strike now** lets you take the risk yourself.
+4. **Watch the flag.** Use Watch to follow the march. The automatic view covers the assault and capture. The attackers must reach the square and hold it under the usual settlement rules. Rurik can receive word of the siege and ride back. If Noll falls at the flag, soldiers still in the square can finish taking it. Check **P → History** for the sequence and losses, then **P → Rival** for the change in supplies.
+5. **Compare.** Restart and choose **2 · Strike now**. Leave Sunder alone. The same force now faces the entire watch. If Noll sees a strong defense, he can lead a fighting retreat and report losses once the company regroups. He can still fall under fire. The forge only stops supplying the rival if it actually changes hands.
+
+### Independent sieges in Solo
+
+- After coronation, a living standard bearer can take **12–30** available troops, including the captain, to a known rival settlement with a capture flag. Nearby siege engines and a medic get priority. Guards, companions, workers and troops already committed elsewhere stay on their own orders. One veteran cannot raid a wagon and lead a siege at once.
+- Choose a target in **P → Rival** or **Tab → Army**. Strike immediately or wait at the current position for scouts to see the target’s captain away. The conditional order is available for forges and known watch posts. An escort on the road can also create the opening. The [rival watch](src/game/rivalRelief.ts) reacts to threats it can detect. It can refuse an alarm if needed at home.
+- Save and resume preserves both columns. A direct map order takes precedence. On recall, withdrawal or capture, surviving soldiers return to their earlier duties. Taking a supplier cuts future shipments and recruitment there. Wagons already on the road still matter.
+- **The risk goes both ways.** If rival scouts see a strong garrison and later see it depleted, [Vaska can favor the exposed town](src/game/rivalCampaign.ts) while you handle another crisis. The rival still needs an available army, provisions and a valid war season.
+
+**Playtest question** — Did the sighting change how you fought at Sunder? Was there a point where you considered leaving your battle to help Noll?
+
+## 9.6 — Know Your Enemy
+
+Leo wants another encounter with Rurik to feel different because of what happened between him and Noll. The [checkpoint](http://127.0.0.1:5319/?world=rurik) supplies two past defeats. The third shipment starts at Westforge with eight guards, Noll commands sixteen including himself, and Rurik can draw a patrol from the forge watch. All three groups still have to reach the fight.
+
+1. **Read the road.** The briefing opens paused. Press **D** for past encounters. Compare the gold cross and cyan chevrons on the road to Sunder. Rurik decides where to deploy from his own record, without reading your order.
+2. **Give Noll a target.** Press **1** for the old bend or **2** for downstream. Ride west with **A** and charge Bramble with **3** on the field. The live view follows Noll’s fight. You can recall him from **P → Rival** or **Tab → Army**.
+3. **Check the result.** Reopen **P → Rival**. A prediction becomes a confirmed tactic only when scouts see the officer. You can take the iron without discovering his position. Compare the next draft and stay for another shipment, or restart the checkpoint and try the other ambush.
+
+### How the rivalry develops in Solo
+
+- An encounter belongs to the officers and the supply route. A surviving rival can ride with later wagons. After losing two loads to the same raider near the same crossing he can post a guard there early. A successful ambush elsewhere can draw him back to close escort. A new commander starts with a clean record.
+- A deployment still costs real guards. Danger at home, a short garrison or a committed squad can upset a prediction. The usual standing order remains available in Solo. When a familiar bend lies ahead, use the labeled one-wagon orders in either command panel. A downstream ambush requires enough road beyond the crossing.
+- The [encounter record](src/game/rivalry.ts), [officer briefing](src/view/rivalryText.ts) and active orders survive save and resume. Passing a quiet wagon or recalling before contact adds no battle. The [9.5 checkpoint](http://127.0.0.1:5319/?world=initiative) still begins with the first encounter.
+
+**Playtest question** — Did recognizing Rurik change where you sent Noll? Could you explain the next deployment from their history and tell what the scouts actually saw?
+
+## 9.5 — Captains Take Initiative
 
 Leo wants both kingdoms to handle trouble on their own while he leads the main army. The [checkpoint](http://127.0.0.1:5319/?world=initiative) starts east of Bramble with an ambush already ordered. The captains decide how to respond once the world starts moving.
 
@@ -77,8 +171,8 @@ Both sides [weigh alarms, distance, available squads and visible opposition](src
 
 ### Following a distant fight
 
-- **Stay in the field.** Side notices announce departures and results. A [live view](src/view/initiativeFront.ts) above the minimap shows one fight for about five seconds. Town defense takes priority. Scouts report a rival’s last sighting when contact breaks.
-- **Intervene.** A captain in danger can call for help above the battle. Click the live view to pause on the squad, or dismiss it with **×**. In **Tab → Army**, select the squad for new orders or recall it without changing the post’s standing order.
+- **Stay in the field.** Side notices announce departures and results. The [live view](src/view/initiativeFront.ts) above the minimap follows one engagement at a time. Town defense takes priority over a routine ambush. Scouts report a rival’s last sighting when contact breaks.
+- **Intervene.** A captain in danger can call for help above the battle. Choose **Watch** for fullscreen, **Pin** for a continuing live report, **Command** to pause on the squad, or **×** to dismiss. In **Tab → Army**, select the squad for new orders or recall it without changing the post’s standing order.
 - **Look back.** **P → History** keeps [dispatches and results](src/view/roadFeed.ts). **P → Legion** includes recent relief actions. Saves preserve the officers, orders, participants and their duties. Mountain expeditions still suspend overworld battles and wagons.
 
 **Playtest question** — Could you stay at Bramble, explain why each captain acted and recognize the moment a fight needed your help?
@@ -148,21 +242,9 @@ Leo wants an opponent that can grow independently, suffer lasting losses and for
 
 **Playtest question** — Can you explain why the next force changed, and did that knowledge make you defend a town or attack a supplier you would otherwise have ignored?
 
-## Planned Chapter IV experiments
+## Open Chapter IV decisions
 
-These are proposals to revisit after playing **9.5**. The next question is how much a captain should learn from surviving a battle.
-
-### 9.6 — Know Your Enemy
-
-Give several rival captains names and persistent histories. Build on Noll’s record in **7.3** and Vaska’s memory in **9.4**. Let experience influence judgment within the same standing orders. For example, a rival who lost two wagons to Noll might patrol the crossing on the next shipment. Show the event that explains the change.
-
-**Playtest question** — Did recognizing a returning captain change where you attacked or whom you trusted to respond?
-
-### 9.7 — A War on Many Fronts
-
-Test coordinated offensives, diversions and independent sieges. Each kingdom’s commanders share a finite pool of soldiers. Drawing a relief force away from a fortress should create a real opening for a second army. Give both kingdoms the opportunity to exploit it.
-
-**Playtest question** — Could you set a strategy across several fronts, lead one battle personally and understand what your captains achieved elsewhere?
+Play **9.11** before adding more observation controls. Did you prefer following one soldier or the company? Did the camera make it clear who picked up the standard? Was the small window useful while leading a different battle? Town relationships, rival company colours, food convoys, alliances and larger coordinated offensives remain open.
 
 ## 7.3 — The People Who Made History
 
@@ -338,7 +420,7 @@ Leo wants to return to the same kingdom across sessions. [Campaign saves](src/ga
 
 ### Decisions after the playtest
 
-The 8.4 playtest moved exploration ahead of permanent trade. **A New Frontier** was proposed as 8.5 and became playable in **8.8**. **7.3** connects the veteran and that road in one battle. **9.1** opens Chapter IV with the rival’s own recruitment and supply decisions. **9.2** tests iron convoys, **9.3** adds standing orders to raid a route, **9.4** introduces a returning enemy commander and **9.5** lets local captains answer alarms. [Future experiments](#planned-chapter-iv-experiments) explore longer rivalries and independent sieges. Food wagons and alliances remain open decisions.
+The 8.4 playtest moved exploration ahead of permanent trade. **A New Frontier** was proposed as 8.5 and became playable in **8.8**. **7.3** connects the veteran and that road in one battle. **9.1** opens Chapter IV with the rival’s recruitment and supply decisions. **9.2** tests iron convoys, **9.3** adds standing orders to raid a route, **9.4** introduces a returning enemy commander, **9.5** lets local captains answer alarms, **9.6** gives them a history on the road, **9.7** tests a diversion and an independent siege, **9.8** passes command to a surviving veteran, **9.9** keeps the same company together under successive captains, **9.10** brings the names of the fallen home, and **9.11** lets you follow a company through those moments live. [Open decisions](#open-chapter-iv-decisions) depend on the playtest.
 
 ## Keeping the plan coherent
 

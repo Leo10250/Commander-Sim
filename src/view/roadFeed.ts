@@ -32,9 +32,18 @@ export class Spotlight {
 export const isLevy=(e:RoadRecord):e is Extract<RoadRecord,{kind:'levy'|'hire'}> =>
   e.kind==='levy'||(e.kind==='hire'&&!!e.auto)
 
-type Dispatch=Extract<RoadRecord,{kind:'initiative'|'captainRaid'|'convoy'}>
+type Dispatch=Extract<RoadRecord,{kind:'initiative'|'captainRaid'|'convoy'|'captainSiege'}>
 const officer=(e:Dispatch)=>e.kind==='convoy'?e.raider?.name:e.name
-const departure=(e:Dispatch)=>e.event==='sent'||e.event==='sighted'||e.event==='declined'
+const departure=(e:Dispatch)=>e.event==='sent'||e.event==='sighted'||e.event==='declined'||
+  e.kind==='captainSiege'&&['waiting','march','breach','capture','retreat'].includes(e.event)
+
+function siegeEcho(e:RoadRecord,s:Extract<RoadRecord,{kind:'captainSiege'}>){
+  if(Math.abs(e.at-s.at)>120)return false
+  if(e.kind==='initiative')return e.side===1&&e.event==='sighted'&&e.name===s.rival&&
+    (s.event==='march'&&(e.town===s.diversion||s.diversion===undefined&&e.crisis==='convoy')||
+      s.event==='returning'&&e.town===s.town)
+  return s.event==='taken'&&(e.kind==='territory'&&e.flag==='ours'||e.kind==='rivalSupply'&&!e.held)&&e.town===s.town
+}
 
 // The captain can be wounded a moment before the garrison wins. Update
 // their dispatch with the actual outcome instead of announcing it twice.
@@ -52,6 +61,8 @@ export function captainAlarm(tick:number,reports:readonly RoadRecord[]){
   for(let i=reports.length-1;i>=0;i--){
     const e=reports[i]
     if(tick-e.at>=360)break
+    if(e.kind==='captainSiege'&&(e.event==='danger'||e.event==='returning')&&
+      !reports.some(r=>r.id>e.id&&r.kind==='captainSiege'&&r.name===e.name))return e
     if((e.kind==='initiative'&&!e.side||e.kind==='captainRaid')&&e.event==='danger'&&
       !reports.some(r=>r.id>e.id&&(r.kind==='initiative'&&!r.side||r.kind==='captainRaid'||r.kind==='convoy')&&
         officer(r)===e.name))return e
@@ -91,6 +102,29 @@ export class RoadFeed {
     if(e.event==='danger'||e.event==='contact')return
     this.side.push(e)
   }
+  private siegeReport(e:Extract<RoadRecord,{kind:'captainSiege'}>){
+    const prior=this.dispatch,first=this.pending[0]
+    this.side=this.side.filter(r=>!(r.kind==='captainSiege'&&(r.name===e.name||r.name===e.predecessor))&&
+      !(r.kind==='initiative'&&r.side===1&&r.name===e.rival&&(r.town===e.diversion||siegeEcho(r,e))))
+    // A flag can change hands a fraction of a second after the officer
+    // takes over. Leave their decision readable while the map updates.
+    const handoff=first?.kind==='captainSiege'&&first.event==='succeeded'&&first.town===e.town&&
+      first.name===e.name&&e.at-first.at<180&&(e.event==='taken'||e.event==='withdraw')
+    // A launch that follows a confirmed diversion deserves the center.
+    // Once the gate falls, don't replay the march over the final report.
+    this.pending=this.pending.filter(r=>!siegeEcho(r,e)&&
+      !(r.kind==='captainSiege'&&r.town===e.town&&(r.event==='march'||r.event==='rally'||
+        r.event==='succeeded'&&!(handoff&&r===first)&&['taken','withdraw','fallen','recalled','overridden','closed'].includes(e.event))))
+    if(handoff){
+      this.pending.splice(1,0,e)
+      this.remaining=180-(e.at-first.at)
+    }else if(e.event==='taken'||e.event==='withdraw'||e.event==='fallen'||e.event==='march'&&e.rival||
+      e.event==='rally'||e.event==='succeeded')
+      this.pending.unshift(e)
+    else if(e.event!=='danger'&&e.event!=='returning')this.side.unshift(e)
+    if(this.dispatch!==prior)this.sideUntil=0
+    if(this.pending[0]!==first)this.remaining=0
+  }
   // Preserve individual destinations in history while grouping nearby
   // enlistments from one town into a single line in the field.
   get levies(){
@@ -123,6 +157,23 @@ export class RoadFeed {
       if(event.id<=this.last)continue
       this.last=event.id
       this.entries.push(event)
+      if(event.kind==='memorial'&&event.event==='remembered'){
+        // The response to a personal tribute belongs to this moment.
+        this.pending=this.pending.filter(e=>!(e.kind==='memorial'&&e.town===event.town&&e.color===event.color&&e.battle===event.battle))
+        this.pending.unshift(event)
+        this.remaining=0
+        continue
+      }
+      if(event.kind==='company'||event.kind==='memorial'){
+        this.pending.push(event)
+        continue
+      }
+      if(event.kind==='captainSiege'){
+        this.siegeReport(event)
+        continue
+      }
+      if((event.kind==='territory'||event.kind==='rivalSupply'||event.kind==='initiative')&&
+        records.some(r=>r.kind==='captainSiege'&&siegeEcho(event,r)))continue
       if(event.kind==='initiative'){
         this.dispatchReport(event)
         if(!event.side){
@@ -148,7 +199,12 @@ export class RoadFeed {
         r.kind==='rivalSupply'&&!r.held&&r.town===event.town&&r.at===event.at))continue
       if(event.kind==='captainRaid'||event.kind==='convoy'&&event.raider){
         const first=this.pending[0]
-        this.pending=this.pending.filter(e=>e.kind!=='captainRaid'||e.event!=='danger')
+        this.pending=this.pending.filter(e=>e.kind!=='captainRaid'||e.event!=='danger'&&e.event!=='rally')
+        if(event.kind==='captainRaid'&&(event.event==='rally'||event.event==='succeeded')){
+          this.pending.unshift(event)
+          this.remaining=0
+          continue
+        }
         if(captains){
           this.dispatchReport(event)
           this.pending=this.pending.filter(e=>!(e.kind==='convoy'&&e.town===event.town&&e.event==='sighted'))
@@ -177,6 +233,10 @@ export class RoadFeed {
       }
       if(event.kind==='rivalSupply'||event.kind==='rivalDraft'){
         if(event.kind==='rivalSupply'&&event.held&&!event.iron)continue
+        if(event.kind==='rivalDraft'&&event.denied===undefined&&this.dispatch?.kind==='captainSiege'){
+          this.routine=event
+          continue
+        }
         // Keep the payoff of a raid visible if a new forge changes hands
         // during the draft. Older routine estimates may be superseded.
         this.pending=this.pending.filter(e=>(e.kind!=='rivalDraft'||e.denied!==undefined)&&
@@ -412,7 +472,7 @@ export class RoadFeed {
     }
     const event=this.pending[0]
     if(!event || blocked)return
-    const long=event.kind==='steward'||(event.kind==='reinforce'&&event.state==='blocked')||(event.kind==='promotion' && event.deeds) || ['escort','gear','founded','guards','duel','pledge','defense','failed','crown'].includes(event.kind)
+    const long=event.kind==='steward'||event.kind==='captainSiege'&&event.event!=='march'||(event.kind==='reinforce'&&event.state==='blocked')||(event.kind==='promotion' && event.deeds) || ['escort','gear','founded','guards','duel','pledge','defense','failed','crown'].includes(event.kind)
     if(this.remaining<=0)this.remaining=(event.kind==='memory'||event.kind==='settlement')?480:(long||event.kind==='townGrowth'||event.kind==='mountainRoad'||event.kind==='vigil'||event.kind==='convoy'||event.kind==='rivalDraft'&&event.denied!==undefined)?360:235
     return event
   }

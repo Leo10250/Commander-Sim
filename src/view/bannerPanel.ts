@@ -13,6 +13,7 @@ import { candidates, captainFigure, captainStatus, captainTask, hallName } from 
 import { duration } from './memoryText'
 import { convoyRoad, escorts } from './convoyIntel'
 import { raidAssignment, raidOffer, raidOrder } from './raidOrders'
+import { siegeOrder, siegeOrders } from './siegeOrders'
 import { responseReason } from './initiativeText'
 import './bannerPanel.css'
 
@@ -168,7 +169,7 @@ function captainOrders(f:Frame,v:BannersView){
 
 function raids(f:Frame){
   const r=f.basin!.journey!.conquest?.rival
-  if(!r)return ''
+  if(!r||r.siege?.trial||r.siege?.active)return ''
   if(r.raid)return `<article class="raid-orders">${raidAssignment(f,r.raid,'army')}</article>`
   if(!r.raider)return ''
   return r.convoys?.filter(c=>c.known&&onRoad(c)).map(c=>
@@ -351,6 +352,7 @@ export class BannerPanel {
   private panel:HTMLElement
   private frame?:Frame
   private picking?:number
+  private siegeTown?:number
   private html=''
   constructor(private root:HTMLElement,private send:(o:BannerOrder)=>void,private aim:()=>void,private changed:(army:boolean)=>void,
     private locate:(point:Vec)=>void,private selectSquad:(group:number)=>void){
@@ -382,6 +384,10 @@ export class BannerPanel {
           this.close()
           return this.selectSquad(Number(town))
         case 'raid':case 'recallRaid':return this.send(raidOrder(button))
+        case 'siege':return this.send(siegeOrder(button))
+        case 'siegeTarget':
+          this.siegeTown=Number(button.dataset.siegeTown)
+          return this.draw()
         case 'raidMap':{
           const raid=this.frame?.basin?.journey?.conquest?.rival?.raid
           if(raid)this.locate(raid.point)
@@ -408,6 +414,12 @@ export class BannerPanel {
         case 'all':return this.send({action})
       }
     }
+  }
+
+  officerKey(key:string){
+    if(this.panel.hidden)return
+    const matches=this.panel.querySelectorAll<HTMLButtonElement>(`:is([data-raid],[data-siege])[aria-keyshortcuts="${key}"]`)
+    if(matches.length===1)matches[0].click()
   }
 
   update(f:Frame,open:boolean){
@@ -440,6 +452,7 @@ export class BannerPanel {
 
   close(){
     this.picking=undefined
+    this.siegeTown=undefined
     this.select(false)
   }
   show(){
@@ -454,8 +467,10 @@ export class BannerPanel {
     const body=v.posts.length?
       v.posts.map(p=>company(f,v,p,p.town===this.picking)).join(''):
       '<p>'+say('Earn a town’s trust to raise soldiers there.','赢得城镇的信任，在当地招募部队。')+'</p>'
+    const trial=f.basin!.journey!.conquest?.rival?.initiative?.rematchTrial
+    const officers=siegeOrders(f,'army',this.siegeTown)+(trial?raids(f)+captainOrders(f,v):captainOrders(f,v)+raids(f))
     const html=commands(v,!!f.basin!.journey!.stewards&&v.posts.some(p=>!!p.captain))+
-      '<div class="banner-list">'+captainOrders(f,v)+raids(f)+support(f,v)+body+'</div>'
+      '<div class="banner-list">'+officers+support(f,v)+body+'</div>'
     if(html===this.html)return
     const scroll=this.panel.querySelector('.banner-list')?.scrollTop??0
     this.panel.innerHTML=this.html=html

@@ -5,6 +5,7 @@ import { HeroGrowth } from './heroGrowth'
 import { setIceFord } from './atlas'
 import { resetLandscape } from './landscape'
 import { staffHomeGuard } from './homeGuard'
+import { rivalStation } from './initiativeTypes'
 import { Survey } from './vision'
 import { adopt } from './lineage'
 import { Legacies } from './legacies'
@@ -543,9 +544,13 @@ export class Basin implements BasinView {
 
   private recruits(s: Side) {
     const t = this.teams[s]
+    // The older road rehearsals use their original training mix. In Solo
+    // and the siege rehearsal, watchmen keep their assigned ground roles.
+    const rival=s?this.journey?.conquest?.rival:undefined
+    const preserveWatch=!!rival?.initiative&&(!rival.trial||rival.siege?.trial)
     return this.units(s).filter(u =>
       u.hp && !u.duty && !u.recovering && !u.group && !this.companion(u) && !this.journey?.guilds.member(u) &&
-      !(this.journey?.banners?.posted(u)&&u.trained) &&
+      !(preserveWatch&&rivalStation(this,u))&&!(this.journey?.banners?.posted(u)&&u.trained) &&
       (!t.legend || u.kind !== LEGEND_TROOP[t.legend.id]) &&
       u.slot !== t.assetSlot && u.slot !== t.major && !(t.pin && isSupport(u.kind)) &&
       u.stun <= 0 && !u.hurt && !u.swing && !this.fight.locked(u) &&

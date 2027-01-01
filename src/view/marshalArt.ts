@@ -118,9 +118,21 @@ export function visibleMarshal(f:Frame, visual=f) {
   return { rider, name, caption:name+' · '+state, hero:visual.heroes[0] }
 }
 
-// Position from the interpolated hooves, independent of saddle bob and
+// Rurik is a real member of the watch. Anchor his name to that soldier,
+// only while our scouts see him and the same column still has command.
+export function visibleOfficer(f:Frame,visual:Frame){
+  const v=f.basin,watch=v?.journey?.conquest?.rival?.initiative?.active.find(r=>r.side===1)
+  if(!watch||f.outcome!==null||watch.seen===undefined||watch.missing||f.tick-watch.seen>=60)return
+  // FieldIntel removes all enemy dispatches, even for sighted units.
+  const u=f.armies[1][watch.slot]
+  if(!u?.hp||u.group!==watch.group||visibility(f,0,u)!==2)return
+  const action=watch.phase==='return'?say('Withdrawing','回防'):watch.crisis==='town'?say('Relief','援军'):say('Guard','守卫')
+  return {rider:visual.armies[1][watch.slot]??u,caption:watch.name+' · '+action,hero:visual.heroes[0]}
+}
+
+// Position from the interpolated feet, independent of saddle bob and
 // facing. Leave room for the player's body and for existing HUD panels.
-export function marshalLabel(g:Brush, leader:NonNullable<ReturnType<typeof visibleMarshal>>,
+export function marshalLabel(g:Brush, leader:{rider:Vec;caption:string;hero:Vec&{hp:number}},
   ox:number,oy:number,z:number) {
   if (z<.46) return
   const {rider,caption,hero}=leader

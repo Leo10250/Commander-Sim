@@ -1,15 +1,20 @@
 import type { Infantry } from './army'
+import type { RaidBend } from './bannerRules'
+import { companyOf } from './companies'
 import type { Basin } from './basin'
 import { TYPES, type Kind } from './content'
-import { onRoad, type IronConvoy } from './ironConvoy'
+import { onRoad, RAID_RADIUS, type IronConvoy } from './ironConvoy'
 import { CAMPS, dist2, type Vec } from './model'
 import type { RivalView } from './rivalEconomy'
+import { rematch, rememberRoad } from './rivalry'
 import { freeForRoad, sendDetachment } from './roadVigil'
+import { takeCommand, type FieldLeadership } from './fieldSuccession'
 
 type Officer={slot:number;serial:number;name:string;kind:Kind}
 type Detachment=ReturnType<typeof sendDetachment>
-export type CaptainRaid=Officer&Detachment&{
+export type CaptainRaid=Officer&Detachment&FieldLeadership&{
   from:number;to:number;standing:boolean;sent:number;left:number;foes:number
+  bend?:RaidBend;remainingAtBend?:number
   point:Vec;target:Vec;cover:Vec;home:number
   phase:'march'|'ambush'|'battle'|'watch'|'return'
   wagon?:number;passed?:number;skipped?:'missed'|'avoided';assisted?:boolean;losses?:number;crossing?:Vec;warned?:boolean
@@ -17,23 +22,26 @@ export type CaptainRaid=Officer&Detachment&{
 export type RaidOrders={
   captainTrial?:boolean
   stagedRaid?:Detachment
-  raider?:Officer&{available:number;reason?:'busy'|'few'|'squad'}
+  raider?:Officer&{available:number;lieutenant?:FieldLeadership['lieutenant'];reason?:'busy'|'few'|'squad'|'wounded'}
   raid?:CaptainRaid
   raidHistory?:Officer&{victories:number;assists:number;iron:number;denied:number;losses:number}
 }
 export type RaidReport={
   kind:'captainRaid';name:string;role:Kind;town:number;sent:number;left:number;foes:number;standing:boolean
-  relief?:string
-  event:'sent'|'recalled'|'withdraw'|'fallen'|'missed'|'avoided'|'closed'|'defend'|'overridden'|'danger'
+  relief?:string;bend?:RaidBend;predecessor?:string;decision?:FieldLeadership['decision'];company?:number
+  event:'sent'|'recalled'|'withdraw'|'fallen'|'missed'|'avoided'|'closed'|'defend'|'overridden'|'danger'|'rally'|'succeeded'
 }
 export const outmatched=(troops:number,guards:number)=>troops*5<guards*6
 const xy=({x,y}:Vec)=>({x,y})
 const distance=(a:Vec,b:Vec)=>Math.sqrt(dist2(a,b))
 const limit=16
 
+const needsRetreat=(b:Basin,u:Infantry)=>u.hp<TYPES[u.kind].hp*.18&&!!b.game.army.closest(1,u,330)
+
 function command(b:Basin,d:Detachment){
   const q=b.teams[0].squads[d.group-1]
-  if(q?.ordered===d.ordered&&q.mission==='guard'&&q.captain===d.ranks[0].slot)return q
+  const slot='slot' in d?d.slot:d.ranks[0].slot
+  if(q?.ordered===d.ordered&&q.mission==='guard'&&q.captain===slot)return q
 }
 
 function members(b:Basin,d:Detachment){
@@ -54,6 +62,7 @@ function muster(b:Basin,v:RivalView){
     return []
   }
   const ready=(u:Infantry)=>{
+    if(companyOf(flag,u)?.primary===false)return false
     if(!freeForRoad(b,u)||u.guard||army.stationed(u)||b.frontier!.view.comrades?.[u.slot])return false
     const order=army.tactics.directive(u)
     return !order||order==='follow'
@@ -63,13 +72,16 @@ function muster(b:Basin,v:RivalView){
   if(staged&&command(b,staged))troops=members(b,staged)
   else if(ready(leader)){
     const nearby=b.units(0).filter(u=>u!==leader&&ready(u)&&dist2(u,leader)<900**2)
-      .sort((a,c)=>dist2(a,leader)-dist2(c,leader))
+      .sort((a,c)=>Number(!!companyOf(flag,c))-Number(!!companyOf(flag,a))||dist2(a,leader)-dist2(c,leader))
     const medic=nearby.findIndex(u=>TYPES[u.kind].attack==='heal')
     if(medic>=limit-1)nearby.unshift(...nearby.splice(medic,1))
+    const deputy=nearby.findIndex(u=>u.slot===flag.lieutenant?.slot&&u.serial===flag.lieutenant.serial)
+    if(deputy>=limit-1)nearby.unshift(...nearby.splice(deputy,1))
     troops=[leader,...nearby.slice(0,limit-1)]
   }
   v.raider={name:flag.name,slot:leader.slot,serial:leader.serial,kind:leader.kind,available:troops.length,
-    reason:troops[0]!==leader?'busy':troops.length<6?'few':
+    lieutenant:j.legion.deputy(troops),
+    reason:troops[0]!==leader?'busy':needsRetreat(b,leader)?'wounded':troops.length<6?'few':
       !staged&&!b.teams[0].squads.includes(null)?'squad':undefined}
   return troops
 }
@@ -83,8 +95,9 @@ export function prepareCaptainRaid(b:Basin){
 }
 
 function report(b:Basin,r:CaptainRaid,event:RaidReport['event'],rescue?:{relief:string;foes:number}){
-  const {name,kind:role,from:town,sent,left,foes,standing}=r
-  b.journey!.report({kind:'captainRaid',event,name,role,town,sent,left,foes,standing,...rescue})
+  const {name,kind:role,from:town,sent,left,foes,standing,predecessor,decision}=r
+  const company=b.journey!.legion.view?.companies?.find(c=>c.primary)?.color
+  b.journey!.report({kind:'captainRaid',event,name,role,town,sent,left,foes,standing,predecessor,decision,company,...r.bend&&{bend:r.bend},...rescue})
 }
 
 function finish(b:Basin,v:RivalView,event?:RaidReport['event']){
@@ -95,6 +108,8 @@ function finish(b:Basin,v:RivalView,event?:RaidReport['event']){
   if(v.raid&&event)report(b,v.raid,event)
   delete v.stagedRaid
   delete v.raid
+  // Pausing on the withdrawal report must already show the outcome.
+  if(v.initiative?.meeting)rememberRoad(b,v)
   muster(b,v)
   return true
 }
@@ -137,7 +152,19 @@ function standDown(b:Basin,v:RivalView,why?:'avoided'|'missed'){
   Object.assign(command(b,r)!,r.target)
 }
 
-function pursue(b:Basin,v:RivalView,c:IronConvoy){
+// The client sends a choice, never coordinates. Resolve it against the
+// current known route again before borrowing any soldiers.
+export function raidSites(v:RivalView,c:IronConvoy){
+  const plan=rematch(v,c)
+  if(!plan)return
+  const {name,lesson}=plan
+  function site(point:Vec|undefined,remaining:number){
+    if(lesson==='picket'&&point&&c.remaining+RAID_RADIUS>=remaining)return {point,remaining}
+  }
+  return {name,lesson,crossing:site(plan.crossing,plan.remaining),downstream:site(plan.downstream,plan.downstreamRemaining)}
+}
+
+function pursue(b:Basin,v:RivalView,c:IronConvoy,site?:Vec){
   const r=v.raid!
   r.wagon=c.id
   delete r.skipped
@@ -146,7 +173,7 @@ function pursue(b:Basin,v:RivalView,c:IronConvoy){
   r.warned=false
   if(outmatched(r.left,c.guards))return standDown(b,v,'avoided')
   const nearby=dist2(c,r.point)<510**2
-  const target=nearby?xy(c):crossing(b,r,c)
+  const target=site?xy(site):nearby?xy(c):crossing(b,r,c)
   if(!target)return standDown(b,v,'missed')
   r.phase='march'
   r.crossing=target
@@ -154,9 +181,11 @@ function pursue(b:Basin,v:RivalView,c:IronConvoy){
   Object.assign(command(b,r)!,target)
 }
 
-export function orderCaptainRaid(b:Basin,wagon:number,standing:boolean){
+export function orderCaptainRaid(b:Basin,wagon:number,standing:boolean,bend?:RaidBend){
   const v=b.journey?.conquest?.rival,c=v?.convoys?.find(q=>q.id===wagon&&q.known&&onRoad(q))
   if(!v||!c||v.raid)return false
+  const site=bend&&raidSites(v,c)?.[bend]
+  if(bend&&(!site||standing))return false
   const troops=muster(b,v),officer=v.raider
   if(!officer||officer.reason||!standing&&outmatched(troops.length,c.guards))return false
   const leader=troops[0],point=xy(leader)
@@ -165,12 +194,13 @@ export function orderCaptainRaid(b:Basin,wagon:number,standing:boolean){
   delete v.stagedRaid
   const towns=b.frontier!.towns.filter(t=>t.owner===0&&!t.orcs).sort((a,z)=>dist2(a,point)-dist2(z,point))
   const r:CaptainRaid={...officer,...d,point,from:c.from,to:c.to,standing,home:towns[0]?.id??-1,
-    sent:troops.length,left:troops.length,foes:c.guards,phase:'watch',target:point,cover:point}
+    sent:troops.length,left:troops.length,foes:c.guards,phase:'watch',target:point,cover:point,
+    ...site&&{bend,remainingAtBend:site.remaining}}
   if(v.raidHistory?.serial!==r.serial||v.raidHistory.slot!==r.slot)
     v.raidHistory={...officer,victories:0,assists:0,iron:0,denied:0,losses:0}
   v.raid=r
   delete v.raider
-  pursue(b,v,c)
+  pursue(b,v,c,site?.point)
   if(r.wagon!==undefined)report(b,r,'sent')
   return true
 }
@@ -191,11 +221,34 @@ export function advanceCaptainRaid(b:Basin,v:RivalView){
   }
   const troops=members(b,r)
   r.left=troops.length
-  if(!head.hp||head.serial!==r.serial){finish(b,v,'fallen');return}
+  if(!head.hp||head.serial!==r.serial){
+    const heir=q&&takeCommand(b,r,q,troops)
+    if(!heir||heir==='lost'){finish(b,v,'fallen');return}
+    if(heir==='rally')report(b,r,'rally')
+    if(typeof heir==='string')return
+    r.kind=heir.kind
+    delete r.warned
+    // The new officer has a separate record. Prior victories and enemies
+    // belong to the soldier who made them.
+    const {name,slot,serial,kind}=r
+    v.raidHistory={name,slot,serial,kind,victories:0,assists:0,iron:0,denied:0,losses:0}
+    report(b,r,'succeeded')
+    if(r.decision==='withdraw')finish(b,v,'withdraw')
+    else r.regroupUntil??=b.game.tick
+    return
+  }
   if(!q||head.group!==r.group){finish(b,v,'overridden');return}
   r.point=xy(head)
+  if(!r.predecessor&&(!r.lieutenant||!troops.some(u=>u.slot===r.lieutenant!.slot&&u.serial===r.lieutenant!.serial)))
+    r.lieutenant=b.journey!.legion.deputy(troops)
+  if(r.handoff!==undefined||r.regroupUntil!==undefined){
+    if(r.regroupUntil!==undefined&&b.game.tick<r.regroupUntil)return
+    delete r.handoff
+    delete r.regroupUntil
+    Object.assign(q,r.target)
+  }
   // A wounded officer can finish securing an empty wagon.
-  const threatened=head.hp<TYPES[head.kind].hp*.18&&b.game.army.closest(1,head,330)
+  const threatened=needsRetreat(b,head)
   const cart=v.convoys?.find(c=>c.id===r.wagon)
   const securing=cart?.state==='contested'&&!cart.near&&cart.progress>0
   if(threatened||r.left<=Math.max(3,r.sent*.4)&&!securing){finish(b,v,'withdraw');return}
@@ -230,6 +283,28 @@ export function advanceCaptainRaid(b:Basin,v:RivalView){
   }
   r.foes=c.guards
   const close=troops.some(u=>dist2(u,c)<370**2)
+  // A patrol may meet the squad before the cart arrives. Let them fight
+  // normally there without quietly switching a downstream order to a
+  // chase at the first sight of the wagon.
+  if(r.remainingAtBend!==undefined){
+    const ahead=c.remaining-r.remainingAtBend
+    if(!close||ahead>370&&!troops.some(u=>dist2(u,c)<RAID_RADIUS**2)){
+      if(ahead < -370)return standDown(b,v,'missed')
+      // A skirmish with wildlife on the way isn't contact with this
+      // wagon's patrol. Only count its actual soldiers in our sight.
+      const patrol=v.initiative?.active.find(a=>a.side&&a.wagon===c.id&&a.phase!=='return')
+      const radius=r.phase==='battle'?450:q.state==='combat'?360:220
+      const foes=patrol?.ranks.filter(({slot,serial})=>{
+        const u=b.units(1)[slot]
+        return u.hp&&u.serial===serial&&u.group===patrol.group&&
+          dist2(u,head)<radius**2&&b.survey[0].live(u)
+      }).length
+      if(foes){r.phase='battle';r.foes=foes}
+      else r.phase=dist2(head,r.target)<(r.phase==='ambush'?230:140)**2?'ambush':'march'
+      return
+    }
+    delete r.remainingAtBend
+  }
   const hero=b.game.heroes[0]
   if(close&&hero.hp&&dist2(hero,c)<450**2)r.assisted=true
   if(b.survey[0].live(c)){

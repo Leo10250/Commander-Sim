@@ -1,4 +1,5 @@
 import { atlas } from './atlas'
+import { companyVictory } from './companies'
 import type { Basin } from './basin'
 import { machine, TYPES } from './content'
 import { linkRoad } from './kingsRoad'
@@ -156,6 +157,7 @@ export function dispatchIron(b:Basin,v:RivalView){
 }
 
 function seize(b:Basin,v:RivalView,c:IronConvoy){
+  companyVictory(b,'convoy',c.from,c)
   const j=b.journey!
   c.state='captured'
   const r=v.raid

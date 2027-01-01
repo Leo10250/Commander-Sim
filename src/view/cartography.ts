@@ -2,7 +2,7 @@ import { type BasinView, type Destination, type Site } from '../game/content'
 import { kinColor } from './kinNames'
 import { godColor } from './godNames'
 import { visibility } from '../game/vision'
-import { rivalSighting } from './initiativeFront'
+import { rivalSighting, siegeCaptain } from './initiativeFront'
 import { settlementRank } from '../game/kingdom'
 import { wildPlaces } from '../game/wilderness'
 import { wildAt, wildMarks, rankedName, riskColor } from './wildGuide'
@@ -10,6 +10,7 @@ import { watchfires } from '../game/beacons'
 import { mapFog, chartFire, lit, fireMarks } from './mapFog'
 import { type MissionPreview } from '../game/mission'
 import { onRoad } from '../game/ironConvoy'
+import { raidSites } from '../game/captainRaid'
 import type { RivalSource } from '../game/rivalEconomy'
 import { BANK, FROST, PIERS, fortification, producer } from '../game/map'
 import {
@@ -47,6 +48,84 @@ const ink = '#091829',
   gold = '#ffdb72',
   cyan = '#75fff0'
 const paint = (s: number) => (s === -1 ? '#f4e2b8' : s === 0 ? '#70caff' : '#ff897a')
+
+// Both maps use the same public road record. These are potential ambush
+// sites, never a pin on the rival captain's unobserved post.
+export function rematchMarks(g:CanvasRenderingContext2D,f:Frame,project:(p:Vec)=>Vec){
+  const sites:{point:Vec;label:string;color:string}[]=[]
+  const rival=f.basin?.journey?.conquest?.rival
+  if(!rival||rival.raid||f.outcome!==null)return sites
+  for(const c of rival.convoys??[]){
+    if(!c.known||!onRoad(c))continue
+    const plan=raidSites(rival,c)
+    if(!plan)continue
+    const bend=project(plan.crossing?.point??c)
+    for(const point of [plan.crossing?.point,plan.downstream?.point]){
+      if(!point||sites.some(s=>dist2(s.point,point)<1))continue
+      const old=point===plan.crossing?.point, color=old?gold:cyan
+      const {x,y}=project(point)
+      sites.push({point,color,label:old?say('Old bend','旧弯道'):say('Downstream','下游')})
+      g.save()
+      g.translate(x,y)
+      g.setLineDash([])
+      g.beginPath()
+      if(old){
+        g.moveTo(-5,-5);g.lineTo(5,5)
+        g.moveTo(-5,5);g.lineTo(5,-5)
+      }else{
+        g.rotate(Math.atan2(y-bend.y,x-bend.x))
+        for(const dx of [-6,1]){
+          g.moveTo(dx,-5);g.lineTo(dx+5,0);g.lineTo(dx,5)
+        }
+      }
+      g.lineWidth=7;g.strokeStyle=ink;g.stroke()
+      g.lineWidth=3;g.strokeStyle=color;g.stroke()
+      g.restore()
+    }
+  }
+  return sites
+}
+
+// Mark the two assignments with distinct shapes. The plan uses surveyed
+// town centers, never a hidden gate, defender or enemy marching order.
+export function diversionMarks(g:CanvasRenderingContext2D,f:Frame,project:(p:Vec)=>Vec){
+  const marks:{point:Vec;label:string;color:string}[]=[]
+  const v=f.basin,plan=v?.journey?.conquest?.rival?.siege
+  const captain=siegeCaptain(f)
+  if(!plan || f.outcome!==null || (!captain && (!plan.trial || plan.last)))return marks
+  const objective=captain?.town??plan.target
+  const distraction=plan.diversion??captain?.diversion
+  for(const id of [distraction,objective]){
+    const town=id===undefined?undefined:v?.frontier?.towns[id]
+    if(!town || !visibility(f,0,town) || marks.some(m=>m.point===town))continue
+    const you=id===distraction, color=you?gold:cyan
+    marks.push({point:town,label:(you?say('You','你'):plan.name)+' · '+townName(town),color})
+    const {x,y}=project(town)
+    g.save()
+    g.translate(x,y)
+    g.setLineDash([])
+    g.beginPath()
+    if(you)g.arc(0,0,14,0,Math.PI*2)
+    else for(const dx of [-1,1])for(const dy of [-1,1]){
+      g.moveTo(dx*6,dy*13);g.lineTo(dx*13,dy*13);g.lineTo(dx*13,dy*6)
+    }
+    g.lineWidth=5;g.strokeStyle=ink;g.stroke()
+    g.lineWidth=2;g.strokeStyle=color;g.stroke()
+    g.restore()
+  }
+  if(captain && visibility(f,0,captain.point)===2 &&
+      marks.every(m=>dist2(project(m.point),project(captain.point))>38**2)){
+    const {x,y}=project(captain.point)
+    g.save()
+    g.translate(x,y)
+    g.fillStyle=ink;g.fillRect(-3,-17,6,20);g.fillRect(-3,-17,18,12)
+    g.fillStyle=cyan;g.fillRect(-1,-15,2,16);g.fillRect(-1,-15,14,8)
+    g.restore()
+    marks.push({point:captain.point,label:captain.name+' · '+captain.left+'/'+captain.sent,color:cyan})
+  }
+  return marks
+}
+
 // A sentry can lock an otherwise quiet flag. Reserve hatching for a
 // claim in progress, an enemy assault, or troops contesting the sentry.
 const disputed = (p: Site) => p.progress > 0 || (p.contested && (!p.guarded || !!p.inside?.some(Boolean)))
@@ -514,6 +593,16 @@ export class CampaignMap {
     }
     for (const pier of PIERS) if (visibility(f,s,pier)) this.pier(pier)
     if(!s)reinforcementMarks(g,f,w,h)
+    const bends=s?[]:rematchMarks(g,f,project)
+    const assignments=s?[]:diversionMarks(g,f,project)
+    for(const mark of assignments){
+      const {x,y}=project(mark.point)
+      this.labels.push({x:x-17,y:y-17,w:34,h:34})
+    }
+    for(const mark of bends){
+      const {x,y}=project(mark.point)
+      this.labels.push({x:x-10,y:y-9,w:20,h:18})
+    }
     for (const c of convoys) {
       convoyPin(g, c, project)
       const { x, y } = project(c)
@@ -569,13 +658,18 @@ export class CampaignMap {
       this.labels.push({x:pos.x-13,y:pos.y-(pos.y<30?12:29),w:26,h:41})
     }
     const supplier=sources.find(r=>r.town===selected?.id)
-    if(supplier)this.label(q,label+' · '+rivalCaption(supplier,true),paint(1),Math.ceil(k*.5)+2,true,supplier)
+    const assignment=assignments.find(m=>m.point===selected)
+    if(assignment)this.label(q,assignment.label,assignment.color,Math.max(20,Math.ceil(k*.5)+2),true,supplier)
+    else if(supplier)this.label(q,label+' · '+rivalCaption(supplier,true),paint(1),Math.ceil(k*.5)+2,true,supplier)
     else this.label(q, label, seat && selected===seat ? gold : selected ? townColor(selected) : g.strokeStyle as string, Math.ceil(k * 0.5) + 2, true)
     if (seat && selected!==seat) this.label(seat, townName(seat), gold, 16)
     // A producer can be only one house away from a flag. Give the
     // selection ring priority over the secondary location captions.
     const margin = Math.max(11, k * 0.44) + 3
     this.labels.push({ x: a.x - margin, y: a.y - margin, w: 2 * margin, h: 2 * margin })
+    for(const mark of assignments)if(mark!==assignment)
+      this.label(mark.point,mark.label,mark.color,20)
+    for(const {point,label,color} of bends)this.label(point,label,color,13)
     const leader=!s&&raidingCaptain(f)
     if(marshal&&!this.label(marshal.rider,marshal.caption,raidRed,16))
       this.label(marshal.rider,marshal.name,raidRed,16)
@@ -602,8 +696,10 @@ export class CampaignMap {
       const status = c.state === 'contested' ? say('Under attack', '受袭') : say(eta + 's', eta + '秒')
       if (!this.label(c, load + ' · ' + status, raidRed, 17)) this.label(c, load, raidRed, 17)
     }
-    if(leader&&(leader.phase==='march'||leader.phase==='ambush')&&dist2(project(leader.point),project(leader.target))>50**2)
-      this.label(leader.target,say('Ambush point','伏击点'),gold,14)
+    if(leader&&(leader.phase==='march'||leader.phase==='ambush')&&dist2(project(leader.point),project(leader.target))>50**2){
+      const point=leader.bend==='downstream'?say('Downstream','下游'):leader.bend==='crossing'?say('Old bend','旧弯道'):say('Ambush point','伏击点')
+      this.label(leader.target,point,leader.bend==='downstream'?cyan:gold,14)
+    }
     const ambush=!s&&vigilObjective(f)
     if(ambush){
       const pos=this.xy(ambush)
@@ -621,7 +717,7 @@ export class CampaignMap {
     // crowded chart, then just the device. Never reveal nearby defenders.
     for(const source of sources){
       const town=v.frontier?.towns[source.town]
-      if(!town||town===selected)continue
+      if(!town||town===selected||assignments.some(m=>m.point===town))continue
       const name=townName(town)
       if(this.label(town,name+' · '+rivalCaption(source,true),paint(1),16,false,source))continue
       if(this.label(town,name,paint(1),16,false,source))continue
@@ -641,7 +737,7 @@ export class CampaignMap {
       )
     }
     for (const town of v.frontier?.towns ?? [])
-      if (town !== selected && town !== seat && visibility(f,s,town) && !sources.some(r=>r.town===town.id))
+      if (town !== selected && town !== seat && visibility(f,s,town) && !sources.some(r=>r.town===town.id) && !assignments.some(m=>m.point===town))
         this.label(town, townName(town), townColor(town), 16)
     for (const [i, b] of v.sites.entries()) {
       const seen = visibility(f,s,b)

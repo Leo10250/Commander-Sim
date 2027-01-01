@@ -1,15 +1,41 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
-import { TYPES } from './content'
-import { RELIEF_RESERVE, type ResponseOption } from './initiativeTypes'
+import { machine, TYPES } from './content'
+import { RELIEF_RESERVE, type Initiative, type Response, type ResponseOption } from './initiativeTypes'
 import { canReachWagon, onRoad } from './ironConvoy'
 import { hasAlarm } from './kingdom'
 import { CAMPS, dist2, type Vec } from './model'
 import { ground } from './raids'
 import type { RivalView } from './rivalEconomy'
+import { watchPlan } from './rivalry'
 import { freeForRoad } from './roadVigil'
 
 const officers=['Rurik','Edda','Leif','Inga','Vidar','Sigrid']
+export const watchName=(index:number)=>officers[index%officers.length]
+
+// One battlefield handoff per sortie. Only the soldiers who really
+// served in this column can carry its orders back to the watch.
+export function watchSuccessor(b:Basin,a:Initiative,r:Response){
+  const prior=a.officer
+  if(r.handoff||prior?.slot!==r.slot||prior.serial!==r.serial)return
+  const roster=b.units(1),captain=roster[r.slot],team=b.teams[1]
+  if(captain.hp||captain.serial!==r.serial||b.game.heroes[1].slot===r.slot)return
+  let best=0,next:Infantry|undefined
+  for(const {slot,serial} of r.ranks){
+    const u=roster[slot],post=a.watch?.[slot]
+    if(!u.hp||u.serial!==serial||post?.serial!==serial||post.town!==r.home||
+       u.group!==r.group||u.captive||u.recovering||u.duty||u.guard||u.stun>0||
+       slot===team.crew||slot===team.assetSlot||slot===b.game.heroes[1].slot||
+       dist2(u,captain)>220**2)continue
+    const spec=TYPES[u.kind]
+    if(spec.attack==='heal'||spec.air||spec.major||machine(u.kind))continue
+    const experience=u.merit+u.stands+u.rescues*2+Number((u.actionAt??-1)>=r.ordered)
+    if(!experience)continue
+    const score=experience+u.hp/spec.hp
+    if(score>best){next=u;best=score}
+  }
+  if(next)return {soldier:next,index:prior.index+1}
+}
 
 export function postRivalWatch(b:Basin,town:number,units:Infantry[]){
   const state=b.journey!.conquest!.rival!.initiative!,watch=state.watch??={}
@@ -66,10 +92,63 @@ function station(b:Basin,slot:number,town:Vec){
   return ground(b,{x:town.x+Math.cos(angle)*r,y:town.y+Math.sin(angle)*r})
 }
 
+// A banner on the horizon is enough to ask a neighboring town for help.
+// A lone scout must get close enough to actually threaten the square.
+const warningRange=410
+
+// Only the watch still at home can shift to the threatened approach.
+// Keep a rear rank on the flag while the rest form just inside the wall.
+function defendWatch(b:Basin,a:Initiative,enemies:Vec[]){
+  const roster=b.units(1),watch=a.watch!
+  for(const id of new Set(Object.values(watch).map(p=>p.town))){
+    const town=b.frontier!.towns[id]
+    const front=enemies.filter(e=>dist2(town,e)<warningRange**2)
+      .sort((x,y)=>dist2(town,x)-dist2(town,y))[0]
+    let i=0
+    for(const key in watch){
+      const p=watch[key],u=roster[+key]
+      if(p.town!==id)continue
+      if(!front||u.group){delete p.defend;continue}
+      const angle=Math.atan2(front.y-town.y,front.x-town.x)
+      const radius=Math.min(i%3===2?55:137,Math.sqrt(dist2(front,town)))
+      const across=(i%7-3)*19
+      p.defend=ground(b,{x:town.x+Math.cos(angle)*radius-Math.sin(angle)*across,
+        y:town.y+Math.sin(angle)*radius+Math.cos(angle)*across})
+      i++
+    }
+  }
+}
+
+// Scouts need two observations of the square to recognize a depleted
+// garrison. Neither an unseen dispatch nor a single empty flag is evidence.
+function observePosts(b:Basin,a:Initiative,enemies:Vec[]){
+  const seen=b.survey[1],now=b.game.tick
+  for(const town of b.frontier!.towns){
+    const id=town.id,last=a.sightings?.[id]
+    if(last&&(town.owner!==0||now-last.at>90*60))delete a.sightings![id]
+    if(town.owner!==0||!seen.live(town))continue
+    const {x,y}=town
+    if(!seen.live({x:x-180,y})||!seen.live({x:x+180,y})||
+       !seen.live({x,y:y-180})||!seen.live({x,y:y+180}))continue
+    const strength=enemies.filter(u=>dist2(u,town)<225**2).length
+    const posts=a.sightings??={},post=posts[id]
+    // A departing company can take several sightings to clear the square.
+    if(post&&strength<=8&&strength*2<=post.strength)post.open=now
+    else if(post&&strength<post.strength)delete post.open
+    else if(strength>=8)posts[id]={strength,at:now}
+    else delete posts[id]
+  }
+}
+
 export function rivalOptions(b:Basin,v:RivalView):ResponseOption[]{
   const state=v.initiative!,options:ResponseOption[]=[]
   staffWatch(b,v)
   const towns=b.frontier!.towns,roster=b.units(1),watch=state.watch!
+  const hero=b.game.heroes[0],seen=b.survey[1]
+  const enemies:Vec[]=b.units(0).filter(u=>u.hp&&!u.captive&&!u.recovering&&seen.live(u))
+  if(hero.hp&&!hero.back&&seen.live(hero))enemies.push(hero)
+  if(!v.trial)observePosts(b,state,enemies)
+  defendWatch(b,state,enemies)
   if(state.active.some(r=>r.side))return options
   // The same officer leads subsequent rescues. A wounded or committed
   // officer cannot hand their name to a substitute for a single sortie.
@@ -88,26 +167,30 @@ export function rivalOptions(b:Basin,v:RivalView):ResponseOption[]{
   if(local.length<=leave)return options
   const units=[leader,...local.filter(u=>u!==leader)].slice(0,Math.min(16,local.length-leave))
   const squads=b.teams[1].squads,group=!squads[0]?1:!squads[1]?2:0
-  const hero=b.game.heroes[0],seen=b.survey[1]
-  const enemies:Vec[]=b.units(0).filter(u=>u.hp&&!u.captive&&!u.recovering&&seen.live(u))
-  if(hero.hp&&!hero.back&&seen.live(hero))enemies.push(hero)
   const alarms=new Map<number,number>()
   for(const pack of b.frontier!.horde?.packs??[])if(pack.count&&seen.live(pack)){
     alarms.set(pack.to,(alarms.get(pack.to)??0)+pack.count)
   }
-  const reason=t.danger||alarms.has(home)||enemies.some(e=>dist2(e,t)<300**2)?'home':!group?'busy':undefined
+  const reason=t.danger||alarms.has(home)||enemies.some(e=>dist2(e,t)<warningRange**2)?'home':!group?'busy':undefined
   const offer=(town:number,p:Vec,wagon?:number,contested=false)=>{
     const alarm=wagon===undefined
-    const foes=enemies.filter(e=>dist2(e,p)<(alarm?360:410)**2).length+
-      (alarm?alarms.get(town)??0:0)
+    const foes=enemies.filter(e=>dist2(e,p)<warningRange**2).length+(alarm?alarms.get(town)??0:0)
+    if(alarm&&!towns[town].danger&&!alarms.has(town)&&foes<4)return
     // A blocked wagon can signal for help even out of its escorts' sight.
     // The alarm gives a location only, never hidden enemy numbers.
     if(!foes&&!contested)return
     const allies=roster.filter(u=>u.hp&&!u.recovering&&!u.captive&&!units.includes(u)&&dist2(u,p)<235**2).length
-    options.push({side:1,name:officers[index%officers.length],home,town,crisis:alarm?'town':'convoy',target:{x:p.x,y:p.y},
+    options.push({side:1,name:watchName(index),home,town,crisis:alarm?'town':'convoy',target:{x:p.x,y:p.y},
       units,foes,allies,order:'protect',wagon,group,reason})
   }
-  for(const c of v.convoys??[])if(onRoad(c)&&canReachWagon(c,units))offer(c.from,c,c.id,c.state==='contested')
-  for(const town of towns)if(town.id!==home&&town.owner===1&&!town.orcs&&(town.danger||alarms.has(town.id)))offer(town.id,town)
+  for(const c of v.convoys??[])if(onRoad(c)&&canReachWagon(c,units)){
+    const plan=c.from===home&&watchPlan(state,c)
+    if(!plan){offer(c.from,c,c.id,c.state==='contested');continue}
+    const target=plan.lesson==='picket'?plan.crossing:{x:c.x,y:c.y}
+    options.push({side:1,name:plan.name,home,town:c.from,crisis:'convoy',target,
+      units,foes:enemies.filter(e=>dist2(e,target)<410**2).length,allies:0,order:'protect',wagon:c.id,group,reason,
+      lesson:plan.lesson,raider:plan.raider,passAt:plan.remaining})
+  }
+  for(const town of towns)if(town.id!==home&&town.owner===1&&!town.orcs)offer(town.id,town)
   return options
 }

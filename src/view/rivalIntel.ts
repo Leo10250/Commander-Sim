@@ -1,13 +1,17 @@
 import { captureNeeded, SITE_RADIUS } from '../game/map'
+import { raidSites } from '../game/captainRaid'
 import { onRoad } from '../game/ironConvoy'
 import { dist2, type Frame } from '../game/model'
 import type { RivalSource, RivalView } from '../game/rivalEconomy'
 import { CLAIM_RADIUS } from '../game/wilderness'
 import { say } from '../i18n'
-import { convoyCard, convoyId, convoyTrail } from './convoyIntel'
+import { convoyCard, convoyId, convoyResult, convoyTime, convoyTrail } from './convoyIntel'
 import { townName } from './frontierText'
 import { duration } from './memoryText'
 import { marshalETA, marshalName, regroup } from './marshalText'
+import { bendName } from './raidOrders'
+import { canRetryDownstream, guardPlan } from './rivalryText'
+import { siegeCard } from './siegeReports'
 import type { Tale } from './trails'
 
 export function sourceGoods(s:RivalSource,byRoad=false){
@@ -45,8 +49,49 @@ export function rivalTrail(f:Frame,target?:string):Tale|undefined {
     title:say('Seize ','夺取')+mark,hint,story:sourceGoods(s,!!r?.convoys)+' · '+hint}
 }
 
+function rematchCard(f:Frame,r:RivalView){
+  const state=r.initiative!,history=state.rivalries
+  const c=r.convoys?.find(q=>q.known&&onRoad(q))??r.convoys?.find(q=>q.known)
+  const last=history?.at(-1)
+  if(!last||!c)return
+  const raid=r.raid
+  const card=(head:string,title:string,detail:string,status:string)=>
+    `<span class="rival-head">${head}<kbd>P</kbd></span><strong>${title}</strong>
+      <small>${detail}</small><small class="war-status">${status}</small>`
+  const review=say('P → Rival · Battle record','P → 敌情 · 交战记录')
+  if(!onRoad(c))return card(last.unseen?say('Iron convoy','铁料车队'):last.name+' / '+last.raider,
+    c.state==='captured'?say('Wagon seized','成功截获'):c.state==='delivered'?say('Wagon delivered','铁料送达'):say('Cargo lost','铁料遗失'),
+    convoyResult(f,c),review)
+  if(raid?.wagon===c.id){
+    const site=raid.bend?bendName(raid.bend):say('Iron convoy','铁料车队')
+    const scout=state.active.find(a=>a.side===1&&a.wagon===c.id&&a.lesson&&a.seen!==undefined)
+    const phase=raid.phase==='battle'?say('In battle','交战中'):raid.phase==='ambush'?say('Waiting','设伏中'):say('En route','行军中')
+    const intel=scout?.lesson&&!scout.missing&&f.tick-scout.seen!<60?
+      scout.name+' · '+guardPlan(scout.lesson):say('M · Watch the road','M · 查看商道')
+    const gate=f.basin!.frontier!.towns.find(t=>t.site===1)
+    const tip=gate&&gate.owner===1?(f.heroes[0].x>gate.x+280?say('A · Ride west to Bramble','A · 向西进军荆棘村'):
+      say('3 · Charge Bramble','3 · 冲锋攻打荆棘村')):review
+    return card(raid.name+' · '+raid.left+'/'+raid.sent,site+' · '+phase,intel,tip)
+  }
+  if(last.wagon===c.id)return card(last.name+' / '+last.raider,
+    last.result==='fell'?say(last.name+' fell',last.name+' 战死'):say('Raid repelled','伏击未果'),convoyTime(c),
+    last.result==='repelled'&&canRetryDownstream(r,c)?say('P → Rival · Try downstream','P → 敌情 · 下游再战'):review)
+  const plan=raidSites(r,c)
+  if(!plan||!r.raider)return
+  return card(say('Know Your Enemy','知己知彼'),plan.downstream?say('Choose an ambush','选择伏击点'):say('Plan the next raid','筹划下次伏击'),
+    last.prior?say(last.name+' lost two wagons here',last.name+' 在此丢过两辆铁料车'):
+      plan.lesson==='escort'?say('Expect a closer escort','当心队长随车护送'):say('Watch the old bend','提防旧弯道守军'),
+    say('P → Rival · Order '+last.raider,'P → 敌情 · 向 '+last.raider+' 下令'))
+}
+
 export function rivalCard(f:Frame,r:RivalView,path:Tale){
   const tracked=path.kind==='rival'
+  const operation=r.siege&&siegeCard(f,r.siege,path.target)
+  if(operation)return operation
+  if(r.initiative?.rematchTrial&&(!tracked||path.target?.startsWith('rival/convoy/'))){
+    const card=rematchCard(f,r)
+    if(card)return card
+  }
   if(r.marshal?.trial&&!tracked){
     const m=r.marshal,eta=marshalETA(m,f.tick)
     const home=m.home===undefined?'':townName(f.basin!.frontier!.towns[m.home])

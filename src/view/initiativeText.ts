@@ -2,6 +2,7 @@ import type { InitiativeReport, ResponseReason } from '../game/initiativeTypes'
 import type { Frame } from '../game/model'
 import { say } from '../i18n'
 import { postName } from './reinforcementText'
+import { guardPlan } from './rivalryText'
 import type { Notice } from './roadReports'
 
 export function responseReason(reason:ResponseReason){
@@ -24,6 +25,13 @@ export function initiativeNotice(f:Frame,e:InitiativeReport,result?:'held'|'lost
   const name=e.name
   if(e.side===1){
     const title=say('Rival · ','敌军 · ')+name
+    if(e.event==='succession'&&e.handoff){
+      const from=e.handoff.from
+      return {title:say(from+' fell · '+name+' leads',from+' 倒下 · '+name+' 接任'),tone:'danger',
+        detail:e.handoff.decision==='withdraw'?say('The watch is falling back from '+site,'守军正在撤离'+site):
+          e.crisis==='convoy'?say('The watch is moving to cover the wagon','守军正在掩护车队'):
+          say('The watch fights on at '+site,'守军继续驰援'+site)}
+    }
     if(e.event==='missing'){
       const age=Math.max(1,Math.floor((f.tick-(e.lastSeenAt??e.at))/60))
       return {title:title+say(' out of sight',' 已离开视野'),
@@ -32,6 +40,9 @@ export function initiativeNotice(f:Frame,e:InitiativeReport,result?:'held'|'lost
     if(e.event==='withdraw'||e.event==='wounded'||e.event==='lost')return {
       title:title+(e.event==='wounded'?say(' wounded',' 负伤'):e.event==='lost'?say(' defeated',' 败退'):say(' withdrew',' 撤退')),detail:site}
     if(e.event==='held')return {title:title+(e.crisis==='convoy'?say(' saved the convoy',' 保住车队'):say(' held the line',' 守住阵地')),detail:site}
+    if(e.event==='sighted'&&e.lesson)return {title:title+say(' spotted',' 现身'),tone:'danger',
+      detail:site+' · '+guardPlan(e.lesson),
+      extra:e.raider?say(name+' remembers '+e.raider+'’s raids · P → Rival',name+' 还记得 '+e.raider+' 的伏击 · P → 敌情'):undefined}
     return {title:title+say(' spotted',' 现身'),tone:'danger',
       detail:site+(e.crisis==='convoy'?say(' · Reinforcing the escort',' · 敌军增援车队'):'')}
   }
@@ -62,6 +73,7 @@ export function initiativeNotice(f:Frame,e:InitiativeReport,result?:'held'|'lost
     case 'overridden':return {title:name+say(' · New orders',' · 改派任务'),detail:site+' · '+cost}
     case 'wounded':return {title:name+say(' wounded at ',' 负伤于')+site,detail:cost,tone:'danger',extra:outcome}
     case 'sighted':
+    case 'succession':
     case 'missing':return {title:name,detail:site}
   }
 }

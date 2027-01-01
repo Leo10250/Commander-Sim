@@ -21,6 +21,8 @@ import { citadelLayout, townLabelX } from './citadelLayout'
 import { fieldLabels, labelFits, originalMasks } from './fieldLabels'
 import { wildPlaces } from '../game/wilderness'
 import { availableRecruits, wildRewardText } from './wildGuide'
+import { WatchTarget } from './watchTarget'
+import { WatchView } from './watchView'
 
 const markup=()=>`
 <button id="realm-key" type="button" data-realm="watch">${icon('create')}<span>${say('Frontier','边境')}<small></small></span><kbd>N</kbd></button>
@@ -29,6 +31,7 @@ const markup=()=>`
     <button data-realm="prev" aria-label="${say('Previous town','上个城镇')}">${icon('arrow')}</button>
     <div class="town-title"><small></small><strong></strong></div>
     <button data-realm="next" aria-label="${say('Next town','下个城镇')}">${icon('arrow')}</button>
+    <button data-realm="observe" hidden>${say('Watch army','观战')}</button>
   </div>
   <button data-realm="back">${icon('solo')}${say('Back to battle','返回战场')} <kbd>N</kbd></button>
   <div class="realm-map">
@@ -108,6 +111,7 @@ function headline(f:Frame,town:FrontierTown,ceremony=false) {
 }
 
 export class Realm {
+  readonly watch:WatchView
   private g:CanvasRenderingContext2D
   private frame?:Frame
   private index=0
@@ -121,8 +125,9 @@ export class Realm {
   active=false
   constructor(private hud:HTMLElement,private host:HTMLElement,
     private enter:()=>boolean,private dispatch:(town:FrontierTown)=>void,private command:(town:FrontierTown)=>void,
-    private paths:Paths) {
+    private paths:Paths,private focus:(p:Vec,group:number)=>void) {
     host.insertAdjacentHTML('beforeend',markup())
+    this.watch=new WatchView(this.node('#realm-view'),()=>this.close(),focus)
     this.g=host.querySelector<HTMLCanvasElement>('.realm-map canvas')!.getContext('2d')!
     for(const node of host.querySelectorAll<HTMLButtonElement>('[data-realm]')){
       node.onclick=()=>{node.blur();this.action(node.dataset.realm!)}
@@ -154,9 +159,21 @@ export class Realm {
     this.refresh()
   }
   close() {
+    this.watch.close()
     this.active=false
     this.hud.classList.remove('watching')
   }
+  observe(target?:WatchTarget){
+    const f=this.frame
+    if(!f||!target||target.round!==f.round||!f.heroes[0].hp||f.heroes[0].hurt||f.outcome!==null)return
+    if(!this.active&&!this.enter())return
+    this.active=true
+    this.ride=undefined
+    this.scale=1
+    this.hud.classList.add('watching')
+    this.watch.open(f,target)
+  }
+  commandWatch(w:WatchTarget){this.focus(w.point,w.group)}
   note(value:string) {
     this.hint=value
     this.until=this.frame!.tick+139
@@ -171,6 +188,7 @@ export class Realm {
       return
     }
     switch(key){
+      case 'observe':this.observe(this.watch.pinned??WatchTarget.options(this.frame)[0]);break
       case 'watch': case 'back': this.close(); break
       case 'tab': this.close(); this.command(this.town()); break
       case 'prev': case 'next': {
@@ -202,6 +220,7 @@ export class Realm {
     }
   }
   key(code:string) {
+    if(this.watch.subject)return this.watch.key(code)
     if(code==='KeyN'||code==='Escape')this.close()
     if(code==='Tab')this.action('tab')
     if(code==='ArrowLeft'||code==='KeyA')this.action('prev')
@@ -219,6 +238,11 @@ export class Realm {
     if(!v)return
     this.frame=f
     this.ready=ready
+    this.watch.refresh(f)
+    if(this.watch.subject){
+      if(f.outcome!==null||!f.heroes[0].hp||f.heroes[0].hurt>0)this.close()
+      return
+    }
     if(f.basin?.journey){
       this.ids=v.towns.filter(t=>visibility(f,0,t)).map(t=>t.id)
       this.alarm=v.horde?.packs.find(p=>this.ids.includes(p.to)&&dist2(p,v.towns[p.to])<325**2)?.to ??
@@ -250,6 +274,7 @@ export class Realm {
   }
   private refresh() {
     const q=this.town(),f=this.frame!
+    this.node('[data-realm=observe]').hidden=!f.friendlyLives||!f.count[0]
     const {towns,wagons}=f.basin!.frontier!
     const trip=this.ride
     if(trip)this.ride=wagons.find(w=>w.from===trip.from && w.to===trip.to && w.kind===trip.kind)
@@ -308,8 +333,9 @@ export class Realm {
       (f.basin?.journey?.founded===false?say('Send party','派出队伍'):q.owner===0||dest?say('Reinforce','增援'):say('Conquer','征服'))+' · '+this.ready)
     action.disabled=!this.ready && !this.tracking
   }
-  eye(){
+  eye(f:Frame,dt:number){
     if(!this.active)return
+    if(this.watch.subject)return this.watch.eye(f,dt,this.scale)
     const q=this.town(), z=clamp(Math.min(innerHeight/(q.rank>=2?558:482),innerWidth/684),.77,2.15)*this.scale
     const report=tuskerReport(this.frame!.basin!)
     if(!this.ride && report?.town.id===q.id){
@@ -373,6 +399,8 @@ export class Realm {
 
   draw(g:CanvasRenderingContext2D,f:Frame,ox:number,oy:number,z:number,land:HTMLCanvasElement,reduced:boolean) {
     if(!f.basin?.frontier)return
+    if(this.active)this.watch.field(f,ox,oy,z)
+    if(this.watch.subject)return this.watch.draw(g,f,ox,oy,z)
     if(this.active)this.map(f,land)
     const paused=this.hud.classList.contains('directing')
     if(!paused && !this.active && this.track!==undefined) {

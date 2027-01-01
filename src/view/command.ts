@@ -3,8 +3,10 @@ import { fordArt } from './fordArt'
 import { bannerArt } from './bannerArt'
 import { BannerPanel, armySummary, reliefAction, stanceLabel } from './bannerPanel'
 import { postName } from './reinforcementText'
-import { ForcePicker } from './forcePicker'
-import { fieldForce, fieldRole, type FieldRole } from '../game/fieldRoles'
+import { ForcePicker, type Force } from './forcePicker'
+import { companyBadge, companyName } from './companyIdentity'
+import { WatchTarget } from './watchTarget'
+import { fieldForce, fieldRole } from '../game/fieldRoles'
 import { ORDERS, type Order } from '../game/model'
 import { rosterSize, type BannerOrder } from '../game/bannerRules'
 import { fordGroup, fordOrders, fordTarget, mountFordHud } from './fordHud'
@@ -25,6 +27,9 @@ import type { FrontierTown } from '../game/frontier'
 import { apron } from './terrain'
 import { company, inks, label, lightning, pennant, ring, standard, trail } from './standards'
 import { raidAction, raidingCaptain, roadCaptain, waitingCaptain } from './roadVigilArt'
+import { bendName } from './raidOrders'
+import { siegeCaptain } from './initiativeFront'
+import { siegePhase } from './siegeOrders'
 import './command.css'
 import { RoadJournal, roadSigns } from './roadJournal'
 import { regaliaArt } from './regaliaArt'
@@ -98,7 +103,7 @@ export class Command {
   private slots: number[] = []
   private selected = new Set<number>()
   private force?:ForcePicker
-  private scope:FieldRole|'all'|'custom'='all'
+  private scope:Force|'custom'='all'
   private field:number[]=[]
   private highlightUntil=0
   private tacticalReceipt=''
@@ -161,6 +166,7 @@ export class Command {
     this.objectives=[]
     this.pending = false
     this.watchOrder=false
+    this.realm?.close()
     this.realm=undefined
     this.front = undefined
     if (!enabled) return
@@ -206,10 +212,15 @@ export class Command {
         this.tell(say('Drag to pan · Wheel to zoom · Tab to resume','拖动平移 · 滚轮缩放 · Tab 继续'))
       },group=>this.action(String(group)))
       this.journal=new RoadJournal(this.hud,this.root)
-      this.front = new Front(this.hud, id=>this.launch(id))
-      this.paths=new Paths(this.hud,this.root,this.pause,()=>this.realm?.untrack(),o=>this.mobilize(o))
+      this.paths=new Paths(this.hud,this.root,this.pause,()=>this.realm?.untrack(),o=>this.mobilize(o),
+        (color,slot)=>{if(this.f)this.realm?.observe(slot===undefined?WatchTarget.standard(this.f,color):WatchTarget.unit(this.f,slot))})
+      const focus=(p:Vec,id:number)=>{
+        this.launch(id)
+        if(this.open)this.focus(p)
+      }
       this.realm = new Realm(this.hud,this.root,()=>this.pause(true,true),
-        town=>this.expedition(town),town=>{this.launch();this.focus(town)},this.paths)
+        town=>this.expedition(town),town=>focus(town,0),this.paths,focus)
+      this.front = new Front(this.hud, id=>this.launch(id),this.realm)
     }
     this.root.onclick = e => {
       const button = (e.target as Element).closest('button')
@@ -277,7 +288,7 @@ export class Command {
         this.hud.querySelector('#follow-hint')!.textContent=say('Bring selected troops to you. Press 0 to select the whole field army.','召集选中部队。按 0 选择全部出征部队。')
       }
       this.field=fieldForce(f)
-      this.root.classList.toggle('field-control',!!this.field.length||!!v.journey.banners)
+      this.root.classList.toggle('field-control',!!this.field.length||!!v.journey.banners||!!v.journey.standard?.companies?.some(c=>c.members.length))
       this.syncSelection()
     }
     this.bannerPanel?.update(f,this.open)
@@ -353,27 +364,37 @@ export class Command {
       const patrol=q.roadPatrol===undefined?undefined:v.frontier?.towns[q.roadPatrol]
       const captain=roadCaptain(f,i+1),raid=raidingCaptain(f,i+1),standby=waitingCaptain(f,i+1)
       const relief=v.journey?.conquest?.rival?.initiative?.active.find(r=>r.side===0&&r.group===i+1&&r.ordered===q.ordered&&r.slot===q.captain&&q.mission==='guard')
-      const name=relief?.name??raid?.name??standby?.name??captain?.name??company(i+1)
-      const mission=relief?reliefAction(relief):standby?say('Awaiting orders','待命'):raid?raidAction(raid):
+      const siege=siegeCaptain(f,i+1),plan=v.journey?.conquest?.rival?.siege
+      const staged=plan?.staged?.group===i+1&&plan.staged.ordered===q.ordered&&q.captain===plan.staged.ranks[0].slot
+      const unit=v.journey?.standard?.companies?.find(c=>c.members.length &&
+        (siege||staged||raid||standby ? c.primary : c.captain?.slot===q.captain))
+      const crest=unit ? String(unit.color) : ''
+      if((button.dataset.crest??'')!==crest){
+        button.dataset.crest=crest
+        button.firstElementChild!.outerHTML=unit?companyBadge(unit.color):pennant(i+1)
+      }
+      const name=siege?.name??(staged?plan.name:undefined)??relief?.name??raid?.name??standby?.name??captain?.name??unit?.captain?.name??company(i+1)
+      const mission=siege?siegePhase(siege,true):relief?reliefAction(relief):standby||staged?say('Awaiting orders','待命'):raid?raidAction(raid):
         captain?say('Guard','守卫'):patrol?say('Patrol','巡逻'):(q.scout||q.searching)&&q.mission!=='return'?say('Scout','侦察'):town && town.owner!==0 ?
         v.journey?.founded===false?say('Rally','集结'):missionName('capture') : missionName(q.mission)
-      const target=relief?postName(f,relief.phase==='return'?relief.home:relief.town):
-        standby?say('P → Rival','P → 敌情'):raid?townName(v.frontier!.towns[raid.from]):
+      const target=siege?postName(f,siege.town):relief?postName(f,relief.phase==='return'?relief.home:relief.town):
+        standby||staged?say('P → Rival','P → 敌情'):raid?.bend?bendName(raid.bend):raid?townName(v.frontier!.towns[raid.from]):
         captain?say('Pass','山隘'):patrol?townName(patrol):(v.ford && fordTarget(q))??squadTarget(f,0,q)
       button.classList.toggle('fighting',q.state==='combat')
       button.classList.toggle('charged',ready)
-      button.title=[name,squadState(q.state),mission,target].join(' · ')
+      button.title=(unit?companyName(unit.color)+' · ':'')+[name,squadState(q.state),mission,target].join(' · ')
       if(ready)button.title+=say(' · Thunderstep ready',' · 可雷霆降临')
-      const squad=relief??raid
+      const squad=siege??relief??raid
       write(button.querySelector('b')!,name+' · '+(squad?squad.left+'/'+squad.sent:q.left))
-      const raidDetail=raid?.phase==='battle'?say(raid.foes+(raid.foes===1?' guard':' guards'),raid.foes+' 名护卫'):target
-      write(button.querySelector('small')!,standby?target:raid?mission+(raid.phase==='return'?'':' · '+raidDetail):
-        v.ford?target+' · '+squadState(q.state):mission+' → '+target)
+      const raidDetail=raid?.phase!=='battle'?target:raid.remainingAtBend!==undefined?
+        say('Patrol of '+raid.foes,'巡逻队 '+raid.foes+' 人'):say(raid.foes+(raid.foes===1?' guard':' guards'),raid.foes+' 名护卫')
+      write(button.querySelector('small')!,standby||staged?target:raid?mission+(raid.phase==='return'||raid.handoff!==undefined?'':' · '+raidDetail):
+        v.ford?target+' · '+squadState(q.state):mission+(siege?.phase==='retreat'?' · ':' → ')+target)
       this.pins[i].title=button.title
     })
     this.root.classList.toggle('deployed',deployed)
-    this.front?.update(f,this.open || !!this.realm?.active)
     this.realm?.update(f,this.realm.active?this.reserve().length:0)
+    this.front?.update(f,this.open || !!this.realm?.active)
     if(this.open) this.refresh()
     else this.updateForce()
   }
@@ -386,6 +407,13 @@ export class Command {
       for(const i of this.selected)if(!available.has(i))this.selected.delete(i)
     }else{
       this.selected.clear()
+      if(typeof this.scope==='number'){
+        const unit=this.f!.basin?.journey?.standard?.companies?.find(c=>c.color===this.scope)
+        if(!unit)return
+        const available=new Set(this.field)
+        for(const {slot} of unit.members)if(available.has(slot))this.selected.add(slot)
+        return
+      }
       for(const i of this.field){
         if(this.scope==='all'||fieldRole(this.f!.armies[0][i].kind!)===this.scope)this.selected.add(i)
       }
@@ -405,7 +433,7 @@ export class Command {
     const selected=[...this.selected],first=selected.length?current(selected[0]):undefined
     this.force.update(f,this.field,this.scope,selected,first&&selected.every(i=>current(i)===first)?first:undefined)
   }
-  pick(scope:FieldRole|'all'){
+  pick(scope:Force){
     if(!this.force)return
     this.force.close()
     this.scope=scope
@@ -544,6 +572,7 @@ export class Command {
     if (['Tab','Escape','Enter'].includes(code)) this.close()
     if(this.armyOpen){
       if(code==='Equal'||code==='Minus')this.zoom(code==='Equal'?.25:-.25)
+      if(/^(Digit|Numpad)[1-6]$/.test(code))this.bannerPanel?.officerKey(code.slice(-1))
       return
     }
     if (/^(Digit|Numpad)[0-3]$/.test(code)){
@@ -702,10 +731,22 @@ export class Command {
     if(this.bannerOrder){
       const o=this.bannerOrder,v=f.basin?.journey?.banners
       this.bannerOrder=undefined
+      if(o.action==='siege'||o.action==='recallSiege'){
+        const ok=result==='banners'
+        const msg=!ok?say('Orders changed · Check the target and available troops','军情有变 · 请检查目标和可用兵力'):
+          o.action==='recallSiege'?say('Siege called off · Survivors resume their duties','已取消围城 · 幸存者返回原岗位'):
+          postName(f,o.town)+' · '+(o.wait?say('Waiting for scouts to confirm an opening','等待侦察兵确认出击时机'):
+            say('Siege ordered','已下令攻城'))
+        if(ok)this.chime(false)
+        if(this.open)this.tell(msg+say(' · Tab to resume',' · Tab 继续'))
+        else if(!ok)this.realm?.note(msg)
+        return
+      }
       if(o.action==='raid'||o.action==='recallRaid'){
         const ok=result==='banners'
         const msg=!ok?say('Orders changed · Check the convoy and captain','军情有变 · 请查看车队与队长状态'):
           o.action==='recallRaid'?say('Raid ended · Survivors resume their duties','结束袭击 · 幸存者恢复原任务'):
+          o.bend?say('Ambush ordered · ','已下令伏击 · ')+bendName(o.bend):
           o.standing?say('Captain assigned to raid this route','队长将持续伏击此路车队'):
           say('Captain assigned to one interception','队长将拦截本次车队')
         if(ok)this.chime(false)
@@ -870,7 +911,7 @@ export class Command {
       if(original && !guided)formationFX(g,f,screen,z,reduced)
       regaliaArt(g,f,screen,z,reduced)
       fellowshipArt(g,f,screen,z,reduced)
-      if(!this.open)roadSigns(g,f,screen,z,reduced,!!this.realm?.active)
+      if(!this.open&&!this.realm?.watch.subject)roadSigns(g,f,screen,z,reduced,!!this.realm?.active)
       if(this.open)this.paths?.commandRoute(g,f,screen,z)
       else if(!this.realm?.active)this.paths?.guide(g,f,screen,z,reduced)
       if(!this.open && !this.realm?.active)duelCue(g,f,screen)

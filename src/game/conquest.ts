@@ -1,3 +1,4 @@
+import { companyVictory } from './companies'
 import type { Basin } from './basin'
 import type { FrontierTown } from './frontier'
 import { CAMPS, FIELD, clamp, dist2, type Vec } from './model'
@@ -115,6 +116,7 @@ export class Conquest {
     // A first glimpse of a foreign flag doesn't prove a conquest.
     if(prev===undefined || (flag==='free'&&!wasOurs))return
     if(flag==='dead' && b.journey!.reports.some(e=>e.kind==='moon' && e.state==='fallen' && e.town===t.id && e.at>=b.game.tick-6))return
+    if(flag==='ours')companyVictory(b,'capture',t.id,t)
     b.journey!.report({kind:'territory',town:t.id,flag,home:wasOurs||!!lost||flag==='ours',
       route:wasOurs?this.routes.get(t.id):undefined})
   }
@@ -185,6 +187,7 @@ export class Conquest {
       // A passing scout is not a battle. The Moon records its own result.
       if(old.engaged===undefined || old.foe==='dead' || now-old.since<120)continue
       const squad=b.teams[0].squads.findIndex(q=>q&&q.left&&station(t??CAMPS[0],q)&&dist2(q.center,t??CAMPS[0])<420**2)
+      companyVictory(b,'defense',old.town,t??CAMPS[0])
       j.report({kind:'front',state:'held',town:old.town,foe:old.foe,squad:squad>=0?squad+1:undefined},
         b.deeds?.defend(old.town,t??CAMPS[0]))
     }

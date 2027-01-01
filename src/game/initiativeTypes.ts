@@ -2,16 +2,19 @@ import type { Kind } from './content'
 import type { Side, Vec } from './model'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
+import type { Encounter, Lesson, Meeting } from './rivalry'
 
 export const RELIEF_RESERVE=5
 export type StandingOrder='hold'|'protect'|'initiative'
 export type Crisis='town'|'convoy'|'road'
-export type ResponseEvent='sent'|'contact'|'danger'|'held'|'lost'|'withdraw'|'recalled'|'overridden'|'wounded'|'declined'|'sighted'|'missing'
+export type ResponseEvent='sent'|'contact'|'danger'|'held'|'lost'|'withdraw'|'recalled'|'overridden'|'wounded'|'declined'|'sighted'|'missing'|'succession'
 export type ResponseReason='watch'|'busy'|'late'|'outnumbered'|'home'|'orders'|'safe'
 export type ResponseOption={
   side:Side; name:string; home:number; town:number; crisis:Crisis; target:Vec
   units:Infantry[]; foes:number; allies:number; order:StandingOrder
   wagon?:number; group:number; reason?:ResponseReason
+  lesson?:Lesson
+  raider?:string; passAt?:number
 }
 export type InitiativeReport={
   kind:'initiative'
@@ -31,6 +34,9 @@ export type InitiativeReport={
   assisted?:boolean
   lastSeenAt?:number
   reassigned?:number
+  handoff?:{from:string;decision:'press'|'withdraw'}
+  lesson?:Lesson
+  raider?:string
 }
 export type Response=Omit<InitiativeReport,'kind'|'event'|'at'> & {
   slot:number; serial:number
@@ -44,11 +50,18 @@ export type Response=Omit<InitiativeReport,'kind'|'event'|'at'> & {
   lastContact?:number
   missing?:boolean
   returning?:number
+  passAt?:number
   paused?:number
+  homeAlarm?:number
 }
 export type Initiative={
   trial?:boolean
-  watch?:Record<number,{serial:number;town:number;target:Vec}>
+  rematchTrial?:boolean
+  rivalries?:Encounter[]
+  experience?:Encounter[]
+  meeting?:Meeting
+  watch?:Record<number,{serial:number;town:number;target:Vec;defend?:Vec}>
+  sightings?:Record<number,{at:number;strength:number;open?:number}>
   officer?:{slot:number;serial:number;index:number}
   orders:Record<number,StandingOrder>
   active:Response[]
@@ -63,5 +76,5 @@ export type Initiative={
 export function rivalStation(b:Basin,u:Infantry){
   if(!u.side||u.group||u.duty||u.guard)return
   const p=b.journey?.conquest?.rival?.initiative?.watch?.[u.slot]
-  if(p?.serial===u.serial&&b.frontier?.towns[p.town]?.owner===1)return p.target
+  if(p?.serial===u.serial&&b.frontier?.towns[p.town]?.owner===1)return p.defend??p.target
 }

@@ -209,6 +209,15 @@
 #app #hud.directing #command-roster #banner-panel [data-raid=standing] {
   --color:#15243a;background:var(--fire);border-color:#ffdf91;text-shadow:none
 }
+#banner-panel .raid-actions:has([data-raid=downstream]) [data-raid=standing] {grid-column:1/-1}
+#app #hud.directing #command-roster #banner-panel [data-raid=crossing]:enabled {
+  --color:#ffdb72;background:#423242;border-color:#d6a551
+}
+#app #hud.directing #command-roster #banner-panel [data-raid=downstream]:enabled {
+  --color:#75fff0;background:#173f49;border-color:#56caba
+}
+#app #hud.directing #command-roster #banner-panel [data-raid] kbd {margin-left:0}
+#app #hud.directing #command-roster #banner-panel [data-raid] small {text-wrap:balance}
 #banner-panel :is(.army-road,.army-column)>b {
   color:#ffbf94;display:flex;align-items:center;gap:.55em;margin-bottom:.26em;font-size:1.05em
 }

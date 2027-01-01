@@ -101,6 +101,7 @@ let openingSave=false
 let drill: EventName | 'intro' | 'crisis' | undefined
 let trial:Trial|undefined
 let waitingForArena=false
+let waitingForBriefing=false
 function chooseTrial(id:string|null) {
   if((import.meta.env.DEV||import.meta.env.MODE==='war') &&
       (worldTrial(id)||heartTrial(id)||wealthTrial(id)||roadTrial(id)||armyTrial(id)||godTrial(id)||harvestTrial(id)||walkingTrial(id)||deadTrial(id)||formationTrial(id)||id==='ford'||id==='den'||id==='camp'||id==='stockade'||id==='company'||
@@ -737,6 +738,12 @@ function present(data: ArrayBuffer, reconnect = data) {
   }
   hud.render(f, room?.ping ?? 0, settings.auto)
   command.update(f)
+  if(waitingForBriefing){
+    waitingForBriefing=false
+    const rival=f.basin?.journey?.conquest?.rival
+    if(rival?.initiative?.rematchTrial||rival?.siege?.trial)command.paths?.show()
+    if(!command.paths?.open)countdown(0)
+  }
   road.update(f,command.paths?.tracked)
   if(f.basin?.gauntlet)updateGauntlet(hudRoot,f.basin.gauntlet,action=>engineMessage({type:'practice',round,action}),f)
   if(f.basin?.onslaught)updateOnslaught(hudRoot,f,toggle=>engineMessage({type:'onslaught',round,toggle}))
@@ -873,7 +880,10 @@ function run(n: Army, id: number, ms: number, expand: true | undefined,restored?
     }
   }
   waitingForArena=!room&&(trial==='gauntlet'||trial==='allies'||trial==='onslaught')
-  if(!waitingForArena)countdown(ms)
+  // Read the plan on the worker's first paused frame. Closing the journal
+  // or giving a captain an order starts the battle.
+  waitingForBriefing=!room&&!restored&&(trial==='rurik'||trial==='diversion'||trial==='standard'||trial==='brothers'||trial==='remembrance'||trial==='eyes')
+  if(!waitingForArena&&!waitingForBriefing)countdown(ms)
   loop = requestAnimationFrame(animate)
 }
 
