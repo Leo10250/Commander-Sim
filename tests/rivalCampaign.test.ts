@@ -5,7 +5,7 @@ import { DAY_SECONDS } from '../src/game/campaignTime'
 import { defaultPlan } from '../src/game/content'
 import { sendFieldOrder } from '../src/game/fieldCommand'
 import { fieldForce } from '../src/game/fieldRoles'
-import { CAMPS, dist2, SIDES, type Side } from '../src/game/model'
+import { CAMPS, dist2, neutral, SIDES, type Side } from '../src/game/model'
 import { RivalLevy } from '../src/game/rivalLevy'
 import { deployTrial } from '../src/game/warTrial'
 import { pack, unpackExpedition, unpackSolo } from '../src/game/wire'
@@ -163,6 +163,8 @@ for(const kingdoms of ['peace','war'] as const)test(kingdoms+' · a guest corona
     assert.equal(raid.town,homes[defender].id)
     assert.equal(raid.defender,defender)
     assert.equal(raid.stage,'muster')
+    assert.equal(j.rivalInvasion?.town,raid.town)
+    assert.equal(dist2(b.practice.order(neutral()),b.teams[1].squads[2]!),0)
     assert.equal(raid.count,b.units(1).filter(u=>u.hp&&u.group===3).length)
     if(!both)crown()
     g.tick+=6

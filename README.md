@@ -20,11 +20,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**IV.5.2 · Hunters on the road** is playable locally in ordinary solo and two-player campaigns on the expanded map. Wolves and drakes leave their dens for trade roads. Watch for the warning, detour, wait or fight. Wounds and losses follow the pack home. Use **P → Export log** to check time near hunters.
+**IV.5.3 · The rival marches** is playable locally. In a normal campaign the rival king gathers troops around supply towns, rides with the marshal when home is safe and can regroup after a defeat. The army still needs real recruits and food. Use **P → Export log** to review its campaigns.
 
-Both players enjoyed building towns and exploring apart. In the [last playtest](docs/campaign-integration-playtest.zh-CN.md), even travelling alone felt too safe. The rival fell at 49:42, before their mountain victory. Rival campaigns are a separate experiment.
+In the [last shared playtest](docs/campaign-integration-playtest.zh-CN.md), the rival capital fell at 49:42. Both rulers spent much of the journey apart and barely saw the enemy. The [road hunts](src/game/roadHunts.ts) from IV.5.2 remain active on the expanded map.
 
-**Next question** — Did a hunt make you change your route to a second town or a crossing? Could you see a way through before the first hit? [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
+**Next question** — When the rival's banner appears, do you intercept the column, send a captain, or trust your defenses and cut its supply line? [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
 
 **Chapter V direction** — The finale combines a war among kingdoms, hard choices about what to save and extraordinary powers earned through the campaign. Players who build and sustain towns can wield supernatural powers of their own. In separate kingdoms, both rulers can pursue different and even incompatible endings. [The Last War](CAMPAIGN.md#chapter-v--the-last-war)
 

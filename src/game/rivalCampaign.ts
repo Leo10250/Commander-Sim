@@ -161,8 +161,13 @@ export class RivalCampaign {
     r.since=now
     delete r.center
     this.last=r.town
-    this.next=now+(this.b.journey?.memory?DAY_SECONDS-90:stage==='captured'?85:65)*SECOND
     const v=this.b.journey?.conquest?.rival,m=v?.marshal
+    // Losing a muster point or a column still costs its provisions. If
+    // the kingdom actually rebuilds, let it try again after two levy
+    // cycles. A successful occupation keeps its full consolidation time.
+    const delay=this.b.journey?.memory?DAY_SECONDS-90:stage==='captured'?85:65
+    const regroup=this.b.deeds&&v&&!v.trial&&!r.counter&&stage!=='captured'
+    this.next=now+(regroup?2*v.period:delay*SECOND)
     if(r.counter&&v){
       const tide=v.tide!
       tide.count=r.count

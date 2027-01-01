@@ -153,6 +153,9 @@ export class Journey implements JourneyView {
   private firstRuler?:import('./model').Side
   private otherFront?:CaptainFront
   get conquest(){return (this.b.game.visitingPartner&&this.otherCampaign||this.campaign)?.view}
+  // Only the first crowned seat advances the rival. The king needs its
+  // real orders even before the other ruler has a war map of their own.
+  get rivalInvasion(){return (this.firstRuler?this.otherCampaign:this.campaign)?.view.invasion}
   get partnerCommitted(){
     return !!(this.otherFront?.offensive?.phase==='active'||this.otherFront?.operation?.reserve||
       this.otherFront?.siege?.occupation?.counter&&!this.otherFront.siege.occupation.outcome)

@@ -172,6 +172,43 @@ export class Practice {
     }
     return this.waypoint=target
   }
+  // Keep a real field army between the frontier and the supply towns.
+  // Spending every class on exploration strands a lone king across the
+  // river while his next replacements die trying to reach him.
+  private rallyPoint():Vec|undefined{
+    const b=this.b,j=b.journey,v=j?.conquest?.rival
+    if(!b.deeds||!j||!v||v.trial||j.peaceAt!==undefined)return
+    const n=b.strengths[1],now=b.game.tick,guarding=v.launching||j.recovery
+    if(hasAlarm(b.teams[1],now)||b.game.exposed[1])return home
+    const local=b.frontier!.towns.filter(t=>t.owner===1&&!t.orcs&&!j.unliving.occupied(t)&&
+      dist2(t,home)<dist2(t,enemy))
+    const threatened=local.filter(t=>t.danger).sort((a,c)=>dist2(a,home)-dist2(c,home))[0]
+    if(threatened&&n>=8)return threatened
+    // The king can ride with the marshal while the capital is safe.
+    // Follow the column's actual position, not a separate charge at
+    // the enemy capital. Escorts, sentries and the watch keep their jobs.
+    const column=b.teams[1].squads[2],attack=j.rivalInvasion
+    if(v.launching&&column&&attack&&!attack.counter&&b.game.heroes[1].hp>HERO_HP*.55){
+      if(attack.stage==='muster'||attack.stage==='battle')return column
+      if(attack.stage==='march')return column.center
+    }
+    // Don't squander the army on a separate raid right before dawn.
+    // A full realm can otherwise keep expanding between expeditions.
+    const dawn=now%(DAY_SECONDS*sec)
+    if(!guarding&&n>=Math.min(88,Math.max(32,v.capacity-4))&&dawn<(DAY_SECONDS-120)*sec)return
+    if(!guarding&&n>=12&&local.length<2){
+      // A dispossessed kingdom must be able to reclaim a productive flag.
+      const free=b.frontier!.towns.filter(t=>t.site>=0&&t.owner!==1&&!t.danger&&
+        dist2(t,home)<dist2(t,enemy)&&b.survey[1].known(t)&&
+        (t.owner===-1||!b.realms&&warSeason(now,j.foundedAt)))
+      const target=free.sort((a,c)=>dist2(a,home)-dist2(c,home))[0]
+      if(target)return target
+      if(!local.length)return
+    }
+    const safe=local.filter(t=>!t.danger)
+    const anchor=n<12||guarding?home:enemy
+    return safe.sort((a,c)=>dist2(a,anchor)-dist2(c,anchor))[0]??home
+  }
   private decide() {
     const b = this.b,
       g = b.game,
@@ -282,6 +319,13 @@ export class Practice {
       this.move('defend', invader ?? threat ?? marching!)
       return
     }
+    if(!finishing&&!invader){
+      const rally=this.rallyPoint()
+      if(rally){
+        this.move('defend',rally)
+        return
+      }
+    }
     if (found && tick < this.pushUntil) {
       this.move('counter', seen.live(b.sites[0]) && dist2(h,enemy)>dist2(b.sites[0],enemy) && b.sites[0].owner !== 1 ? b.sites[0] : enemy)
       return
@@ -365,8 +409,11 @@ export class Practice {
     if(b.journey?.conquest?.rival?.marshal?.trial)return
     const seen=b.survey[1]
     const pressured = this.withdrawing || this.state === 'defend'
+    // A depleted home force must not recall a paid expedition at the
+    // gates. The expedition tracks its own casualties and home exposure.
+    const deployed=b.journey?.conquest?.rival?.launching
     const mustRecall =
-      t.squads.some(Boolean) && ((!this.empire && this.withdrawing) || b.strengths[1] < cohort * 0.17 || g.exposed[1])
+      t.squads.some(Boolean) && ((!this.empire && this.withdrawing) || !deployed&&b.strengths[1] < cohort * 0.17 || g.exposed[1])
     const order: Order =
       this.state === 'siege' || this.state === 'counter' || this.state === 'assault'
         ? 'charge'
@@ -455,7 +502,7 @@ export class Practice {
     }
     // Keep the occupation guard in place and the reserve at home until
     // the kingdom's field army has finished its expedition.
-    if(b.journey?.conquest?.invasion)return
+    if(b.journey?.rivalInvasion)return
     const prior = t.squads[0]
     if(prior?.convoy!==undefined||prior?.ironConvoy!==undefined||prior?.captain!==undefined||(!prior&&standby&&t.squads[1]))return
     if (prior && futileRaid(b, 1, prior)) {
