@@ -61,6 +61,8 @@ export function configureLeader(p: PassBattle, b: Basin) {
   s.team = { plan:{...t.plan}, mastery:t.mastery, adventurer:t.adventurer,
     rageUntil:deadline(t.rageUntil) ?? 0 }
   s.growth = h.growth
+  s.talents = h.talents
+  s.look = h.look
   s.dash = Math.max(s.dash,h.dash)
   p.hero.dashWait = Math.ceil(s.dash*60)
   s.bash=h.bash; s.rush=h.rush; s.horn=h.horn; s.buff=h.buff

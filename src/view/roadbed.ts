@@ -1,13 +1,13 @@
 import { atlas, BANK, CROSSINGS, crossingWidth } from '../game/atlas'
 import { landmarks } from '../game/landscape'
 import { MID, TILT } from '../game/model'
-import { oval, rect, type Brush } from './art'
+import { oval, rect, type FillBrush } from './art'
 import { palette, region } from './regions'
 
 type Project=(n:number)=>number
 // Paint all shoulders together, then all wheel ruts. A later road should
 // never cut a green stripe through a junction or cover another road's edge.
-export function roadbed(g:Brush,X:Project,Y:Project,r:()=>number){
+export function roadbed(g:FillBrush,X:Project,Y:Project,r:()=>number){
   const samples:number[][]=[]
   for(const trail of atlas.trails){
     const width=trail.radius*.78
@@ -61,7 +61,7 @@ export function roadbed(g:Brush,X:Project,Y:Project,r:()=>number){
 
 // In a living forest the large canopies are depth-aware sprites. Only
 // low bracken, leaf litter, mineral seams and saplings are baked into dirt.
-export function brush(g:Brush,x:number,y:number,r:()=>number,kind:ReturnType<typeof region>){
+export function brush(g:FillBrush,x:number,y:number,r:()=>number,kind:ReturnType<typeof region>){
   const shade=kind==='fen'?'#23465b':kind==='taiga'?'#477682':kind==='badlands'?'#954234':'#366641'
   const mid=kind==='fen'?'#42a794':kind==='taiga'?'#7ab0ae':kind==='badlands'?'#cd7739':'#69993b'
   const light=kind==='orchard'?'#ed9992':kind==='fen'?'#87edc7':kind==='taiga'?'#e3fff5':kind==='badlands'?'#ffa545':'#aed554'
@@ -78,7 +78,7 @@ export function brush(g:Brush,x:number,y:number,r:()=>number,kind:ReturnType<typ
     rect(g,kind==='fen'?'#8a84d7':'#eb719c',x-3,y-5,3,2)
   }
 }
-export function undergrowth(g:Brush,X:Project,Y:Project,r:()=>number){
+export function undergrowth(g:FillBrush,X:Project,Y:Project,r:()=>number){
   for(const o of landmarks()){
     const x=X(o.x),y=Y(o.y),rad=o.r*.41,p=palette(o.x,o.y)
     oval(g,p.shade+'a3',x-3,y,rad*1.5,rad*.86)
@@ -93,7 +93,7 @@ export function undergrowth(g:Brush,X:Project,Y:Project,r:()=>number){
   }
 }
 
-export function embankments(g:Brush,X:Project,Y:Project,r:()=>number){
+export function embankments(g:FillBrush,X:Project,Y:Project,r:()=>number){
   const x=X(MID.x),w=X(MID.x+BANK)-x
   for(const cross of CROSSINGS){
     const y=Y(cross),h=Y(cross+crossingWidth(cross))-y

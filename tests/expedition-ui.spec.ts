@@ -6,23 +6,40 @@ const office = (p: Page, act: string) => p.locator(`#office [data-office="${act}
 const info = (p: Page) => p.locator('#office .work-insight')
 const tactical = (p: Page, code: string) => p.locator(`#tactical [data-tactic="${code}"]`)
 
-function prepare(game: Battle) {
+// Both armies start on opposite banks, each with one wagon on its own side.
+const seed = 44
+
+function prepare(game: Battle, race = false) {
   const b = game.basin!
   b.creatures = []
   for (const s of [0, 1] as const) {
     const h = game.heroes[s]
-    b.sites[s].owner = s
-    b.sites[6 + s].name = 'wagon'
-    b.sites[8 + s].name = 'den'
-    h.x = s ? 2500 : 820
-    h.y = 1030
+    const village = b.sites[s]
+    village.owner = s
+    h.x = village.x
+    h.y = village.y + 210
+    // Each captain sees the nearby wagon. A rival outpost keeps both
+    // rescue receipts visible to both seats, even after reconnect.
+    Object.assign(b.sites[6 + s], { x: h.x, y: h.y + 300 })
+    Object.assign(b.sites[4 + s], { owner: 1 - s, x: h.x + 300, y: h.y + 300 })
     game.army.command(h, 'hold', game.tick)
     for (const [i, u] of b.units(s).entries()) {
+      if (!u.hp || u.guard) continue
       u.x = h.x + ((i % 10) - 5) * 14
       u.y = h.y + (Math.floor(i / 10) - 5) * 14
       u.merit = 4
     }
     b.expeditions.preview(s)
+  }
+  if (!race) return
+  for (const s of [0, 1] as const) {
+    const target = b.sites[7 - s]
+    const raiders = b.units(s).filter((u) => u.hp && !u.guard).slice(0, 10)
+    for (const [j, u] of raiders.entries()) {
+      u.x = target.x + (j % 5) * 14
+      u.y = target.y + Math.floor(j / 5) * 16
+      u.stun = 30
+    }
   }
 }
 
@@ -35,7 +52,7 @@ test('both banks preview Defend, hold a village, recall and bring riders home us
   const squads = async () => (await state(h)).basin!.teams.map((t, i) => t.squads[i ? 2 : 0])
   try {
     await observe(h)
-    await fixture(h, `(${prepare.toString()})(battle)`)
+    await fixture(h, `(${prepare.toString()})(battle)`, seed)
     await fight(h, g)
     // A held aim can still reach the field underneath the mission panel.
     await h.keyboard.down('t')
@@ -45,12 +62,15 @@ test('both banks preview Defend, hold a village, recall and bring riders home us
     await h.keyboard.press('Escape')
     await h.keyboard.up('t')
     await both(async (p, s) => {
+      await expect(p.locator('.guard-count b')).toHaveText(s ? '驻守 25' : 'Home 25')
+      await expect(p.locator('.guard-count span')).toHaveText(s ? '在外 75' : 'Field 75')
       await p.keyboard.press('b')
       await office(p, 'site/' + s).click()
       await office(p, 'protect/' + s).click()
       await expect(info(p)).toContainText(s ? '前线增援' : 'Forward waves')
-      await expect(office(p, 'squad')).toContainText(s ? '防守' : 'Defend')
-      await expect(info(p)).toContainText('85')
+      // A 15% order sends 11 of the 75 mobile soldiers.
+      await expect(office(p, 'squad')).toHaveText(s ? '防守 · 11' : 'Defend · 11')
+      await expect(info(p)).toContainText(s ? '64 人留下' : '64 stay')
       await shot(p, s ? 'defend-zh' : 'defend-en')
     })
     await office(g, 'moreSquads').click()
@@ -63,6 +83,7 @@ test('both banks preview Defend, hold a village, recall and bring riders home us
     expect((await state(h)).basin!.teams.every((t) => t.squads.every((q) => !q))).toBe(true)
     await Promise.all([office(h, 'squad').click(), g.keyboard.press('Enter')])
     await expect.poll(async () => (await squads()).map((q) => q?.mission)).toEqual(['guard', 'guard'])
+    expect((await squads()).map((q) => q?.start)).toEqual([11, 11])
     await expect
       .poll(async () => (await squads()).map((q) => q?.state), { timeout: 16_000 })
       .toEqual(['garrison', 'garrison'])
@@ -88,11 +109,12 @@ test('both banks preview Defend, hold a village, recall and bring riders home us
     })
     await office(g, 'moreSquads').click()
     await g.keyboard.press('3')
-    await expect(g.locator('#tactical')).toContainText('小队 3')
-    await expect(g.locator('#tactical')).toContainText('15 人')
+    await expect(g.locator('#tactical')).toContainText('小队 3 · 占领')
+    await expect(g.locator('#tactical')).toContainText('11 人 · 15%')
     await shot(g, 'rescue-roster-zh')
     await Promise.all([office(h, 'squad').click(), tactical(g, 'confirm').click()])
     await expect.poll(async () => (await squads()).map((q) => q?.site)).toEqual([6, 7])
+    expect((await squads()).map((q) => q?.start)).toEqual([11, 11])
     await expect
       .poll(async () => (await state(h)).basin!.sites.slice(6, 8).map((p) => p.rescue?.side), {
         timeout: 27_000,
@@ -137,21 +159,11 @@ test('a lost race never confirms a different order from an open B or T preview',
   const { h, g } = await pair(browser, 100)
   try {
     await observe(h)
-    await fixture(
-      h,
-      `(${prepare.toString()})(battle)
-    for(const side of [0,1]){
-      const target=b.sites[7-side]
-      for(const [j,u] of b.units(side).slice(0,10).entries()){
-        u.x=target.x+(j%5)*14
-        u.y=target.y+Math.floor(j/5)*16
-        u.stun=30
-      }
-    }`,
-    )
+    await fixture(h, `(${prepare.toString()})(battle, true)`, seed)
     await fight(h, g)
     for (const p of [h, g]) {
       await p.keyboard.press('b')
+      await office(p, 'all').click()
       await office(p, 'explore').click()
     }
     await office(g, 'moreSquads').click()

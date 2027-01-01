@@ -147,72 +147,202 @@ function sail(g:Brush,color:string,...path:number[]){
     if(left<=right)rect(g,color,left,y,right-left+1,1)
   }
 }
-function wing(g:Brush,x:number,y:number,u:number,v:number,steelWing:boolean,far:boolean){
-  const joint=x+(u-x)*.57,arm=steelWing?steel:'#c0253b',lit=steelWing?white:flame
-  const shade=steelWing?(far?'#313965':'#375783'):(far?'#652340':'#95233c')
-  const trim=steelWing?(far?steel:silver):(far?'#ae2f42':'#ff9131')
-  const sign=far?1:-1
-  sail(g,shade,x,y,joint,v-3,u,v,u+sign*5,v+12)
-  let lastX=u+sign*5,lastY=v+12
-  for(let i=1;i<=4;i++){
-    const xx=u+(x-u)*i*.22+sign*5,yy=v+(y-v)*i*.24+12+i*2
-    const mx=(lastX+xx)/2-sign*3,my=(lastY+yy)/2-4
-    sail(g,shade,x,y,lastX,lastY,mx,my)
-    sail(g,shade,x,y,mx,my,xx,yy)
-    sail(g,trim,x,y-3,lastX,lastY-3,mx,my-2,xx,yy-3)
-    lastX=xx;lastY=yy
-  }
-  for(let i=1;i<=4;i++){
-    const xx=u+(x-u)*i*.22+sign*5,yy=v+(y-v)*i*.24+12+i*2
-    line(g,steelWing?3:2,arm,lit,x,y,xx,yy)
-    if(steelWing)stroke(g,ice,1,x,y-2,xx,yy-2)
-  }
-  line(g,5,arm,lit,x,y,joint,v-3,u,v,u+sign*5,v+12)
-  line(g,2,bronze,cream,joint,v-3,joint+4,v-10)
+
+const emberScale={
+  '#':ink,d:'#421c38',b:'#81203d',r:'#b92139',m:'#e53a29',h:'#ff772e',l:'#ffbc48',
+  o:'#a54228',g:'#ffad3e',y:'#ffe67f',w:cream,f:'#ffed40',e:'#ff6342',
 }
-function dragon(g:Brush,p:Livery,a:number,q:number,attack:boolean,metal:boolean){
-  const c=metal?slate:'#b3203b',l=metal?silver:'#ff6433'
-  const y=-25+round(sin(a)*3)-round(q*3)+(attack?5:0),flap=sin(a+.7)
-  const bone=metal?steel:'#e33136',shadow=metal?'#212646':'#641d34'
-  const tail=[-11,y,-25,y+4,-37,y+13,-46,y+10+sin(a)*8,-49,y+sin(a)*11]
-  line(g,6,c,l,...tail)
-  set(g,-54,y-5+sin(a)*11,['.....##..','....#yg#.','...#yygo#','..#ygogo#','.#oggggo#','#o#oo#oo#','..#g#..##','..##.....'],p)
-  wing(g,11,y-7,35,y-33+flap*15,metal,true)
+const forgeScale={
+  '#':ink,d:'#202749',b:'#334779',r:'#5378a6',m:'#81a9cc',h:'#b7e1f0',l:'#f3fffe',
+  o:'#2268a2',g:'#4fcde7',y:'#a3ffff',w:white,f:'#63fff1',e:'#25b7f6',
+}
+
+// Wing beats are independent of aim, attack and livery. Reuse the eight
+// poses per side and material even when a fresh rider sprite is needed.
+const wingFrames:HTMLCanvasElement[]=[]
+function wing(target:Brush,x:number,y:number,frame:number,metal:boolean,far:boolean){
+  const key=frame+(far?8:0)+(metal?16:0)
+  const base=far?5:49
+  if(!wingFrames[key]){
+    const g=canvas(54,84)
+    g.translate(base,58)
+    if(!far)g.scale(-1,1)
+    wingPose(g,frame*turn/8,metal,far)
+    wingFrames[key]=g.canvas
+  }
+  target.drawImage(wingFrames[key],x-base,y-58)
+}
+
+// The elbow leads the tips by part of a beat. Fan the fingers out from
+// the wrist and draw each taut membrane in two halves with a scalloped edge.
+function wingPose(g:Brush,a:number,metal:boolean,far:boolean){
+  const c=metal?forgeScale:emberScale
+  const flap=sin(a+.7),bend=sin(a+.2)
+  const lift=round(35-flap*(far?9:11)),reach=round((far?8:13)+flap*3)
+  const tip=round((far?27:41)-flap*2),drop=round(bend*6)-lift-(far?4:0)
+  const palm=[reach,-lift],elbow=[far?3:6,-round(lift*.47)]
+  const ends=far
+    ? [[tip,drop+12],[tip,drop+24],[tip-7,drop+32],[tip-18,drop+35],[0,0]]
+    : [[tip,drop+9],[tip+1,drop+23],[tip-7,drop+35],[tip-21,drop+40],[0,0]]
+  const light=metal?(far?'#537aa6':'#56d5e6'):(far?'#d13c39':'#ffb545')
+  const shade=metal?(far?'#293962':'#26518b'):(far?'#74223e':'#ab2340')
+  const mid=metal?(far?'#375789':'#2c8fc9'):(far?'#a32c40':'#fb5b2e')
+  const edge=[round((reach+tip)*.5)+1,-lift-2,tip-5,drop+3]
+  const arc=[[7,0],[5,4],[3,6],[0,8]]
+  sail(g,shade,...palm,...edge,...ends[0])
+  sail(g,shade,...palm,...elbow,0,0)
+  for(let i=0;i<4;i++){
+    const [u,v]=ends[i],[xx,yy]=ends[i+1]
+    const mx=round((u+xx)/2)-arc[i][0],my=round((v+yy)/2)-arc[i][1]
+    sail(g,mid,...palm,u,v,mx,my)
+    sail(g,shade,...palm,mx,my,xx,yy)
+    sail(g,light,round(reach*.45+u*.55),round(v*.55-lift*.45),u,v,mx,my)
+    stroke(g,ink,2,u,v,mx,my,xx,yy)
+  }
+  for(let i=1;i<=3;i++){
+    const [u,v]=ends[i]
+    const path=[...palm,round((reach+u)/2)+(metal?0:2),round((v-lift)/2)-(metal?0:2),u,v]
+    stroke(g,far?c.d:ink,4,...path)
+    stroke(g,metal?(far?c.r:c.h):(far?c.b:c.r),2,...path)
+    if(!far)stamp(g,['..###','.#wy#','#wyg#','#go#.','##...'],u-1,v-1,neutral)
+  }
+  const arm=[0,0,...elbow,...palm,...edge,...ends[0]]
+  stroke(g,ink,6,...arm)
+  stroke(g,far?c.b:c.r,4,...arm)
+  stroke(g,far?c.r:c.m,2,0,-1,elbow[0]-1,elbow[1],reach,-lift-1,edge[0],edge[1]-1,edge[2],edge[3],...ends[0])
+  if(!far)stroke(g,c.l,1,elbow[0]-2,elbow[1]-1,reach-1,-lift-2,edge[0],edge[1]-2)
+  stamp(g,['#hmr#..','.#hmr#.','.#rmrb#','..#brb#','...####'],tip-1,ends[0][1]-2,far?{...c,h:c.m,m:c.r,r:c.b}:c)
+  if(!far)stamp(g,[
+    '....##hh##....', '..##hllllh##..', '.#hhmmhhmmmh#.', '#hmmrmmmmmrrb#',
+    '#mmrrbrrmrrbb#', '.#rrbbrrbbbdb#','..#bbbbbbdd##.', '...########...',
+  ],-4,-3,c)
+  if(metal){
+    stroke(g,c.y,1,3,-2,elbow[0]+2,elbow[1],reach+1,-lift+2)
+    stamp(g,['..###..','.#wyg#.','#yg#go#','#w#f#o#','#og#go#','.#ogo#.','..###..'],reach-3,-lift-3,neutral)
+  }
+  stamp(g,[
+    '.......##','......#w#','.....#wy#','....#wy#.','...#wyg#.',
+    '..#yyg#..','.#ygg#...','#gggo#...','#oog#....','##.......',
+  ],reach-3,-lift-10,far?{...neutral,w:sun,y:bronze}:neutral)
+}
+
+function dragonHead(g:Brush,c:typeof emberScale,x:number,y:number,open:number){
+  stroke(g,ink,6,x,y,x+4,y+open+2)
+  stroke(g,c.b,4,x,y,x+4,y+open+2)
+  stamp(g,[
+    '..##################..','.#bbbbbbddddddddd##...','#bbbbbeeeeebbd###.....',
+    '#rbbeeeeebbd##........','.#bbdddd###...........','..#######.............',
+  ],x-2,y-1,c)
+  if(open)stroke(g,c.e,2,x+2,y+1,x+8,y+open)
+  stamp(g,[
+    '....##...#....##..','...#wy###w###wy##.','..#wyygggggyyyyg#.','.#yggoooggggggo#..',
+    '#mrrmmmmrrrrbb#...','#bbbbbbbbbbb##....','.###########......',
+  ],x-1,y+open,c)
+  stamp(g,[
+    '.........##.........................',
+    '##.......#w##.......................',
+    '#w##......#wy##.....................',
+    '#ww###....#wwyy###..................',
+    '.#wwyy####.#wyyygg##................',
+    '..#wwyyyyy###yyggoo##...............',
+    '...#yyggggggyggolllhh##.............',
+    '....##gggoooohhhhlhhmmh##...........',
+    '##....#ooohhhmmmmmrrmmmhm#..........',
+    '#wy####rrmmmmmhhhllllhhmmh#.....#...',
+    '.#wyyghhmmmhllllhhhhlllhhmh#...#w#..',
+    '....#ghmmmmrbbdrrhhlllhhmmmh###wy#..',
+    '...#hmmmrrbb######rrhhllhmmhhhygg##.',
+    '..#mrrrbrrmm#www#ff##rrmmmmmmmmhhmh#',
+    '.#brrbrrrmmmr#ff#fff##hhllhhmmmbbmm#',
+    '.##bbrmmhhlhrr######hmmmmmrrrmm##mr#',
+    '...##hhmmrrrbbrrrrmrrbbgggyyyyyyygb#',
+    '..#ymrrrbbbbbrrrrrrggyywwwwyyyyygo#.',
+    '.#wggo#dbrrrmmmrgoyww###yw###wy###..',
+    '#yg###.#dbbbbbbbbo#wy#..##...##.....',
+    '###.....#dddbbbb#..##...............',
+    '.........#######....................',
+  ],x-14,y-19,c)
+}
+
+function dragon(g:Brush,p:Livery,frame:number,q:number,attack:boolean,metal:boolean){
+  const a=frame*turn/8
+  const y=-25+round(sin(a)*3)-round(q*3)+(attack?5:0)
+  const c=metal?forgeScale:emberScale
+  const headX=26+(attack?6:0),hy=y-13-round(sin(a+1)*3)-round(6*q)+(attack?10:0)
+  const curl=round(sin(a)*11)
+  const bend=y+6+round(curl*.65)
+  const tail=[-18,y,-27,y+3,-35,y+10,-42,y+11,-48,bend,-49,y+curl]
+  const spines=[2,5,3+round(curl*.36)]
+  for(let i=0;i<spines.length;i++){
+    const x=-32-i*6,h=y+spines[i]
+    stamp(g,['..#...', '.#w#..', '.#yg#.', '#ygo#.', '#gbbb#'],x,h,neutral)
+  }
+  stroke(g,ink,6,...tail)
+  stroke(g,ink,10,...tail.slice(0,6))
+  stroke(g,c.b,8,...tail.slice(0,6))
+  stroke(g,c.r,4,...tail)
+  stroke(g,c.h,2,-24,y+1,-35,y+8,-42,y+10,-47,bend-1,-48,y+curl)
+  stamp(g,[
+    '..##.........','..#w#......#.','.#wy#....##y#','.#wyg####ygg#','#yygggooygg#.','#gmhmmmhhg#..',
+    '#hmmrrbmm#...','#rrb##br#....','#bb#..##.....','###..........',
+  ],-55,y+curl-7,c)
+  wing(g,9,y-7,frame,metal,true)
   for(const s of [-1,1]){
     const x=s*14,foot=round(y+15+sin(a+2*s)*3)
-    line(g,6,shadow,c,x,y,x-4,y+8,x-1,foot,x+3,foot)
-    for(let i=0;i<3;i++)stroke(g,cream,2,x-3+i*3,foot,x-4+i*3,foot+4)
+    stroke(g,ink,8,x,y,x-4,y+9,x,foot)
+    stroke(g,c.b,6,x,y,x-4,y+9,x,foot)
+    stroke(g,c.m,3,x-3,y+8,x+1,foot)
+    stamp(g,[
+      '.#hmmrr###..','#mmrhhmmmr#.','#rbmmbbmmm#.', '#bb#yg#ywyg#','.#gwg#wy#yg#','.#wg##w#.##.',
+      '.##..##.....',
+    ],x-5,foot-2,c)
   }
-  oval(g,ink,-2,y,24,12);oval(g,c,-2,y,22,10);oval(g,bone,0,y-2,20,7)
-  for(let i=0;i<6;i++){
-    const xx=i*5-5
-    line(g,2,bronze,metal?steel:sun,xx,y+2,xx+3,y+10)
+  oval(g,ink,-2,y,24,12)
+  oval(g,c.b,-2,y,23,11)
+  oval(g,c.r,-4,y-2,19,8)
+  stamp(g,[
+    '...#hhlhmmmrr....','#hhmmmrrbbrrmmh..','mmmbrrrmmhmmrrrb.','rrrmmhhrmmrbbrrrm',
+    'bmmrrbbrrrmmhhmmr','rrrbbrrmmhmmrrrbb','rbbrrmmrrrbbrrrmm','brrmmrrbbrrmmhhmr',
+    'rrrbbbrrmmmmmrrrb','bbbrrmmmmmrrbbrrr','rrmmrrrbbrrrmmrrb',
+  ],-21,y-7,c)
+  // Follow the moving jaw with the neck and the overlapping throat plates.
+  const neck=[10,y-1,16,y-2,headX-3,hy-1]
+  stroke(g,ink,16,...neck)
+  stroke(g,c.b,14,...neck)
+  stroke(g,c.r,11,...neck)
+  stroke(g,c.m,5,6,y-4,15,y-6,headX-5,hy-4)
+  stroke(g,c.h,2,8,y-6,14,y-7,headX-6,hy-6)
+  stamp(g,[
+    '..........hhhhmmr........','.....hhhhmmrrbbrrmmm.....','..mmmmmrrbbbrrmmhhmmr....',
+    'mmmrrrbbrrmmhhmmmrrrb....','rrbbrrrmmmrrrrbbbrrmmr...','bbrrmmrrbbbrrrrmmhhmrr...',
+    'rrrbbbbbrrrmmhhmmrrbb....','bbrrmmmmmrrrbbbbrrrmm....','rrrrrrrrrbbrrmmmmmrrb....',
+    'bbbbbbbbbrrrrrrrrbbb.....','..ddbbbbbbbbbbbbooogggoo.','....dddoooogggggoogygooo.',
+    '......ddoogyyygooooggo...','........ddooggoogooo.....','..........dddooooo.......',
+  ],-9,y-5,c)
+  for(let i=0;i<5;i++){
+    const t=i/5
+    const x=9+round((headX-9)*t),h=y+4+round((hy-y-5)*t)
+    stamp(g,['......yyygg#','....gyyyyg#.','..oggggggo#.','.ooooooo#...','bbdddd##....'],x,h,c)
   }
-  const jaw=metal?{...p,r:slate,a:silver,n:'#202652',g:'#49cbfc',o:'#255db9',y:white,b:steel}:p
-  const headX=26+(attack?6:0),hy=y-13-round(sin(a+1)*3)-round(6*q)+(attack?10:0)
-  line(g,16,shadow,bone,11,y+1,20,y-2,headX,hy)
-  for(let i=0;i<4;i++)line(g,2,bronze,sun,19+i*2,y+3-i*4,25+i*2,y+1-i*4)
+  stamp(g,[
+    '.###############.',
+    '#goyyyyyyggggggo#',
+    '#ygggooooooooogo#',
+    '#ogiiiiiittttigo#',
+    '.#giiiiiitttiigo#',
+    '.#giiiiiiittigo#.',
+    '..#giiiiiitigo#..',
+    '...#giiiiiigo#...',
+    '....#giiiigo#....',
+    '.....#giigo#.....',
+    '......#ggo#......',
+    '.......##........',
+  ],-13,y-8,p)
   scarf(g,p,1,y-18,a,14)
   g.save();g.translate(-4,y-9);g.scale(1.24,1.24);rider(g,p,0,0,a,!metal);g.restore()
-  wing(g,-12,y-5,-43,y-36+flap*13,metal,false)
-  set(g,headX-10,hy-16,[
-    '..###........###................','...#yw##......#w##..............','....#cyy###....#wg#.............',
-    '##...#cggo###..#ggo##...........','#w###.#oyynaa##oyggro#..........',
-    '.#ccy##oaraaarraorroo#..........','..#cggoarrrrrraaaarr##..........',
-    '...#orrrrraaagggggayyg##........','..#nrrraaa###yyyyrooooog#.......',
-    '..#aarrrn#yy###raaaaaggggo###...','...#ggrrn#wwyy#orraaarraaaaog#..',
-    '..#nrrgggn####nrrrraaaaraaaag#..','..#obnrrrrorrraaaraagggggnrag#..',
-    '...##nnrraaaaaoogggggyyyyyggg#..','...#y#noorrraayggggwwccccyyy#...',
-    '..#c##nnnnnnnn#ww#cc#c##w###....','..##..#ggooonn###.##.#..#.......',
-    '.......##ooogg#.................',
-  ],jaw)
-  const open=attack?5:round(q*3)
-  line(g,3,shadow,shadow,headX+3,hy-1,headX+3,hy+open+2)
-  if(attack){
-    stroke(g,ink,5,headX+4,hy+1,headX+14,hy+2)
-    stroke(g,metal?ice:flame,2,headX+4,hy+1,headX+15,hy+3)
-  }
-  set(g,headX-1,hy+open,['..##c###c###c###.', '.#onccccwwwwwcc#.', '#oogggooooogggo#.', '.##ryyyggggyyg#..','...###########...'],jaw)
+  wing(g,-12,y-5,frame,metal,false)
+  dragonHead(g,c,headX,hy,attack?5:round(q*3))
+  if(attack)stroke(g,metal?ice:flame,2,headX+4,hy+1,headX+15,hy+3)
   if(!metal){
     set(g,1,y-4,['...#gggo#...','..#ggyygo#..','..#yogggo#..','...#oggo#...','....#gg#....','.....##.....'],p)
     stroke(g,sun,1,3,y,13,y-2,25,hy+3)
@@ -554,7 +684,7 @@ function picture(k:Hybrid,tick:number,opts:Pose){
   const phase=frame*turn/8,q=charge/5,pace=opts.moving?1:0
   g.translate(72,100)
   switch(k){
-    case 'skyaxe':case 'ironwing':dragon(g,p,phase,q,attack,k==='ironwing');break
+    case 'skyaxe':case 'ironwing':dragon(g,p,frame,q,attack,k==='ironwing');break
     case 'thunder':case 'ironwolf':case 'blink':mount(g,p,phase,pace,q,attack,k);break
     case 'garden':garden(g,p,phase,pace,q,attack);break
     case 'steam':boiler(g,p,phase,pace,q,attack);break

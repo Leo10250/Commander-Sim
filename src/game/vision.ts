@@ -1,6 +1,8 @@
+import { homeCart } from './mountainRoad'
 import { wildPlaces, type WildState } from './wilderness'
 import { atlas } from './atlas'
 import { SETTLEMENTS } from './kingdom'
+import { siteOutput } from './siteYield'
 import { lightWatchfires,watchfires } from './beacons'
 import type { Basin } from './basin'
 import type { BasinView, Site, Structure, TeamView } from './content'
@@ -16,13 +18,16 @@ const digits = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_
 const index = (p:Vec) => p.x<0 || p.x>=FIELD.width || p.y<0 || p.y>=FIELD.height ? -1 :
   Math.floor(p.y/CELL)*COLS + Math.floor(p.x/CELL)
 const pack = (a:Uint8Array) => {
-  let data = ''
+  // Long empty runs between explored islands made /A+$/ rescan every
+  // suffix. Remember the last nonempty word during the existing pass.
+  let data = '', end = 1
   for(let i=0;i<N;i+=6){
     let word=0
     for(let j=0;j<6;j++) if(a[i+j])word|=1<<j
     data+=digits[word]
+    if(word)end=data.length
   }
-  return data.replace(/A+$/,'') || 'A'
+  return data.slice(0,end)
 }
 function illuminate(a:Uint8Array,p:Vec,radius:number){
   const cx = p.x/CELL-.5, cy=p.y/CELL-.5, r=radius/CELL
@@ -32,17 +37,19 @@ function illuminate(a:Uint8Array,p:Vec,radius:number){
     if(h>l)a.fill(2,y*COLS+l,y*COLS+h)
   }
 }
-function light(a:Uint8Array, v:BasinView, s:Side, hero:Unit|Vec & {hp:number}, units:readonly Unit[]){
+function light(a:Uint8Array, v:BasinView, s:Side, hero:Unit|Vec & {hp:number}, units:readonly Unit[], sim?:Basin){
   if(v.ford){
     illuminate(a,MID,1120)
     for(const r of v.ford.reserves)illuminate(a,r.center,390)
   }
   const t=v.teams[s]
-  if(s!==0 || v.journey?.founded!==false)illuminate(a,CAMPS[s],515)
+  const realms=s===0 ? v.journey?.realms ?? sim?.realms?.view() : undefined
+  const ownsTown=(id:number)=>v.frontier!.towns[id].owner===s && !realms?.otherTowns.includes(id)
+  if(s!==0 || v.journey?.founded!==false)illuminate(a,realms ? v.journey!.home : CAMPS[s],515)
   if(t.fires)watchfires().forEach((p,i)=>{if(t.fires!&(1<<i))illuminate(a,p,495)})
-  for(const town of v.frontier?.towns??[])if(town.owner===s)illuminate(a,town,475)
+  for(const town of v.frontier?.towns??[])if(ownsTown(town.id))illuminate(a,town,475)
   if(hero.hp)illuminate(a,hero,v.journey?560:480)
-  if(s===0&&v.journey?.harvest?.forge.ally){
+  if(s===0&&v.journey?.harvest?.forge.ally&&(!realms||!v.journey.harvest.partnerForge)){
     for(const m of v.journey.harvest.machines)if(m.ally&&m.hp)illuminate(a,m,m.role==='forge'?400:245)
   }
   const culture=v.journey?.heart
@@ -53,22 +60,32 @@ function light(a:Uint8Array, v:BasinView, s:Side, hero:Unit|Vec & {hp:number}, u
       if(l.pack[1]?.hp)illuminate(a,l.pack[1],220)
     }
     for(const w of culture.dragons.wings)if(w.owner===s&&w.hp)illuminate(a,w,335)
-    for(const m of culture.gardens.teams)if(v.frontier!.towns[m.town].owner===s)illuminate(a,m,265)
-    for(const g of culture.gardens.gardens)if(g.camp&&v.frontier!.towns[g.town].owner===s)illuminate(a,g.camp,225)
-    for(const m of culture.travelers)if(v.frontier!.towns[m.to].owner===s)illuminate(a,m,145)
+    for(const m of culture.gardens.teams)if(ownsTown(m.town))illuminate(a,m,265)
+    for(const g of culture.gardens.gardens)if(g.camp&&ownsTown(g.town))illuminate(a,g.camp,225)
+    for(const m of culture.travelers)if(ownsTown(m.to))illuminate(a,m,145)
   }
   const city=v.journey?.walking
-  if(s===0 && city?.ally && city.hp)illuminate(a,city,466)
+  if(s===0 && city?.ally && city.hp && (!realms||!city.partnerOwned))illuminate(a,city,466)
   if(s===0 && v.journey?.afterlife){
-    for(const t of v.journey.afterlife.bells)if(t.state==='free'||t.state==='bound')illuminate(a,t,380)
-    for(const m of v.journey.afterlife.allies)if(m.hp)illuminate(a,m,251)
+    for(const t of v.journey.afterlife.bells)if((t.state==='free'||t.state==='bound')&&
+      (!realms || t.captain===realms.captain))illuminate(a,t,380)
+    for(const m of v.journey.afterlife.allies)if(m.hp&&(!realms||m.undead.captain===realms.captain))illuminate(a,m,251)
   }
-  for(const site of v.sites)if(site.owner===s)illuminate(a,site,386)
-  for(const post of v.buildings)if(post.owner===s&&post.hp&&!post.vacant)
+  for(const [i,site] of v.sites.entries()){
+    if(site.owner!==s || realms?.otherTowns.some(id=>v.frontier!.towns[id].site===i))continue
+    // Captains share a side index. Only the current holder scouts from
+    // the flag, even if the other ruler earned the first capture.
+    if(realms && siteOutput(site.name) && !t.siteYields?.[i]?.work)continue
+    illuminate(a,site,386)
+  }
+  for(const [i,post] of v.buildings.entries())if(post.owner===s&&post.hp&&!post.vacant && !realms?.otherPosts.includes(i))
     illuminate(a,post,post.kind==='tower' && post.progress===1?572:285)
   // A column can have hundreds of soldiers sharing the same footprint.
   const seen=new Set<number>()
-  for(const u of units)if(u.hp){
+  const company=realms && new Set(v.journey?.company ?? sim?.units(0).filter(u=>u.hp && sim.realms!.mine(u)).map(u=>u.slot))
+  for(let i=0;i<units.length;i++){
+    const u=units[i]
+    if(!u.hp || (company && !company.has(i)))continue
     const scout=u.kind==='scout'||!!(u.group && t.squads[u.group-1]?.scout)
     const key=index(u)+(scout?N:0)
     if(seen.has(key))continue
@@ -82,6 +99,7 @@ export class Survey {
   known(p:Vec){return !!this.chart[index(p)]}
   live(p:Vec){return this.chart[index(p)]===2}
   refresh(b:Basin,s:Side){
+    if(!s && b.realms && !b.game.visitingPartner)b.game.withPartner(()=>b.survey[0].refresh(b,0))
     const a=this.chart,t=b.teams[s]
     // The founders know the road to Ashwick. Mark the terrain as memory
     // only, leaving today's owners and defenders for the expedition to find.
@@ -92,7 +110,8 @@ export class Survey {
     }
     for(let i=0;i<N;i++) if(a[i])a[i]=1
     if(!b.frontier)lightWatchfires(b,s)
-    light(a,b,s,b.game.heroes[s],b.units(s))
+    light(a,b,s,b.game.heroes[s],b.units(s),b)
+    if (!s && b.game.partner?.hp && !b.realms) illuminate(a,b.game.partner,560)
     const next=pack(a)
     if(!b.wandering(foe(s)) && this.live(CAMPS[foe(s)]) && t.sightedAt===undefined)t.sightedAt=b.game.tick
     if(next===this.encoded)return
@@ -128,6 +147,7 @@ export function sight(f:Frame, s:Side): Uint8Array {
     for(let j=0;j<6;j++)if(word&(1<<j))a[i*6+j]=1
   }
   light(a,f.basin,s,f.heroes[s],f.armies[s])
+  if (!s && f.partner?.hp && !f.basin.journey?.realms) illuminate(a,f.partner,560)
   reports(a,f.basin,s,f.tick)
   // In solo campaigns both courts learn a walled town's flag. Mark only
   // its map cell as distant intelligence. This grants no vision or XP.
@@ -150,8 +170,10 @@ function reports(a:Uint8Array,b:BasinView,s:Side,tick:number) {
     // Wagons we direct report danger around themselves without charting
     // the road permanently or granting exploration rewards.
     if(s===0 && b.journey.opening){
-      for(const w of v.wagons)if(w.requested)illuminate(a,w,155)
-      for(const w of b.journey.diaspora?.wagons??[])if(w.known && w.rescued)illuminate(a,w,155)
+      const seat=b.journey.realms?.captain
+      for(const w of v.wagons)if(w.requested&&(seat===undefined||seat===(w.requestedBy??0)))illuminate(a,w,155)
+      const road=b.journey.pass?.road,cart=road?.convoy&&homeCart(road)
+      if(cart&&(seat===undefined||seat===road!.convoy!.owner))illuminate(a,cart,155)
     }
     // The caller can see the charge without granting permanent discovery
     // or turning the tusker into a scout after it leaves the impact site.
@@ -188,11 +210,19 @@ export function targetSight(v:BasinView,s:Side) {
 export function liveSight(b:Basin,s:Side) {
   const cells=new Uint8Array(N), snapshot=b.snapshot()
   light(cells,snapshot,s,b.game.heroes[s],b.units(s))
+  if (!s && b.game.partner?.hp && !b.realms) illuminate(cells,b.game.partner,560)
   if(!b.game.soloGrowth || s===0)reports(cells,snapshot,s,b.game.tick)
   return (p:Vec)=>cells[index(p)]===2
 }
 export function visibility(f:Frame,s:Side,p:Vec):0|1|2{
   return (sight(f,s)[index(p)]??0) as 0|1|2
+}
+// Temporary wagon reports light up the map but never chart a supply source.
+export function exploredCell(data:string,p:Vec){
+  const i=index(p)
+  if(i<0||i>=data.length*6)return false
+  const word=digits.indexOf(data[Math.floor(i/6)])
+  return word>=0&&!!(word&(1<<(i%6)))
 }
 export const onChart=(t:TeamView,i:number)=>!!((t.surveyed??0)&(1<<i))
 
@@ -219,6 +249,7 @@ export class FieldIntel {
     const a=sight(f,s)
     projected.set(b,{seat:s,cells:a})
     const live=(p:Vec)=>a[index(p)]===2, e=foe(s)
+    const realms=s===0 ? b.journey?.realms : undefined
     // Word of a lost flag reaches the map and the order picker together.
     // Retain only the reported owner, never unseen defenders or progress.
     const lost=s===0?b.journey?.conquest?.lost:undefined
@@ -237,14 +268,15 @@ export class FieldIntel {
         guarded:false, prosperity:memory?.prosperity, spent:memory?.spent??false, inside:undefined, evacuation:undefined, rescue:memory?.rescue}
     })
     b.buildings=b.buildings.map((p,i)=>{
-      if(live(p)||p.owner===s)return this.posts[i]=p
+      if(live(p)||(p.owner===s && !realms?.otherPosts.includes(i)))return this.posts[i]=p
       const previous=this.posts[i]
       if(previous && previous.owner!==s && previous.serial===p.serial)return previous
       return {...p, x:-9999, y:-9999, hp:0, vacant:true}
     })
     const places=wildPlaces()
     b.wilderness=b.wilderness?.map((state,i)=>{
-      if(state.owner===s || (places[i] && live(places[i])))return this.wild[i]=state
+      if((state.owner===s && !realms?.otherWild.includes(i)) ||
+        (places[i] && live(places[i])))return this.wild[i]=state
       // Never disclose a distant fight through a missing marker or countdown.
       const last=this.wild[i]
       const owner=reportedOwner('wild',i)??last?.owner??-1
@@ -252,22 +284,25 @@ export class FieldIntel {
         {guards:0,claim:-1,owner,progress:0,at:0,trained:0}
     })
     if(b.journey && b.frontier){
-      const v=b.frontier
-      // Teachers can tell you whose flag flies at their destination.
-      // This does not reveal units, town defenses or the road itself.
-      const teachers=s===0&&b.journey.opening?b.journey.diaspora:undefined
+      const v=b.frontier, flag=b.journey.localFlag
+      const visibleFlag=(report:NonNullable<typeof flag>)=>{
+        const square=report.town===undefined?b.sites[report.site]:v.towns[report.town]
+        return !!square && live(square)
+      }
+      if(flag && !visibleFlag(flag))delete b.journey.localFlag
+      if(b.journey.companyFlags)b.journey.companyFlags=b.journey.companyFlags.filter(visibleFlag)
       v.towns=v.towns.map(t=>{
         if(live(t))return this.towns[t.id]=t
         const memory=this.towns[t.id]
         const loss=lost?.find(p=>p.town===t.id)
         if(loss)return this.towns[t.id]={...(memory??t),owner:loss.flag==='rival'?1:-1,orcs:loss.flag==='orc',danger:false,
           rank:memory?.rank??0,population:memory?.population??0}
-        const reported=teachers?.wagons.some(w=>w.known&&w.to===t.id)||
-          teachers?.houses.some(q=>q.destination===t.id)
-        return {...(memory??t),owner:reported?t.owner:memory?.owner??-1,orcs:reported?t.orcs:memory?.orcs,scorched:memory?.scorched,
+        return {...(memory??t),owner:memory?.owner??-1,orcs:memory?.orcs,scorched:memory?.scorched,
           rank:memory?.rank??0,population:memory?.population??0,danger:false}
       })
       v.wagons=v.wagons.filter(live)
+      if(realms)v.wagons=v.wagons.map(w=>w.requested&&realms.captain!==(w.requestedBy??0)?
+        {...w,bannerSeat:w.bannerSeat??w.requestedBy??0,requested:undefined,requestedBy:undefined,convoy:undefined}:w)
       v.folk=v.folk?.filter(live)
       if(v.horde)v.horde.packs=v.horde.packs.filter(live)
       if(v.escape && !live(v.escape.wagon))delete v.escape
@@ -279,9 +314,20 @@ export class FieldIntel {
     if(f.contacts)f.contacts=f.contacts.filter(live)
     f.releases=f.releases.filter(r=>live(r)||live({x:r.endX,y:r.endY}))
     for(const u of f.armies[e])if(!live(u)){u.hp=0;u.x=u.y=-9999;u.group=0}
+    if(realms) {
+      for(const i of b.journey!.partnerCompany??[]){
+        const u=f.armies[0][i]
+        if(u && !live(u)){u.hp=0;u.x=u.y=-9999;u.group=0}
+      }
+      const rival=f.partner
+      if(realms.mode==='war' && rival && !live(rival)){
+        rival.x=rival.y=-9999;rival.hp=rival.back=0;rival.slot=-1;rival.post=null
+      }
+    }
     const h=f.heroes[e]
     if(!live(h)){h.x=h.y=-9999;h.hp=0;h.back=0;h.slot=-1;h.post=null}
     const t=b.teams[e]
+    delete t.siteYields
     t.squads=[null,null,null]
     if(t.pin&&!live(t.pin))t.pin=null
     t.sailing=t.ferry=0

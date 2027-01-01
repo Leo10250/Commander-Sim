@@ -1,164 +1,148 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Battle } from '../src/game/battle'
-import { defaultPlan } from '../src/game/content'
+import { defaultPlan, type Scenario } from '../src/game/content'
 import { sendFieldOrder } from '../src/game/fieldCommand'
 import { dist2 } from '../src/game/model'
-import { coachTarget, hireTarget, previewLesson, receivingSquad, teacherRoute, teacherTarget, workshopYard, WORKSHOP_TICKS } from '../src/game/workshop'
+import { hireTarget, receivingSquad, trainingOptions, trainingTarget, workshopYard } from '../src/game/workshop'
+import { arms, type Hybrid } from '../src/game/diaspora'
+import { CampaignSave } from '../src/game/campaignSave'
+import { needs } from '../src/game/wealth'
 
 function field() {
-  const g = new Battle(40, 1, {
+  const scenario:Scenario = {
     seed: 351, growth: true, adventure: true, opening: true, plans: [defaultPlan(), defaultPlan()],
-  }, true)
-  const b = g.basin!, hero = g.heroes[0], j = b.journey!, o = j.opening!, guilds = j.guilds
-  const { towns, horde } = b.frontier!, home = towns[0], forge = towns.find(t => t.site === 4)!
+  }
+  const g = new Battle(40, 1, scenario, true), save = new CampaignSave(g,scenario)
+  const b = g.basin!, hero = g.heroes[0], j = b.journey!, guilds = j.guilds
+  const { towns } = b.frontier!, home = towns[0], forge = towns.find(t => t.site === 4)!
   const advance = (n: number) => { for (let i = 0; i < n; i++) g.advance() }
   const square = (t: typeof home) => Object.assign(hero, {x:t.x,y:t.y})
-  const step = (n: number) => {
-    for (let i = 0; i < n; i++) {
-      g.tick += 2
-      guilds.advance()
-    }
-  }
-  return { g, b, hero, j, o, guilds, towns, horde, home, forge, advance, square, step }
+  return { g, b, j, guilds, home, forge, advance, square, save }
 }
 
-test('A real defense offers a teacher. Her wagon must reach the forge before the first deliberate hire.', () => {
-  const { b, hero, j, o, guilds, towns, horde, home, advance, square } = field()
+test('First pledge opens every specialty with no construction or travel, and keeps the normal volunteer', () => {
+  const { b, j, guilds, home, advance, square } = field()
   advance(6)
   square(home)
-  for (const m of b.wild.militia(home.wild)) b.wild.damage(m, 3000, 0, true, true)
+  for(const m of b.wild.militia(home.wild))b.wild.damage(m,3000,0,true,true)
   j.win(home)
   assert.ok(j.found())
-  advance(18)
-  assert.ok(o.build('tower'))
-  advance(360)
-  for (const m of b.creatures) if (m.hp && horde!.destination(m) === home.id) b.wild.damage(m, 3000, 0, true, true)
-  advance(130)
-  assert.equal(o.result, 'saved')
-  const cart = guilds.view.wagons.find(w => w.waiting)!
-  const dest = towns[cart.to]
-  assert.ok(dist2(hero, cart) < 132**2)
-  assert.equal(cart.leader, 'Suri')
-  assert.equal(dest.culture, 'forge')
-  const lesson = previewLesson(dest, cart.craft, guilds.house(dest.id))
-  assert.equal(lesson.role, 'ironwing')
-  assert.ok(!lesson.known && !lesson.hostile)
-  guilds.act(false, teacherTarget(cart, dest, guilds.house(dest.id)))
-  assert.ok(!cart.waiting && !cart.guided && cart.rescued)
-  assert.ok(!guilds.house(dest.id)?.crafts.includes('dragon'))
-  for (let i = 0; i < 15 && guilds.view.wagons.includes(cart); i++) advance(100)
-  assert.ok(!guilds.view.wagons.includes(cart))
-  const q = guilds.house(dest.id)!
-  assert.equal(q.unit, 'ironwing')
-  assert.ok(!q.established && q.routes?.some(r => r.wagon === cart.id && r.leader === 'Suri'))
-  assert.ok(q.unload && dist2(cart,q.unload) === 0)
-  // Blackthorn can come under attack while the teacher is on her way.
-  square(dest)
-  advance(28)
-  for (const m of b.creatures) if (m.hp && dist2(m, dest) < 410**2) b.wild.damage(m, 3000, 0, true, true)
-  advance(150)
-  assert.equal(j.town, dest.id)
-  assert.ok(j.found())
-  advance(WORKSHOP_TICKS + 10)
-  assert.ok(q.established && !q.unload)
-  assert.ok(!guilds.view.members.some(k => k.side === 0 && k.kind === 'ironwing'))
-  guilds.act(false, hireTarget(q, 0))
-  const k = guilds.view.members.find(k => k.side === 0 && k.kind === 'ironwing')!
-  assert.equal(k.leader, cart.leader)
-  assert.equal(k.craft, 'dragon')
-  assert.ok(dist2(guilds.body(k)!, workshopYard(dest)) < 64**2)
-  const results = j.reports.flatMap(e => e.kind === 'lesson' && e.wagon === cart.id ? [e.step] : [])
-  assert.deepEqual(results, ['offered','arrived','ready'])
-  assert.ok(j.reports.some(e => e.kind === 'hire' && e.name === cart.leader && !e.auto && e.role === 'ironwing' && !e.squad))
-})
-
-test('Spontaneous duplicate arrivals retain both trips. A different craft invalidates a teacher offer.', () => {
-  const { b, guilds, j, forge, towns, square, step } = field()
-  square(forge)
-  b.land.occupy(forge.site, 0)
-  forge.owner = 0
-  const first = guilds.send(forge, 'dragon', forge.id, undefined, 'Anya')!
-  step(2)
-  const q = guilds.house(forge.id)!
-  const start = q.arrived
-  const second = guilds.send(forge, 'dragon', forge.id, undefined, 'Bram')!
-  step(2)
-  assert.equal(q.arrived, start)
-  assert.deepEqual(q.routes?.map(r => r.wagon), [first.id,second.id])
-  assert.equal(q.legacy, first.leader)
-  assert.ok(j.reports.some(e => e.kind === 'lesson' && e.step === 'arrived' && e.name === second.leader && e.known))
-  q.established = 1
-  const offer = () => {
-    const to = teacherRoute(towns, guilds.view.houses, forge, q.crafts[0], t => j.unliving.occupied(t))!
-    return coachTarget(q,to,guilds.house(to.id))
+  advance(12)
+  const q=guilds.house(home.id)!
+  assert.ok(q.established&&q.known&&!j.opening!.project)
+  assert.equal(needs[q.unit],j.wealth.stores[home.id].specialty)
+  assert.equal(q.made,0)
+  assert.equal(j.followers,1)
+  assert.equal('wagons' in guilds.view,false)
+  for(const role of Object.keys(arms) as Hybrid[]){
+    assert.deepEqual([q.unit,...trainingOptions(home,q)].sort(),Object.keys(arms).sort())
+    if(role!==q.unit)guilds.act(false,trainingTarget(q,role))
+    assert.equal(q.unit,role)
   }
-  const old = offer()
-  guilds.receive(forge, 'wolf', 'Cora')
-  assert.equal(q.unit, 'ironwing')
-  guilds.act(true, old)
-  assert.ok(!guilds.view.wagons.some(w => w.guided))
-  guilds.act(true, offer())
-  const coach = guilds.view.wagons.find(w => w.guided)!
-  assert.equal(coach.craft, 'wolf')
-  assert.equal(coach.leader, 'Cora')
+  assert.equal(q.made,0)
 })
 
-test('Guiding preserves the planned road. A change of rulers stops a dispatched teacher until new orders.', () => {
-  const { guilds, j, forge, hero, square, towns, step } = field()
-  const w = guilds.send(hero, 'spirit', forge.id, undefined, 'Edda')!
-  guilds.act(true, 'guilds:lead:' + w.id)
-  assert.ok(w.guided)
-  const planned = teacherTarget(w, forge)
-  const orchard = towns[1]
-  square(orchard)
-  // The original destination remains selectable in another town.
-  guilds.act(true, planned)
-  assert.ok(!w.guided && w.to === forge.id)
-  forge.orcs = true
-  Object.assign(w, {x:forge.x-130, y:forge.y})
-  step(12)
-  assert.ok(w.held && !guilds.house(forge.id))
-  assert.equal(j.reports.filter(e => e.kind === 'lesson' && e.step === 'held').length, 1)
-  square(forge)
-  Object.assign(hero, {x:w.x, y:w.y})
-  guilds.act(false, planned)
-  assert.ok(w.held)
-  assert.equal(j.reports.at(-1)?.kind, 'changed')
-  guilds.act(true, 'guilds:lead:' + w.id)
-  square(orchard)
-  guilds.act(true, teacherTarget(w, orchard))
-  assert.equal(w.to, orchard.id)
-  assert.ok(!guilds.house(orchard.id))
-  Object.assign(w, {x:orchard.x, y:orchard.y})
-  step(12)
-  assert.equal(guilds.house(orchard.id)?.unit, 'mercy')
-  assert.ok(!guilds.house(forge.id))
-})
-
-test('A hostile lesson needs a fresh confirmation. Losing the wagon loses the lesson.', () => {
-  const { guilds, j, g, hero, forge, step } = field()
-  const w = guilds.send(hero, 'mirror', forge.id, undefined, 'Uma')!
-  const safe = teacherTarget(w, forge)
-  forge.orcs = true
-  guilds.act(false, safe)
-  assert.equal(j.reports.at(-1)?.kind, 'changed')
-  assert.ok(!w.rescued)
-  guilds.act(false, teacherTarget(w, forge))
-  assert.ok(w.rescued)
-  g.tick = 28
-  j.unliving.spawn('ghoul', w, 0, true)
-  step(1)
-  assert.equal(w.hp, 130)
-  const foe = j.unliving.spawn('ghoul', w, 0)
-  for (let i=0; i<10; i++) {
-    Object.assign(foe, {x:w.x,y:w.y})
-    g.tick += 28
-    step(1)
+test('All twelve designs train real units and share exactly two free hires, then use local goods',()=>{
+  const {g,b,j,guilds,forge}=field()
+  b.land.occupy(forge.site,0)
+  forge.owner=0
+  const q=guilds.open(forge)!,store=j.wealth.stores[forge.id]
+  for(const [index,role] of (Object.keys(arms) as Hybrid[]).entries()){
+    g.tick=q.call??0
+    if(q.unit!==role)guilds.act(false,trainingTarget(q,role))
+    const good=needs[role]
+    store.stock={[good]:1}
+    guilds.act(false,hireTarget(q,0))
+    const unit=b.units(0)[index]
+    assert.ok(unit.hp)
+    assert.equal(guilds.member(unit)?.kind,role)
+    assert.equal(unit.kind,arms[role])
+    assert.equal(q.made,index+1)
+    assert.equal(store.stock[good]??0,index<2?1:0)
   }
-  assert.ok(!guilds.view.wagons.includes(w))
-  assert.ok(!guilds.house(forge.id))
-  assert.deepEqual(j.reports.flatMap(e => e.kind === 'lesson' && e.wagon === w.id ? [e.step] : []), ['ambushed','lost'])
+  assert.equal(j.followers,12)
+})
+
+test('Remote orders use only the selected town, even with a closer town and stale duplicate requests',()=>{
+  const {g,b,j,guilds,home,forge,square}=field()
+  b.wilderness[home.wild].owner=home.owner=0
+  home.orcs=false
+  b.land.occupy(forge.site,0)
+  forge.owner=0
+  square(home)
+  const near=guilds.open(home)!,q=guilds.open(forge)!
+  assert.ok(dist2(home,forge)>500**2)
+  const local=j.wealth.stores[home.id].stock,remote=j.wealth.stores[forge.id].stock
+  local.scrap=3
+  remote.scrap=2
+  q.made=2
+  guilds.act(false,trainingTarget(q,'ironwing'))
+  const order=hireTarget(q,0)
+  guilds.act(false,order)
+  guilds.act(false,order)
+  const k=guilds.view.members.find(k=>k.town===forge.id&&k.side===0)!
+  assert.equal(k.kind,'ironwing')
+  assert.ok(dist2(guilds.body(k)!,workshopYard(forge))<64**2)
+  assert.deepEqual([near.made,q.made,local.scrap,remote.scrap],[0,3,3,1])
+  assert.equal(j.reports.filter(e=>e.kind==='hire').length,1)
+  g.tick=q.call!
+  guilds.act(false,order)
+  assert.equal(q.made,3)
+  const next=hireTarget(q,0)
+  b.land.occupy(forge.site,1)
+  guilds.act(false,next)
+  assert.equal(q.made,3)
+  assert.equal(remote.scrap,1)
+})
+
+test('New towns do not issue a second levy, and shipments and refugee families never switch a town',()=>{
+  const {g,b,j,guilds,home,forge}=field()
+  b.land.occupy(forge.site,0)
+  forge.owner=0
+  j.founded=true
+  const q=guilds.open(forge)!
+  const store=j.wealth.stores[forge.id].stock
+  store.storm=1
+  g.tick=1200
+  guilds.advance()
+  assert.equal(q.made,0)
+  assert.equal(q.unit,'ironwolf')
+  j.nations.deliver(forge.id,'storm',home.id)
+  guilds.refugees(forge,home,true,{craft:'dragon'})
+  guilds.act(true,'guilds:lead:1')
+  guilds.act(false,'guilds:send:1')
+  assert.deepEqual([q.made,q.unit,store.storm],[0,'ironwolf',2])
+  assert.ok(q.established)
+})
+
+test('Legacy training queues and specialists survive a save while obsolete orders and roads disappear',async()=>{
+  const {b,save,j,guilds,home,forge}=field()
+  b.land.occupy(forge.site,0)
+  forge.owner=0
+  const q=guilds.receive(forge,'storm','Nora')
+  Object.assign(q,{made:4,call:878,lessons:2,mastery:{ironwing:3},destination:2,depart:36,unload:{x:8,y:1}})
+  Object.assign(q.routes![0],{wagon:1})
+  b.wilderness[home.wild].owner=home.owner=0
+  home.orcs=false
+  Object.assign(guilds.view,{wagons:[{id:1,guided:true}],trail:{x:0,y:1},focus:2,last:{what:'guiding'}})
+  Object.assign(guilds,{offered:true,sources:new Set([1]),captain:new WeakMap()})
+  Object.assign(j.reports,[
+    {kind:'teacher',wagon:1},{kind:'lesson',step:'offered'},{kind:'changed',hireIssue:'teacher'},
+    {kind:'lesson',step:'switched'},{kind:'shipment',town:0}
+  ])
+  const client={intel:{},feed:{}}
+  const restored=(await CampaignSave.read(await save.write(client))).save
+  for(const snapshot of [restored,(await CampaignSave.read(await restored.write(client))).save]){
+    const next=snapshot.battle.basin!.journey!,v=next.guilds.view,school=next.guilds.house(forge.id)!
+    assert.deepEqual(next.reports.map(e=>e.kind),['lesson','shipment'])
+    assert.equal(trainingOptions(forge,school).length,11)
+    assert.deepEqual([school.unit,school.made,school.call,school.lessons,school.mastery?.ironwing],['thunder',4,878,2,3])
+    assert.ok(school.established&&next.guilds.house(home.id)?.established)
+    assert.equal(school.routes![0].leader,'Nora')
+    assert.ok(!('wagon'in school.routes![0])&&!('destination'in school)&&!('unload'in school))
+    assert.ok(!('wagons'in v)&&!('trail'in v)&&!('focus'in v)&&!v.last)
+  }
 })
 
 test('A squad order invalidates an old hire preview. Only the confirmed workshop consumes stock.', () => {
@@ -172,8 +156,6 @@ test('A squad order invalidates an old hire preview. Only the confirmed workshop
   const supply = j.nations.view.stores[forge.id].stock
   supply.fruit = 1
   const old = hireTarget(q, 0)
-  const w = guilds.send(forge, 'wolf', 1)!
-  guilds.act(true, 'guilds:lead:' + w.id)
   assert.ok(j.join(forge, 'archer'))
   const squad = sendFieldOrder(b, 0, [0], {x:forge.x,y:forge.y,mission:'guard',site:forge.site,post:-1})
   assert.equal(squad, 1)
@@ -183,14 +165,14 @@ test('A squad order invalidates an old hire preview. Only the confirmed workshop
   assert.ok(!guilds.view.members.some(k => k.kind === 'mercy'))
   assert.equal(supply.fruit, 1)
   guilds.act(false, hireTarget(q, group))
-  assert.ok(!supply.fruit && w.guided)
+  assert.ok(!supply.fruit)
   const k = guilds.view.members.find(k => k.kind === 'mercy')!
   assert.equal(b.units(0)[k.soldier!].group, group)
   const hire = j.reports.at(-1)
   assert.ok(hire?.kind === 'hire' && hire.squad === group && hire.cost === 'fruit')
 })
 
-test('First piercing fire reports actual targets once and retains the original teacher', () => {
+test('First piercing fire reports actual targets once and retains the original instructor', () => {
   const { g, b, j, guilds, forge, square } = field()
   square(forge)
   b.land.occupy(forge.site, 0)

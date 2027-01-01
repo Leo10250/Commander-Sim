@@ -189,7 +189,7 @@ function guidance(f:Frame){
   const h=f.heroes[0],j=f.basin?.journey,w=j?.wealth,r=w?.riches
   if(!r||!j||!w||!h.hp||h.back||w.trial&&w.trial!=='treasure')return
   const a=r.fletcher
-  if(a){
+  if(a&&j.relic?.bow.holder==='you'){
     const t=f.basin!.frontier!.towns[a.town]
     if(t&&dist2(h,t)>265**2)return {to:t,color:'#8ef8ff',text:say('Teach the fletcher at ','向制箭师传授冰川弓艺 · ')+townName(t)}
   }
@@ -285,6 +285,10 @@ export function richesHint(f:Frame):string[]|undefined{
   for(const s of r.fields)if(dist2(h,s)<188**2&&visibility(f,0,s)===2){
     const t=v.frontier!.towns[s.town]
     if(s.sealed!==undefined)return [goodName(s.good)+' · '+say('Open the chest to free the miner','打开宝箱，解救被冰封的矿工')]
+    if((s.pickedUntil??0)>f.tick){
+      const left=Math.ceil((s.pickedUntil!-f.tick)/60)
+      return [goodName(s.good),say('Gather again in '+left+'s',left+' 秒后可再采集')]
+    }
     return [locality(s,zh)+' · '+goodName(s.good)+' → '+townName(t),t.danger?say('Workers have fled the fighting','工人已撤离战场'):
       s.load?say('A shipment is on the way','货物正在运送中'):say('Workers gather here','工人在此采集')]
   }

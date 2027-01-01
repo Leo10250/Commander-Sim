@@ -1,7 +1,11 @@
 import './expedition.css'
 import { townName } from './frontierText'
+import { requirementText } from './capture'
+import { marchRequirement } from '../game/flagRules'
 import { visibility } from '../game/vision'
 import { thumbnail } from './scenery'
+import { localSeat, playerColor, postSeat, siteSeat } from './playerColors'
+import { squadSeat } from './standards'
 import { fieldName, localActivity, reward, travel } from './expedition'
 import { landingPost } from '../game/ferry'
 import { tactics, type TacticalPreview } from '../tactics'
@@ -74,6 +78,11 @@ export function squadMarkup() {
     </footer>
   </section>`
 }
+export function squadMission(f:Frame,s:Side,q:Dispatch) {
+  const v=f.basin!
+  return !s && q.mission!=='return' && marchRequirement(v,q.site,v.teams[s].ground)
+    ? say('Rally','集结') : missionName(q.mission)
+}
 export function squadTarget(f: Frame, s: Side, q: TacticalPreview['goal']) {
   if (q.mission === 'return') return t('commander')
   if ('searching' in q && q.searching)return say('Market road','集市之路')
@@ -98,14 +107,17 @@ function showTarget(el: Element, f: Frame, s: Side, p: TacticalPreview) {
       : site?.rescue
         ? 'releasedWagon'
         : (site?.name ?? post?.kind ?? (home !== undefined ? 'capital' : undefined))
-  const side = site?.owner ?? post?.owner ?? home ?? -1,
+  const owner = site?.owner ?? post?.owner ?? home ?? -1,
+    side = f.partner && owner===0 && visibility(f,s,goal)!==2 ? -1 : owner,
     era = side === -1 ? 0 : v.teams[side].era
+  const seat = !f.partner || side!==0 ? undefined :
+    !v.journey?.realms ? 'shared' : site ? siteSeat(v,goal.site) : post ? postSeat(v,goal.post) : localSeat(f)
   const icon = el.children[0] as HTMLElement,
-    key = art + '/' + side + '/' + era
+    key = art + '/' + side + '/' + era + '/' + seat
   if (icon.dataset.sprite !== key) {
     icon.dataset.sprite = key
     icon.hidden = !art
-    icon.innerHTML = art ? thumbnail(art, side, era) : ''
+    icon.innerHTML = art ? thumbnail(art, side, era,null,seat) : ''
   }
   write(el.children[1], goal.mission === 'return' ? say('To commander', '返回统帅身边') : squadTarget(f, s, goal))
 }
@@ -129,6 +141,7 @@ export function missionOutcome(p: TacticalPreview) {
       '目标被毁或' + delay + '秒后兵力≤' + limit + '时归队',
     )
   }
+  if (p.requirement) return requirementText(p.requirement)
   if (p.goal.site >= 0 && p.goal.mission !== 'guard')
     return say('Take the flag, then guard', '占领旗帜后驻守')
   if (p.goal.mission === 'siege') return say('Break the wall, then guard', '攻破后驻守')
@@ -144,7 +157,7 @@ export function squadNews(f: Frame, s: Side, news: SquadNews) {
         ? team.ferry > 0
           ? say('Boarding · Hold ferry', '登船中 · 守住渡口')
           : join(say('To pier', '前往码头'), say('Party ', '小队 ') + squad.left)
-        : join(missionName(squad.mission), squadTarget(f, s, squad))
+        : join(squadMission(f,s,squad), squadTarget(f, s, squad))
       : news.event === 'overrun' && squad?.scout
         ? say('Scouts intercepted · Retreating', '侦察队遇袭 · 正在撤退')
         : say(...reports[news.event])
@@ -163,6 +176,19 @@ export function retreatText(q: Dispatch) {
 
 const write = (e: Element, text: string) => {
   if (e.textContent !== text) e.textContent = text
+}
+function tintSquad(el:HTMLElement,seat?:Side){
+  if(seat===undefined){
+    if(el.dataset.squadSeat===undefined)return
+    delete el.dataset.squadSeat
+    el.style.removeProperty('--squad-ink')
+    el.style.removeProperty('--squad-base')
+    return
+  }
+  if(el.dataset.squadSeat===String(seat))return
+  el.dataset.squadSeat=String(seat)
+  el.style.setProperty('--squad-ink',playerColor(seat).ink)
+  el.style.setProperty('--squad-base',playerColor(seat).base)
 }
 export class SquadHud {
   private status: HTMLElement[]
@@ -190,15 +216,16 @@ export class SquadHud {
     tactics.refresh(f, s)
     const p = tactics.preview
     this.root.classList.toggle('commanding', !!p)
-    this.preview.hidden = !p
+    this.preview.toggleAttribute('hidden', !p)
     const aiming = !!p && !tactics.sticky
     this.preview.classList.toggle('aiming', aiming)
     ;(this.button.parentElement as HTMLButtonElement).disabled = !!p && !!tactics.blocked
     write(this.button, p ? say('Confirm', '确认命令') : say('Squads', '小队'))
     for (const [i, e] of this.status.entries()) {
       const q = t1.squads[i]
-      e.hidden = !q && (!p || !tactics.more)
+      e.toggleAttribute('hidden', !q && (!p || !tactics.more))
       if (e.hidden) continue
+      tintSquad(e,squadSeat(f,i+1))
       e.classList.toggle('chosen', p?.id === i + 1)
       const low = q && retreatWarning(q, f.tick)
       e.classList.toggle('danger', !!low || q?.state === 'combat')
@@ -231,7 +258,7 @@ export class SquadHud {
       )
       write(e.children[2], q ? q.left + '/' + q.start : '＋')
       const warning = q && low ? retreatText(q) : ''
-      e.title = q ? join(q.scout ? say('Scouts', '侦察队') : missionName(q.mission), goal || squadTarget(f, s, q), squadState(q.state), warning) : ''
+      e.title = q ? join(q.scout ? say('Scouts', '侦察队') : squadMission(f,s,q), goal || squadTarget(f, s, q), squadState(q.state), warning) : ''
       e.setAttribute(
         'aria-label',
         t('squad') +
@@ -240,22 +267,29 @@ export class SquadHud {
           (sailing
             ? ' ' + t('sail') + ' · ' + goal
             : q
-              ? ' ' + (q.scout ? say('Scouts', '侦察队') : missionName(q.mission)) + ' ' + squadTarget(f, s, q)
+              ? ' ' + (q.scout ? say('Scouts', '侦察队') : squadMission(f,s,q)) + ' ' + squadTarget(f, s, q)
               : '') +
           (warning ? ' · ' + warning : ''),
       )
     }
     const news = t1.squadNews
     const raidReport = news && (news.event === 'sacked' || news.event === 'raided')
-    this.note.hidden = !!p || !news || f.tick - news.at > (raidReport ? 290 : 195)
-    if (!this.note.hidden && news) write(this.note, squadNews(f, s, news))
+    this.note.toggleAttribute('hidden', !!p || !news || f.tick - news.at > (raidReport ? 290 : 195))
+    if (!this.note.hidden && news) {
+      // A report outlives a disbanded squad. A recycled number does not
+      // tell us who commanded the previous formation.
+      const q=t1.squads[news.id-1]
+      tintSquad(this.note,q&&q.ordered<=news.at?squadSeat(f,news.id):undefined)
+      write(this.note, squadNews(f, s, news))
+    }
     if (!p) return
     const [header, goal, size, effect, options, alert, footer] = this.preview.children
+    tintSquad(this.preview,squadSeat(f,p.id))
     const recall = p.goal.mission === 'return',
       increase = p.op === 'reinforce'
     const adding = (!p.existing || increase) && !p.order.scout
     const warn = p.ground < p.needed
-    const title = p.order.scout ? say('Scout', '侦察') : increase ? say('Reinforce', '增援') : missionName(p.goal.mission)
+    const title = p.order.scout ? say('Scout', '侦察') : increase ? say('Reinforce', '增援') : p.requirement ? say('Rally','集结') : missionName(p.goal.mission)
     const selected = t1.squads[p.id - 1]
     const site = p.goal.site
     const block = tactics.blocked
@@ -281,7 +315,8 @@ export class SquadHud {
     write(composition, squadComposition(p) || t('noSquad'))
     write(flight, join(p.order.scout ? say('Wide vision', '广阔视野') : travel(p), p.remaining + say(' stay with main force', ' 人留在主力')))
     write(job, missionOutcome(p))
-    const detail = site < 0 || visibility(f,s,p.goal) !== 2 ? '' : localActivity(f, s, site) || reward(f, s, site).benefit
+    const bonus = site >= 0 && visibility(f,s,p.goal) === 2 ? reward(f, s, site) : undefined
+    const detail = bonus ? localActivity(f, s, site) || bonus.production || bonus.benefit : ''
     write(hint, detail)
     ;(hint as HTMLElement).hidden = !detail
     ;(options as HTMLElement).hidden = !tactics.more

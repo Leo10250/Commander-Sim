@@ -3,7 +3,7 @@ import test from 'node:test'
 import type { Bell, Grave } from '../src/game/afterlife'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
-import { HERO_HP, dist2 } from '../src/game/model'
+import { HERO_HP, STEP, dist2 } from '../src/game/model'
 
 function court(){
   const g=new Battle(40,1,{seed:351,growth:true,adventure:true,plans:[defaultPlan(),defaultPlan()]},true)
@@ -19,6 +19,8 @@ function court(){
   function bell(state:Bell['state'],town=0){
     const t=b.frontier!.towns[town]
     t.owner=0
+    if(t.site>=0)b.sites[t.site].owner=0
+    else Object.assign(b.wilderness[t.wild],{owner:0,guards:0})
     const p:Bell={state,town,x:t.x,y:t.y,id:100+town,level:1,at:g.tick,known:true,bones:0,souls:0}
     bells.push(p)
     c.conquer(p)
@@ -116,10 +118,77 @@ test('Two traditions can coexist. Losing one sanctuary leaves the sovereign a re
   assert.equal(h.hp,HERO_HP)
   assert.equal(h.life,life+1)
   assert.ok(!h.back && h.slot===-1 && dist2(h,refuge)<125**2)
+  assert.equal(h.x,refuge.x)
+  assert.equal(h.y,refuge.y+72)
+  assert.equal(h.invuln,3)
+  assert.equal(v.nextLife,g.tick+3600)
   assert.equal(v.sanctuary,refuge.id)
   h.hp=0
   assert.ok(!c.rebirth(h))
   v.nextLife=0
   refuge.state='black'
   assert.ok(!c.rebirth(h))
+})
+
+test('The crown keeps the same bell but skirts a patrol covering the usual landing',()=>{
+  const {g,b,h,v,bell,dead}=court()
+  v.raised=17
+  const home=bell('bound',1)
+  const enemy=b.wild.roamer('invader',{x:home.x,y:home.y+250},610)
+  h.hp=0
+  g.advance()
+  assert.ok(h.hp && !h.back && dist2(h,home)<=145**2)
+  assert.ok(dist2(h,enemy)>=226**2 && b.supply.clear(0,h))
+  const cue=dead.view.cues.find(q=>q.kind==='return')!
+  assert.equal(cue.tx,h.x)
+  assert.equal(cue.ty,h.y)
+})
+
+test('A surrounded sanctuary sends the sovereign to another held bell before an ordinary retreat',()=>{
+  const {g,h,v,bell}=court()
+  v.raised=14
+  const refuge=bell('free')
+  const home=bell('bound',1)
+  Object.assign(g.heroes[1],{x:home.x,y:home.y})
+  h.hp=0
+  g.advance()
+  assert.ok(!h.back && h.hp===HERO_HP && h.invuln===3)
+  assert.equal(h.x,refuge.x)
+  assert.equal(h.y,refuge.y+72)
+})
+
+test('A town flag alone cannot bypass its guards when every bell is under siege',()=>{
+  const {g,b,h,v,bell}=court()
+  v.raised=14
+  const guarded=bell('free')
+  Object.assign(b.wilderness[b.frontier!.towns[guarded.town].wild],{owner:-1,guards:4})
+  const home=bell('bound',1)
+  const enemy=b.wild.roamer('invader',home,610)
+  h.hp=0
+  g.advance()
+  assert.ok(!h.back && h.slot===-1 && h.hp===HERO_HP && h.invuln===3)
+  assert.ok(dist2(h,guarded)>=240**2 && dist2(h,enemy)>=226**2 && b.supply.clear(0,h))
+  assert.equal(v.nextLife,g.tick+3600)
+})
+
+test('An exhausted search falls back to the ordinary wait without spending a crown charge',()=>{
+  const {g,b,h,v,bell,dead}=court()
+  v.raised=17
+  bell('free')
+  const clear=b.supply.clear
+  b.supply.clear=()=>false
+  h.hp=0
+  g.advance()
+  const life=h.life
+  h.back=STEP
+  g.advance()
+  assert.ok(!h.hp && h.back>0)
+  assert.equal(h.life,life)
+  assert.equal(v.nextLife,0)
+  assert.ok(!dead.view.cues.some(q=>q.kind==='return'))
+  b.supply.clear=clear
+  h.back=STEP
+  g.advance()
+  assert.ok(h.hp && !h.back && b.supply.clear(0,h))
+  assert.equal(v.nextLife,0)
 })

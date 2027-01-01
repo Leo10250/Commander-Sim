@@ -1,11 +1,13 @@
 import { Texture } from 'pixi.js'
 import type { MountainRoad } from '../game/mountainRoad'
+import type { FlagDesign } from '../game/flagDesign'
 import { TILT, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { say } from '../i18n'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import { draftHorse, seated, shaft, teamPose, wagon, wagonScale, type peopleAtlas } from './frontierPeople'
 import type { Draw } from './frontierLife'
+import { wagonCanvas, wagonCloth, wagonFlagKey } from './playerWagon'
 import { townName } from './frontierText'
 import { goodColor, goodName } from './wealthNames'
 
@@ -33,11 +35,16 @@ export function cargoName(road:MountainRoad){
   return !supplies(road)?goodName('steel'):road.cargo?goodName(road.cargo):say('Builders','工匠')
 }
 
-function drawLoad(g:Brush,road:MountainRoad,view:number,stride:number){
+function drawLoad(g:Brush,road:MountainRoad,view:number,stride:number,seat?:Side,flag?:FlagDesign,flip=false){
   const x=view?-10:-15
-  peaks(g,x,-16)
+  if(seat===undefined)peaks(g,x,-16)
   wagon(g,'trade',stride,view,false,'porter')
-  g.translate(x+1,-13-Number(stride%4===2))
+  g.translate(0,-Number(stride%4===2))
+  if(seat!==undefined){
+    wagonCloth(g,seat,view,'tall',flag,flip)
+    peaks(g,-x+1,-16)
+  }
+  g.translate(x+1,-13)
   if(!supplies(road)){
     steel(g,0,-5)
     steel(g,7,-5)
@@ -55,14 +62,13 @@ function drawLoad(g:Brush,road:MountainRoad,view:number,stride:number){
 // The overworld supplies its usual team and harness. Cache only the wagon
 // bed, so changing headings never needs a new texture for every road bend.
 const beds=new Map<string,Texture>()
-export function mountainWagon(road:MountainRoad,view:number,stride:number){
+export function mountainWagon(road:MountainRoad,view:number,stride:number,seat?:Side,flag?:FlagDesign,flip=false){
   const load=supplies(road)?road.cargo??'builders':passenger(road)??'ingots'
-  const key=load+'/'+view+'/'+stride
+  const key=load+'/'+view+'/'+stride+'/'+seat+wagonFlagKey(flag,flip)
   let texture=beds.get(key)
   if(!texture){
-    const g=canvas(64,64)
-    g.translate(32,48)
-    drawLoad(g,road,view,stride)
+    const g=wagonCanvas()
+    drawLoad(g,road,view,stride,seat,flag,flip)
     texture=Texture.from(g.canvas)
     texture.source.scaleMode='nearest'
     beds.set(key,texture)
@@ -70,13 +76,13 @@ export function mountainWagon(road:MountainRoad,view:number,stride:number){
   return texture
 }
 
-export function drawMountainCart(g:Brush,road:MountainRoad,dir:number,travel:number,quiet:boolean){
+export function drawMountainCart(g:Brush,road:MountainRoad,dir:number,travel:number,quiet:boolean,seat?:Side,flag?:FlagDesign){
   const moving=!quiet&&!road.stopped&&road.phase!=='waiting'&&road.phase!=='rest'
   const {view,flip,stride,hx,hy}=teamPose(dir,travel/wagonScale,moving)
   function cargo(){
     g.save()
     if(flip)g.scale(-1,1)
-    drawLoad(g,road,view,stride)
+    drawLoad(g,road,view,stride,seat,flag,flip)
     g.restore()
   }
   shaft(g,0,-10,hx,hy,gold)

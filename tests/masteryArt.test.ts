@@ -304,3 +304,27 @@ test('a timed parry and immediate horn remain separate in either language with o
       assert.ok(Math.abs(stamps[0][2] - stamps[1][2]) >= 23)
     }
 })
+
+test('only the local respawn drops its caption, keeping the ring, recalls and other captains', (ctx) => {
+  spriteSheets(ctx)
+  const { g, calls } = canvasProbe(), fx = new Effects(g, new Feedback())
+  const f = unpack(pack(field().game)), h = f.heroes[0]
+  const x = Math.round(h.x), y = Math.round(h.y)
+  f.partner = { ...h, x:x + 96 }
+  const arrival = (x: number, side: 0 | 1 = 0) => ({kind:'return' as const, side, x, y, dir:0, amount:0})
+  fx.add(f, 0, 0)
+  h.life++
+  f.tick += 2
+  f.fx = [arrival(x + 30), arrival(x), arrival(x + 96), arrival(x + 210, 1)]
+  fx.add(f, 0, 100)
+  const captions = (now: number) => {
+    fx.draw(now, f, 0, f.heroes, 1, 0, 0, 1, 1280, 800, true, String, [undefined, undefined], false)
+    return calls('fillText').filter(([label]) => String(label) === 'return').map(([, at]) => at)
+  }
+  assert.deepEqual(captions(190), [x + 210, x + 96, x + 30])
+  assert.equal(calls('arc').filter(([, , r]) => r === 30).length, 4)
+  f.tick += 60
+  f.fx = [arrival(x)]
+  fx.add(f, 0, 1100)
+  assert.deepEqual(captions(1190), [x + 210, x + 96, x + 30, x])
+})

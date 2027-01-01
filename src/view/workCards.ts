@@ -8,6 +8,7 @@ import { ALL_SITES, maintenance, own, roman, type Row, type Tab } from './worksL
 import { rate } from '../game/economy'
 import { t } from '../i18n'
 import { fieldName, homeMark, isLead, leads, localActivity, ownerText } from './expedition'
+import { siteProduction } from './siteYield'
 
 const mark = `<svg viewBox="0 0 20 20" aria-hidden="true" shape-rendering="crispEdges"><path fill="#5c3526" d="M2 16h2v-2h2v-2h2v-2h2V8h3v4h-2v2H9v2H7v2H5v2H2z"/><path fill="#ffa850" d="M2 15h2v-2h2v-2h2V9h2V7h3v3h-2v2H9v2H7v2H5v2H2z"/><path fill="#91abb5" d="M3 4h2V2h6v2h3v2h2v2h3v4h-2v2h-4v-2h-2v-2H9V8H7V6H3z"/><path fill="#fff2c3" d="M2 4V2h2V1h7v2h3v2h-4V4H6v1H2zm11 6 4-4 2 2-4 4z"/></svg>`
 export const place = (label: string, act: string, attr = '', cls = '') =>
@@ -171,10 +172,11 @@ export function sites(f: Frame, s: Side, selected: number, locations: number[], 
 export function tabsFor(v: BasinView, i: number, selected: Tab | undefined, upgrades: number[], campaignSide?: Side) {
   const all = i === ALL_SITES
   const count = upgrades.filter((slot) => all || v.buildings[slot].site === i).length
-  if (campaignSide !== undefined && all && selected === 'build') {
-    return place(say('Build', '建设'), 'tab/build', pressed(true)) +
-      place(say('Repair & upgrade', '升级与修复') + (count ? ' ↑' + count : ''), 'tab/service') +
-      place(say('By site', '据点管理'), 'local')
+  if (campaignSide !== undefined && all && (selected === 'build' || v.journey?.opening)) {
+    const explore = v.journey?.opening && leads(v, campaignSide).length ? place(say('Explore', '探索'), 'explore', pressed(false), 'explore') : ''
+    return place(say('Build', v.journey?.opening ? '建造' : '建设'), 'tab/build', pressed(selected === 'build')) +
+      place(say('Repair & upgrade', '升级与修复') + (count ? ' ↑' + count : ''), 'tab/service', pressed(selected === 'service')) +
+      place(say('By site', '据点管理'), 'local') + explore
   }
   const basic = tabs
     .map((k) => {
@@ -217,7 +219,7 @@ export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: bool
     ours = own(v, s, i)
   const used = structuresAt(v, s, i),
     limit = plotLimit(i, team.era)
-  const state = !ours
+  const state = v.journey && isLead(site) ? ownerText(f, s, i) : !ours
     ? stateName(v, s, i)
     : site?.contested
       ? say('Contested', '争夺中')
@@ -265,21 +267,20 @@ export function leadCards(f: Frame, s: Side, selected: number) {
   return leads(v, s)
     .map((i) => {
       const p = v.sites[i],
-        owner = ownerText(p, s)
+        owner = ownerText(f, s, i)
+      const output = siteProduction(f, s, i)
       const image = p.rescue ? 'releasedWagon' : p.name
-      const label = p.rescue
-        ? say('Rescued', '已营救')
-        : p.spent
-          ? say('Claimed', '已领取')
-          : p.guarded
-            ? say('Guarded', '有守卫')
-            : owner
+      const label = v.journey ? output?.product ?? owner :
+        p.rescue ? say('Rescued', '已营救') :
+        p.spent ? say('Claimed', '已领取') :
+        p.guarded ? say('Guarded', '有守卫') : owner
+      const live = v.journey ? !!output?.status : p.owner === s
       const name = fieldName(v, i)
       return place(
         art(image, 0, p.owner) + `<span>${name}</span><small>${label}</small>`,
         'lead/' + i,
-        `${pressed(i === selected)} aria-label="${join(name, owner, label)}"`,
-        p.spent ? 'claimed' : p.owner === s ? 'live' : 'lead',
+        `${pressed(i === selected)} aria-label="${join(name, owner, label !== owner && label)}"`,
+        !v.journey && p.spent ? 'claimed' : live ? 'live' : 'lead',
       )
     })
     .join('')

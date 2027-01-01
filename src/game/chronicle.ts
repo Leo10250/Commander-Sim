@@ -29,7 +29,7 @@ export type ChronicleView={
   result?:Vec & {at:number;kind:'salvage'|'rally'|'cache';count:number}
 }
 const point=(v:Vec)=>({x:v.x,y:v.y})
-function nearby(v:ChronicleView,h:Vec){
+export function nearbyScar(v:ChronicleView,h:Vec){
   let cost=92**2,site:Scar|undefined
   for(const a of v.sites){
     const d=dist2(a,h)
@@ -37,9 +37,9 @@ function nearby(v:ChronicleView,h:Vec){
   }
   return site
 }
-export function chroniclePrompt(v:ChronicleView,h:Vec,opening=false){
-  const a=nearby(v,h)
-  return a&&(a.kind==='wreck'?'cache':a.resting&&!opening?'rally':'salvage')
+export function chroniclePrompt(v:ChronicleView,h:Vec,opening=false,horn=0){
+  const a=nearbyScar(v,h)
+  return a&&(a.kind==='wreck'?'cache':a.resting&&!opening?'rally':horn<100?'salvage':undefined)
 }
 
 type Battle=Vec & {last:number;site?:Scar;fallen:number;blue:number;red:number;dragon:boolean;name?:string}
@@ -317,24 +317,26 @@ export class Chronicle {
       this.watch()
       for(const a of this.view.sites){
         this.age(a)
-        if(a.stage==='grove'&&this.now%60===0&&this.h.hp&&!this.h.back&&this.h.hp<maxHealth(this.h)&&dist2(a,this.h)<GROVE_RADIUS**2){
-          healHero(this.h,55)
-          this.j.stand.emit('mend',a,a,this.h,0,36,14,134,0)
+        if(a.stage==='grove'&&this.now%60===0)for(const hero of this.b.game.fighters){
+          if(hero.side||!hero.hp||hero.back||hero.hp>=maxHealth(hero)||dist2(a,hero)>=GROVE_RADIUS**2)continue
+          healHero(hero,55)
+          this.j.stand.emit('mend',a,a,hero,0,36,14,134,0)
         }
       }
     }
     if(this.now%12===0)this.reports()
   }
   use(){
-    const a=nearby(this.view,this.h)
+    const a=nearbyScar(this.view,this.h)
     if(!a||this.h.back||!this.h.hp)return false
-    a.searched=this.now
     let count=0
     // In the opening the fallen stay on the field for a separate Crown rite.
     if(!this.j.opening && a.kind==='battle')for(const g of this.resting(a).slice(0,4)){
       if(this.j.unliving.raise(g,g,true,0))count++
     }
     const kind=count?'rally':a.kind==='wreck'?'cache':'salvage'
+    if(kind==='salvage'&&this.b.teams[0].horn>=100)return false
+    a.searched=this.now
     if(kind==='cache')this.j.treasures.award('magpie',a)
     this.b.teams[0].horn=100
     if(this.j.opening && kind==='salvage')this.j.report({kind:'horn',crown:!!this.j.afterlife.crown.stage})

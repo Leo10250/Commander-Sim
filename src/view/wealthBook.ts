@@ -5,7 +5,10 @@ import {goods,needs,stock,type Good,MOUNTAIN_SOURCE} from '../game/wealth'
 import {tribute,type Decree} from '../game/charters'
 import {harborName} from '../game/princes'
 import {say} from '../i18n'
-import {townName} from './frontierText'
+import {townName,townOwner} from './frontierText'
+import {localSeat,playerColor} from './playerColors'
+import {cartPins,chartPartner,chartTownColor,heroPin,mapText,otherPin,strokeRoad,townPin} from './mapPlayers'
+import {tradeAccess,townTradeSummary} from './marketLedger'
 import {goodColor,goodName} from './wealthNames'
 import {label} from './standards'
 import {rushName} from './goldrushArt'
@@ -17,15 +20,16 @@ const ports=['','浮码头','花灯港','黄金港','万旗之城']
 export function wealthBook(page:HTMLElement,f:Frame){
   const b=f.basin!,j=b.journey!,v=j.wealth!,c=v.crown,{towns,wagons}=b.frontier!
   const known=(p:Vec)=>visibility(f,0,p)>0
-  const open=towns.filter(t=>t.owner===0||known(t)).sort((a,d)=>
-    Number(d.id===j.seat)-Number(a.id===j.seat)||Number(d.owner===0)-Number(a.owner===0))
+  const access=towns.map(t=>tradeAccess(f,t))
+  const open=towns.filter(t=>access[t.id]!=='unknown').sort((a,d)=>
+    Number(d.id===j.seat)-Number(a.id===j.seat)||Number(access[d.id]==='owned')-Number(access[a.id]==='owned'))
   const gate=c.gate
   const heading=(title:string,note:string)=>'<div class="trade-heading"><b>'+title+'</b><div>'+note+'</div></div>'
   const cash=j.founded?say('Treasury · ','国库 · ')+c.coins+say(c.coins===1?' coin':' coins',' 金币'):say('The Wealth of Nations','国富论')
   let html=heading(cash,j.founded?say('One charter attracts merchants. One patrol guards a route.','特许一城招揽商人，派一队骑兵护卫商路。'):
     j.opening?say('Press F beside a merchant to escort them. Stay close until they deliver their goods.','在商人旁按 F 接下护送委托，随行直到交货。'):
     say('Meet merchants on the road. Press Enter beside a caravan to sign on.','在商队旁按回车，接下护送委托。'))
-  const incoming=wagons.filter(w=>w.cargo&&w.load&&(visibility(f,0,w)===2||towns[w.to].owner===0||w.blue&&j.hoard.found.includes('glacier')))
+  const incoming=wagons.filter(w=>w.cargo&&w.load&&(visibility(f,0,w)===2||access[w.to]==='owned'||w.blue&&j.hoard.found.includes('glacier')))
   const blue=v.frost.convoy
   if(blue)html+=ship(say('Winterglass convoy','冰箭车队'),blue.stolen?
     say('Stolen · Hunt the red marker before the thief reaches home','冰箭被劫 · 追上红色标记，别让劫匪归营'):
@@ -37,7 +41,7 @@ export function wealthBook(page:HTMLElement,f:Frame){
     const q=v.stores[gate.town],waiting=tribute.filter(g=>!stock(q,g))
     html+=ship(say('Sun Gate · ','太阳之门 · ')+townName(towns[gate.town]),gate.lit===undefined?
       waiting.length?say('Awaiting ','等待 ')+waiting.map(g=>coin(g)).join(' '):say('Materials ready · Resume to build','物资就绪 · 继续游戏后建成'):
-      towns[gate.town].owner===0?say('Sunfire defends the town','太阳之火守护城镇'):say('Retake the town to relight it','收复城镇后重新点燃'))
+      access[gate.town]==='owned'?say('Sunfire defends the town','太阳之火守护城镇'):say('Retake the town to relight it','收复城镇后重新点燃'))
   }
   if(c.event?.kind==='failed'&&f.tick-c.event.at<300)html+=ship(say('Expedition failed','采购失败'),say('The road closed or another buyer got there first.','道路封锁或货物已被抢先买下。'))
   const merchants=v.princes.merchants.filter(w=>w.known||known(w))
@@ -52,22 +56,28 @@ export function wealthBook(page:HTMLElement,f:Frame){
     const focus=c.charter===id,protect=c.patrol?.town===id,shut=c.embargo===id
     const btn=(cmd:Decree,label:string,on=false,disabled=false)=>
       '<button type="button" data-decree="'+cmd+'" data-town="'+id+'" aria-pressed="'+on+'" '+(disabled?'disabled':'')+'>'+label+'</button>'
-    const local=j.founded&&t.owner===0
+    const local=j.founded&&access[id]==='owned'
     const orders=local?btn('charter',say('Charter','贸易特许'),focus)+btn('guard',say('Patrol','骑兵护送'),protect)+
       btn('sponsor',say('Expedition · 3','派遣采购 · 3'),false,c.coins<3||!!mission||shut)+
       (!gate?btn('wonder',say('Build Sun Gate','建造太阳之门')):''):''
     const controls=j.founded?'<div class="trade-orders">'+orders+btn('embargo',shut?say('Reopen','开放贸易'):say('Embargo','封锁'),shut)+'</div>':''
+    if(access[id]==='charted'){
+      html+=ship(townName(t)+'<em>'+townOwner(t,j)+'</em>',goodName(q.specialty)+controls)
+      continue
+    }
     const mark=shut?say('Closed','封锁'):t.danger?say('Under attack','遇袭'):focus?say('Chartered','特许贸易'):t.owner===0?say('Crown','王领'):goodName(q.specialty)
-    const demand=house?needs[house.unit]:q.teacher!==undefined?'glass':t.danger?'fruit':undefined
+    const demand=house?.established&&house.made>=2&&!stock(q,needs[house.unit])?needs[house.unit]:undefined
+    const economy=j.opening&&access[id]==='owned'?'<small>'+townTradeSummary(f,t)+'</small>':
+      demand?'<small>'+say('Workshop needs ','工坊需要 ')+coin(demand,1)+'</small>':''
     const stockpile=goods.filter(g=>stock(q,g)).map(g=>coin(g,stock(q,g))).join(' ')||say('Stores empty','仓库已空')
-    const arrows=v.frost.stores.filter(s=>s.town===id).length
+    const arrows=v.frost.stores.filter(s=>s.town===id&&s.thief===undefined).length
     const last=q.last,origin=last&&towns[last.from]
     const source=last?.from===MOUNTAIN_SOURCE?say('Frosthaven','霜港村'):last&&origin&&known(origin)?townName(origin):last&&last.from<0?say('Gatherers','采集队'):say('Caravan','商队')
     const history=last?'<small>'+source+' → '+coin(last.good)+'</small>':''
     const more=incoming.filter(w=>w.to===id&&!w.blue).map(w=>coin(w.cargo!))
     const note=local&&!gate?'<small>'+say('Sun Gate needs ','太阳之门需要 ')+tribute.map(g=>goodName(g)).join(' · ')+'</small>':''
     html+=ship(townName(t)+'<em>'+mark+'</em>',stockpile+(arrows?' '+coin('quiver',arrows):'')+
-      (demand?'<small>'+say('Workshop needs ','工坊需要 ')+coin(demand)+'</small>':'')+
+      economy+
       (more.length?'<small>'+say('Inbound ','运来 ')+more.join(' ')+'</small>':history)+
       (q.teacher!==undefined?'<small>'+say('Winterglass school · Each crystal makes one quiver','冰箭学堂 · 每块霜晶制作一袋冰箭')+'</small>':'')+controls+note)
   }
@@ -82,6 +92,7 @@ export function wealthBook(page:HTMLElement,f:Frame){
 
 export function wealthMap(g:CanvasRenderingContext2D,f:Frame,x:(p:Vec)=>number,y:(p:Vec)=>number){
   const b=f.basin!,j=b.journey!,v=j.wealth!,a=b.frontier!
+  const own=playerColor(localSeat(f)).base
   g.save()
   const tag=(p:Vec,c:string,r:number)=>{
     g.fillStyle='#121630';g.fillRect(x(p)-r-2,y(p)-r-2,r*2+4,r*2+4)
@@ -92,17 +103,16 @@ export function wealthMap(g:CanvasRenderingContext2D,f:Frame,x:(p:Vec)=>number,y
     if(!visible(a.towns[start])||!visible(a.towns[end]))continue
     g.beginPath()
     for(const p of linkRoad(start,end,j.walking?.breaches))g.lineTo(x(p),y(p))
-    g.lineWidth=3;g.strokeStyle=v.crown.embargo===end||v.crown.embargo===start?'#ee5753':'#ffcc6b';g.stroke()
+    g.lineWidth=3
+    strokeRoad(g,f,a.towns[start],a.towns[end],'#ffcc6b',v.crown.embargo===end||v.crown.embargo===start)
   }
   for(const s of v.riches.fields)if(visible(s))tag(s,goodColor(s.good),4)
   for(const p of v.princes.markets)if(p.known||visible(p))tag(p,'#ffd255',8)
-  for(const w of v.princes.merchants)if(visibility(f,0,w)===2||w.contract!==undefined)tag(w,'#fff8c9',4)
   for(const s of v.rush.sites)if(s.known||visible(s))tag(s,'#ff815c',6)
-  for(const p of [v.crown.patrol,v.crown.expedition])if(p)tag(p,'#87f3af',5)
-  for(const w of a.wagons)if(w.load&&w.cargo&&(visibility(f,0,w)===2||w.blue&&j.hoard.found.includes('glacier')))
-    tag(w,goodColor(w.cargo),w.blue?8:3)
+  for(const p of [v.crown.patrol,v.crown.expedition])if(p)tag(p,own,5)
   const blue=v.frost.convoy
   if(blue)tag(blue,blue.stolen?'#ff5148':'#62fbff',8)
+  cartPins(g,f,g.canvas.width,g.canvas.height,'trade',wagon=>wagon.cargo&&goodColor(wagon.cargo))
   const used:Vec[]=[]
   const note=(p:Vec,text:string,color:string)=>{
     const xx=Math.max(65,Math.min(g.canvas.width-65,x(p)))
@@ -116,16 +126,15 @@ export function wealthMap(g:CanvasRenderingContext2D,f:Frame,x:(p:Vec)=>number,y
   }
   if(blue)note(blue,blue.stolen?say('Thief','劫匪'):goodName('quiver'),blue.stolen?'#ff9088':'#62fbff')
   for(const t of a.towns)if(visible(t)){
-    tag(t,t.owner===0?'#7af7df':'#ffdb86',6)
-    note(t,townName(t),t.owner===0?'#7af7df':'#ffdb86')
+    townPin(g,f,t,x(t),y(t),6)
+    note(t,townName(t),mapText(chartTownColor(f,t)))
   }
   for(const p of v.princes.markets)if(p.known||visible(p))note(p,say(harborName[p.rank],ports[p.rank]),'#fff7ab')
   for(const s of v.rush.sites)if(s.known||visible(s))note(s,rushName(s),'#ffa97e')
   for(const w of v.princes.merchants)if(visibility(f,0,w)===2||w.contract!==undefined)note(w,w.name,'#fff5b8')
   for(const s of v.riches.fields)if(visible(s))note(s,goodName(s.good),goodColor(s.good))
-  const hero=f.heroes[0]
-  g.translate(x(hero),y(hero));g.rotate(Math.PI/4)
-  g.strokeStyle='#0e2030';g.lineWidth=4;g.strokeRect(-6,-6,12,12)
-  g.fillStyle='#fff6be';g.fillRect(-6,-6,12,12)
+  const hero=f.heroes[0], partner=chartPartner(f)
+  if(partner)otherPin(g,f,{x:x(partner),y:y(partner)},{x:x(hero),y:y(hero)})
+  heroPin(g,x(hero),y(hero),own)
   g.restore()
 }

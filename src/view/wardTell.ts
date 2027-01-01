@@ -1,14 +1,14 @@
 import type { Zone } from '../game/content'
 import { TILT } from '../game/model'
-import { canvas, oval, rect, stamp, type Brush } from './art'
+import { canvas, rect, stamp, type Brush } from './art'
 
 const mint = {
   k: '#132439', d: '#075360', s: '#0d9589', m: '#2ee4ae',
-  h: '#99ffdb', w: '#fffdd7', ground: '#007f895c', light: '#4afdd82e',
+  h: '#99ffdb', w: '#fffdd7',
 }
 const rival = {
   k: '#2c203b', d: '#4c3656', s: '#776285', m: '#b28da5',
-  h: '#e6c3b8', w: '#ff9478', ground: '#39274652', light: '#80678328',
+  h: '#e6c3b8', w: '#ff9478',
 }
 const shield = [
   '...kkk...',
@@ -21,23 +21,6 @@ const shield = [
   '.kkhmhkk.',
   '..kkhkk..',
   '...kkk...',
-]
-const crest = [
-  '......kkk......',
-  '...kkkwwwkkk...',
-  'kkkwwwhhhwwwkkk',
-  'kwwhmmsssdddhwk',
-  'kwmmsshhhsddshk',
-  'khmsshhwhhsdshk',
-  'khmshhwwwhhdshk',
-  'khmsdshwhsddshk',
-  '.khmsdhwhddshk.',
-  '.khmsddhdddshk.',
-  '..khmsddddshk..',
-  '...khmsddshk...',
-  '....khmsdhk....',
-  '.....khhhk.....',
-  '......kkk......',
 ]
 const barred = [
   'kkk.......kwwkk',
@@ -67,8 +50,6 @@ function battlements(r: number, b: number, own: boolean) {
   const p = own ? mint : rival
   const g = canvas(2 * r + 9, 2 * b + 21)
   g.translate(r + 4, b + 10)
-  oval(g, p.ground, 0, 0, r, b)
-  oval(g, p.light, 0, 0, r - 3, b - 3)
   for (const side of [-1, 1]) {
     // Walk the projected edge in screen columns. Join the steep sections
     // at the two ends so no daylight shows through the wall.
@@ -78,7 +59,7 @@ function battlements(r: number, b: number, own: boolean) {
         const y = side * Math.round(b * Math.sqrt(1 - (x / r) ** 2))
         const top = Math.min(prev, y), bottom = Math.max(prev, y)
         const raised = (x + 2) % 10 < 5
-        const h = own ? (raised ? 6 : 3) : 3
+        const h = raised && own ? 3 : 1
         for (const u of [-x, x]) {
           if (outline) {
             rect(g, p.k, u - 1, top - h - 1, 3, bottom - top + h + 3)
@@ -97,9 +78,7 @@ function battlements(r: number, b: number, own: boolean) {
   if (own) {
     const x = Math.round(r * .67), y = Math.round(b * Math.sqrt(1 - (x / r) ** 2))
     for (const side of [-1, 1]) stamp(g, shield, side * x - 4, y - 8, p)
-  }
-  // Leave the caster's feet and aim marks clear in the middle.
-  stamp(g, own ? crest : barred, -7, Math.round(b * .41) - 7, p)
+  } else stamp(g, barred, -7, b - 9, p)
   walls.set(key, g.canvas)
   return g.canvas
 }
@@ -114,10 +93,10 @@ export function wardTell(g: Brush, z: Pick<Zone,'tx'|'ty'|'radius'>, scale: numb
   g.drawImage(sprite, -r - 4.5, -b - 10.5)
   if (own && !quiet && scale * z.radius > 42) {
     const alpha = g.globalAlpha
-    for (let i = 0; i < 16; i++) {
-      const a = i * 2.4, d = .6 + .29 * Math.sin(i * 7) ** 2
+    for (let i = 0; i < 8; i++) {
+      const a = i * 2.4, d = .92
       const t = (tick / 96 + i * .618) % 1
-      const x = r * d * Math.cos(a), y = b * d * Math.sin(a) - t * 9
+      const x = r * d * Math.cos(a), y = b * d * Math.sin(a) - t * 5
       g.globalAlpha = alpha * Math.sin(t * Math.PI)
       rect(g, mint.m, x, y, 1, 4)
       rect(g, mint.w, x, y, 1, 2)

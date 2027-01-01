@@ -127,7 +127,7 @@ function fireFront(c:SkyCue,span:number,age:number){
       const inside=a>=start&&a<=half
       const reach=inside?Math.hypot(x,y):Math.max(p,q)
       // Adjacent burns overlap. Only the outside of their union gets ink.
-      if(inside&&reach>=first&&reach<=last)return '#cf0b2347'
+      if(inside&&reach>=first&&reach<=last)return ''
       const r=clamp(first+Math.round((reach-first)/spacing)*spacing,first,last)
       d=Math.sqrt(Math.max(0,x*x+y*y+r*r-2*r*reach))
       u=inside?(a/half+1)*.5:p>q?t:1
@@ -136,10 +136,10 @@ function fireFront(c:SkyCue,span:number,age:number){
     if(edge< -1.5)return ''
     if(edge<-.5)return ink
     const lit=u<=beat/16
-    if(edge<1)return lit?(hot?blood.white:blood.hot):'#ff3824'
-    if(edge<2.2)return lit?blood.mid:blood.rim
-    if(edge<3.2)return ink
-    return '#cf0b2347'
+    if(edge<.5)return '#ff3824'
+    if(edge<1.5)return lit?(hot?blood.white:blood.hot):blood.rim
+    if(edge<2.5)return ink
+    return ''
   }
   for(let j=0;j<b.canvas.height;j++){
     let prev='',at=0
@@ -170,7 +170,7 @@ function dragonWarning(g:Brush,c:SkyCue,d:Vec,age:number,z:number,quiet:boolean)
     g.rotate(Math.atan2(d.y,d.x))
     g.drawImage(tile,x*pixel,y*pixel,tile.width*pixel,tile.height*pixel)
     const tail=c.kind==='tail',lane=c.kind==='strafe',half=tail?Math.PI/2:Math.PI/3
-    const count=lane?Math.max(1,Math.floor(span/56)):tail?7:11
+    const count=lane?Math.max(1,Math.floor(span/90)):tail?5:7
     const hot=c.wind-age<=18
     for(let i=0;i<count;i++){
       const u=(i+.5)/count
@@ -188,7 +188,7 @@ function dragonWarning(g:Brush,c:SkyCue,d:Vec,age:number,z:number,quiet:boolean)
         const y=side*(c.radius-22)
         g.save()
         g.translate(0,y)
-        g.scale(2,2)
+        g.scale(1.6,1.6)
         stamp(g,['kk.......','kwkk.....','kggwkk...','.kkggwkk.','...kkggwk',
           '.kkggwkk.','kggwkk...','kwkk.....','kk.......'],-4,-4,
           {k:ink,w:hot?frost:sun,g:tail?'#bdb3c8':blood.mid})
@@ -234,7 +234,7 @@ function pass(g:Brush,p:Fire,d:Vec,r:number,t:number,dive:boolean,quiet:boolean)
   const at=quiet?span*.67:span*t
   g.translate(at,0)
   // Project the approaching wings onto the terrain.
-  g.globalAlpha*=.45
+  g.globalAlpha*=.16
   const s=clamp(r/33,.84,1.65)*(quiet?1:1+.13*Math.sin(t*5))
   g.scale(s*2,s*2)
   for(const side of [-1,1]){
@@ -282,7 +282,7 @@ function strafed(g:Brush,p:Fire,d:Vec,r:number,t:number,after:number,clock:numbe
       g.ellipse(x,y,r*.36,r*.24,0,0,tau)
     }
   }
-  g.fillStyle=ink+'5c'
+  g.fillStyle=ink+'1c'
   g.fill()
   for(let i=0;i<=count*t;i++){
     const u=i/count,side=Math.sin(i*2.4),flicker=(clock+3*i)&7
@@ -484,10 +484,28 @@ function ascension(g:Brush,r:number,t:number,quiet:boolean) {
   g.restore()
 }
 
-export function mountedFire(g:Brush,from:Vec,to:Vec,tick:number,reduced:boolean) {
-  const clock=reduced?0:Math.floor(tick/2)
-  jet(g,dawn,from,to,clock,1.28)
-  smokeBurst(g,dawn,to,49,.5,clock,reduced)
+export function mountedFire(g:Brush,from:Vec,to:Vec,tick:number,reduced:boolean,
+  fired?:number,rider?:Vec,cues?:readonly SkyCue[]) {
+  const clock=reduced?0:tick/2
+  const shot=!reduced && rider && cues?.findLast(c=>c.kind==='breath'&&c.source===-1&&c.at===fired)
+  if(!shot || !rider || !cues){
+    jet(g,dawn,from,to,clock,1.28)
+    smokeBurst(g,dawn,to,49,.5,clock,reduced)
+    return
+  }
+  // A held breath hits the ground every six ticks. Keep the airborne jet
+  // on its firing vector instead of pulling it backwards between hits.
+  const tip={x:shot.tx-shot.x,y:(shot.ty-shot.y)*TILT}
+  jet(g,dawn,from,tip,clock,1.28)
+  // Each impact stays on the terrain and cools independently, including
+  // the short overlap when the next burst arrives during a surge.
+  for(const c of cues){
+    if(c.kind!=='breath'||c.source!==shot.source)continue
+    const age=unit((tick-c.at)/c.live)
+    if(age===1)continue
+    const at={x:c.tx-rider.x,y:(c.ty-rider.y)*TILT}
+    smokeBurst(g,dawn,at,49,.5+.5*age,clock,false)
+  }
 }
 
 // A long dive can start beyond the fog and still land at your feet.
@@ -507,7 +525,10 @@ export function dragonFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:bo
   if(!story?.skyCues?.length)return
   const clock=reduced?0:Math.floor(f.tick/2)
   for(const c of story.skyCues){
-    const age=f.tick-c.at
+    // Interpolate the rider's decorative wake. Damage warnings and their
+    // cached terrain masks must still follow the simulation tick.
+    const wake=c.kind==='soar'||c.kind==='ride'||(c.kind==='gust'&&c.source===-1)
+    const age=(wake&&!reduced?visualTick:f.tick)-c.at
     if(c.kind==='breath'||age<0||age>=c.wind+c.live+c.linger)continue
     const end={x:c.tx,y:c.ty}
     const originSeen=visibility(f,0,c)===2, endSeen=visibility(f,0,end)===2

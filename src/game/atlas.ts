@@ -6,6 +6,7 @@ export type Trail = { points: Vec[]; radius: number }
 type Grove = Vec & { rx: number; ry: number }
 export const atlas = {
   seed: -1,
+  expandedTowns: false,
   biome: 'vale' as Biome,
   sites: [] as Site[],
   trails: [] as Trail[],
@@ -164,8 +165,9 @@ function woodland() {
   }
 }
 
-export function configureWorld(seed: number) {
+export function configureWorld(seed: number, expandedTowns = false) {
   seed >>>= 0
+  atlas.expandedTowns = expandedTowns
   if (atlas.seed === seed) return
   setIceFord()
   atlas.seed = seed

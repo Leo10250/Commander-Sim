@@ -1,7 +1,7 @@
 import type { Basin } from './basin'
 import type { Mob } from './content'
 import type { SkyCue } from './dragonFlight'
-import { clamp, FIELD, dist2, facing, type Vec } from './model'
+import { clamp, FIELD, dist2, facing, type Side, type Vec } from './model'
 import type { WildheartView } from './wildheart'
 
 const along=(p:Vec,a:number,d:number)=>({
@@ -19,6 +19,7 @@ export class Vesper {
   private grounded=0
   private chase=0
   private called=0
+  private caller:Side=0
   private greeting=0
   private action?:SkyCue
   private struck=new Set<object>()
@@ -54,8 +55,8 @@ export class Vesper {
     sky.emit('slam',m,at,at,0,22,12,r)
     sky.burn(m,at,r,power,false,new Set())
     b.game.army.nearby(at,r,u=>sky.carry(u,along(u,facing(at,u),32)))
-    const h=b.game.heroes[0]
-    if(h.hp && h.act!=='dash' && dist2(h,at)<r*r)sky.carry(h,along(h,facing(at,h),26))
+    for(const h of b.game.fighters)
+      if(!h.side && h.hp && h.act!=='dash' && dist2(h,at)<r*r)sky.carry(h,along(h,facing(at,h),26))
   }
   private act(c:SkyCue){
     const {m,now}=this,age=now-c.at-c.wind
@@ -113,6 +114,7 @@ export class Vesper {
 
   call(){
     if(!this.v.warden)return
+    this.caller=this.b.game.seatId
     this.called=this.now+930
     this.greeting=0
     const w=this.v.ally!
@@ -120,7 +122,7 @@ export class Vesper {
   }
 
   private watch(){
-    const {v,m,b,now}=this,h=b.game.heroes[0]
+    const {v,m,b,now}=this,h=b.game.captain(this.caller)
     if(this.action)return this.act(this.action)
     if(now<this.called && h.hp){
       // She has to cross the real map. Even an unanswered call brings
@@ -136,6 +138,10 @@ export class Vesper {
       }
       b.game.army.nearby(h,386,consider,1)
       consider(b.game.heroes[1])
+      if (b.game.kingdoms==='war' && b.game.partner) {
+        consider(b.game.partner)
+        b.game.army.nearby(h,386,u=>{ if ((u.captain??0)!==this.caller) consider(u) },0)
+      }
       for(const mob of b.creatures)consider(mob)
       if(target){
         this.start('strafe',along(m,facing(m,target),Math.sqrt(dist2(m,target))+195),21,54,72,95)
@@ -149,11 +155,13 @@ export class Vesper {
   }
 
   advance(){
-    const {m,v,b,now,sky}=this, h=b.game.heroes[0]
+    const {m,v,b,now,sky}=this
     const theft=v.stage==='carried',home=v.stage==='lost'?v.egg:v.nest
-    if(!v.plundered && h.hp && !h.back && dist2(h,v.gold)<54**2){
+    const h=theft?b.game.heroes[0]:b.game.nearestHero(0,m)
+    const finder=b.game.nearestHero(0,v.gold)
+    if(v.plundered===undefined && finder.hp && !finder.back && dist2(finder,v.gold)<54**2){
       v.plundered=now
-      b.journey!.treasures.plunder(v.gold)
+      b.game.asCaptain(b.game.ownerOf(finder),()=>b.journey!.treasures.plunder(v.gold))
       sky.emit('hoard',m,v.gold,v.gold,0,54,26,80)
       this.chase=now+710
     }

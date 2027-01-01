@@ -1,5 +1,6 @@
 import type { Brush } from './art'
 import { clamp } from '../game/model'
+import type { playerColor } from './playerColors'
 
 export function line(g: Brush, pts: number[][], fill: string, edge?: string, width = 1) {
   g.beginPath()
@@ -30,10 +31,10 @@ export function commanderRing(g:Brush,scale:number,color='#ffe958'){
   g.stroke()
 }
 
-export function commanderPointer(g:Brush,x:number,y:number){
-  line(g,[[x-10,y-14],[x+10,y-14],[x+10,y-10],[x,y],[x-10,y-10]],'#ffbf29','#101b32',2.5)
-  line(g,[[x-9,y-13],[x+9,y-13],[x+9,y-10],[x,y-4],[x-9,y-10]],'#ffe570')
-  line(g,[[x-9,y-13],[x+9,y-13],[x+9,y-11],[x-9,y-11]],'#fffceb')
+export function commanderPointer(g:Brush,x:number,y:number,dye?:ReturnType<typeof playerColor>){
+  line(g,[[x-10,y-14],[x+10,y-14],[x+10,y-10],[x,y],[x-10,y-10]],dye?.dark??'#ffbf29','#101b32',2.5)
+  line(g,[[x-9,y-13],[x+9,y-13],[x+9,y-10],[x,y-4],[x-9,y-10]],dye?.base??'#ffe570')
+  line(g,[[x-9,y-13],[x+9,y-13],[x+9,y-11],[x-9,y-11]],dye?.light??'#fffceb')
 }
 
 export function cleaveArc(g:Brush,r:number,progress:number,spin:boolean,own:boolean,dir:number,scale:number,reduced:boolean){

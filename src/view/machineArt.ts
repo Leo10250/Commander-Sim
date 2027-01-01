@@ -2,6 +2,7 @@ import type { Side } from '../game/model'
 import { colors, darks, lights, oval, rect, stamp, type Brush, type Pose } from './art'
 import type { Attire } from './livery'
 import { standard, uniform } from './regalia'
+import { glint, hull, type Hull } from './alienArt'
 
 const ink='#15172f', white='#fffee1', mint='#66ffdf', amber='#ffa025'
 const wave=[0,1,2,1,0,-1,-2,-1]
@@ -11,7 +12,7 @@ const paint=(s:Side,gear:number)=>({
   m:gear>1?'#efae40':gear?'#a5d7ff':'#8197b1',
   s:gear>1?'#9a5528':gear?'#5371a0':'#465372',
   a:'#ebad59', b:'#a5542c', u:'#5e3440', o:amber, g:'#ffdb5d',
-  j:mint, t:'#009aab', v:'#8653e5', p:'#ff639e',
+  j:mint,
 })
 type Metal=ReturnType<typeof paint>
 type Motion={ f:number; turn:number; move:boolean; raise:boolean; strike:boolean; rest:boolean }
@@ -258,211 +259,266 @@ function siege(g:Brush,p:Metal,a:Motion,ram:boolean){
   wheel(g,p,11,5,turn,true)
 }
 
-function mortar(g:Brush,p:Metal,a:Motion){
-  const {raise,strike,rest,turn,f}=a
-  // Four jointed feet brace further apart when the rails open.
-  for(const d of [-1,1]){
-    const x=d*(raise?17:13),y=-8+wave[(turn+(d<0?4:0))%8]
-    line(g,ink,d*4,-9,x,y,5)
-    line(g,p.m,d*4,-9,x,y,3)
-    line(g,ink,x,y,x+d*3,-1,4)
-    line(g,p.s,x,y,x+d*3,-1,2)
-    rect(g,ink,x+d*3-3,-2,7,3)
-    rect(g,p.j,x+d*3-2,-1,5,1)
-  }
-  const dx=raise?10:strike?6:12,dy=raise?-31:strike?-24:-26
-  for(const side of [-1,1]){
-    const gap=side*(raise?7:5)
-    const x=dx+gap,y=dy+Math.round(gap/2)
-    line(g,ink,2+gap,-14,x,y,6)
-    line(g,p.c,2+gap,-14,x,y,4)
-    line(g,p.l,1+gap,-15,x-1,y-1,1)
-    rect(g,ink,x-3,y-4,7,8)
-    rect(g,p.m,x-2,y-3,5,5)
-    rect(g,p.j,x-1,y-3,3,4)
-  }
-  if(!rest){
-    const x=dx+(strike?5:0),y=dy-(strike?9:0)
-    const r=raise?6+(f%2):strike?7:4+Math.round(wave[f]*.5)
-    oval(g,'#43ffeb61',x,y,r+3,r+3)
-    oval(g,p.t,x,y,r,r);oval(g,p.j,x,y,r-1,r-1)
-    flash(g,x,y,r-1,p.w)
-  }
-  stamp(g,[
-    '........#######.......','....####hhhlcll##.....','..##hlcccccccccdd#....',
-    '.#lcccccdddddddddd##..','#mmm#dddd######ddsmm#.','#smmm#cc#hjjjjt#dmmms#',
-    '.#smm#dd#jttttt#dmms#.','..###ddd#######ddd##..','.....#############....',
-  ],-11,-16,p)
-  for(let k=0;k<3;k++)rect(g,(f>>1)===k?p.w:p.j,k*4-3,-10,2,1)
-}
-
-function drones(g:Brush,p:Metal,a:Motion,shield:boolean){
-  const {f,raise,strike,rest}=a
-  if(shield){
-    // A suspended kite shield, orbiting projector studs and two pauldrons.
-    const gap=raise?5:strike?7:rest?1:0
-    for(const d of [-1,1]){
-      g.save();g.scale(d,1)
-      stamp(g,[
-        '..####..','.#hlcc#.', '#hlcccd#','#mcdddc#','#s#jj#d#','#d#tt#d#',
-        '#d####d#','.##..##.',
-      ],5+gap,-8+Math.round(wave[(f+4)%8]*.5),p)
-      if(raise || strike)line(g,p.j,7,2,8+gap,-5)
-      rect(g,p.t,8+gap,1,2,3+(f%3))
-      rect(g,p.j,8+gap,1,1,2+(f%3))
-      g.restore()
-    }
-    stamp(g,[
-      '......###......','....##hgh##....','..##hhggohh##..','.#hmccchcccmh#.',
-      '#hmccd##ddccmh#','#mccd#jj#ddccm#','#mcd#jwwj#ddcm#','#mcd#jwwj#ddcm#',
-      '.#mcd#jj#dddm#.','.#mcdd##ddcdm#.','..#mcddddccm#..','...#mccdccm#...',
-      '....#mcccm#....','.....#mhm#.....','......#m#......','.......#.......',
-    ],-7,-7,p)
-    for(const d of [-1,1]){
-      const k=(f+(d<0?4:0))%8
-      const x=Math.round(wave[k]*5), y=wave[(k+2)%8]*2
-      rect(g,ink,x-2,y-2,4,4); rect(g,p.j,x-1,y-1,2,2)
-    }
-    if(strike){
-      for(const d of [-1,1]){
-        // Side projectors trace a pair of translucent wings.
-        for(let i=0;i<10;i++){
-          const w=12+Math.floor((9-i)*.75)
-          rect(g,'#51ffd75e',d>0?9:-w,i,w-9,1)
-          rect(g,p.j,d*w-1,i,2,2)
-        }
-        line(g,p.j,d*12,10,d*7,13)
-      }
-    }
-  }else{
-    // A rescue quadcopter. The lattice arms open around the repair arc.
-    const span=3+Math.round(Math.abs(Math.cos(f*Math.PI/4))*5)
-    for(const d of [-1,1]){
-      g.save();g.scale(d,1)
-      rect(g,ink,5,-7,7,4);rect(g,p.l,6,-6,5,1)
-      rect(g,ink,8,-11,5,7);rect(g,p.m,9,-9,3,4)
-      rect(g,ink,10-span,-12,span*2,3)
-      rect(g,p.h,11-span,-11,span*2-1,1)
-      const x=raise?11:strike?4:7
-      const y=strike?11:rest?6:9
-      line(g,ink,4,2,x,6,4);line(g,p.c,4,2,x,6,2)
-      line(g,ink,x,6,x-3,y,3);line(g,p.m,x,6,x-3,y)
-      g.restore()
-    }
-    stamp(g,[
-      '....#######....','..##whhhhhm##..','.#hccccccccdm#.','#hc#########cd#',
-      '#m#ttjjjwwjt#d#','#m###########d#','#hww#ttwtt#whm#','.#hm#ttwtt#mms#',
-      '..#m#wwwww#ms#.','...##ttwtt###..','....#ttwtt#....','.....#####.....',
-    ],-7,-7,p)
-    if(raise || strike){
-      flash(g,0,10,strike?5:3,p.j)
-      rect(g,p.w,-5,4,2,2);rect(g,p.j,5,6,2,2)
-    }
-  }
-}
-
-function interceptor(g:Brush,p:Metal,a:Motion){
-  const {move,f,strike,raise}=a
-  // A needle-nosed flying wing with two independently pulsing thrusters.
-  for(const d of [-1,1]){
-    g.save();g.scale(1,d)
-    const flare=move?7+f%3:3+f%2
-    const y=5+(raise?2:move?-1:0)
-    rect(g,p.t,-16-flare,y-1,flare,3)
-    rect(g,p.j,-14-flare,y,flare,1)
-    stamp(g,[
-      '.........########...','......###hlcccccd###','..####hlccccddddd##.',
-      '.#hlcccccddddd###...','#hmccddd######......','#hmdd###............',
-      '#lm##...............','###.................',
-    ],-16,y-4,p)
-    rect(g,ink,-16,y-2,6,5)
-    rect(g,p.s,-15,y-1,4,3)
-    rect(g,p.j,-16,y-1,1,3)
-    g.restore()
-  }
-  stamp(g,[
-    '..........#######.............',
-    '......####hjjjjjt##...........','..####llc#jjwwjjttt##.........',
-    '.#hhlccccd##ttttt#######......','#mcccccccccc#####hllllll####..',
-    '#sddddddcccccccccccccccccchh##','.#####dddddddddddddddd#######.',
-    '......################........',
-  ],-11,-4,p)
-  if(strike)flash(g,21,1,5,p.j)
-  if(move){
-    rect(g,p.l,-23,-2,3,1)
-    rect(g,p.l,-25,1,5,1)
-  }
-}
-
-function saucer(g:Brush,p:Metal,a:Motion,hostile:boolean){
-  const {raise,strike,rest,f}=a
-  const active=raise || strike
-  const glow=hostile?'#fb6cb2':mint, rim=hostile?'#a7379c':p.t
-  const lit=active?white:glow
-  const hull=hostile?'#9248d5':p.c
-  // Claws open around the eye of a raider. A domesticated UFO
-  // extends a separate focusing lens between its gravitic nacelles.
+// The siege rig walks on two pairs of legs. Only the far pair crosses
+// beneath the hull. The front knees spread to brace the descending rails.
+function mortar(g:Brush,p:Hull,a:Motion){
+  const {f,move,raise,strike,rest}=a
   for(const d of [-1,1]){
     g.save();g.scale(d,1)
-    const gap=active?4:0
-    if(hostile){
-      stamp(g,[
-        '...######','..#mpvvs#','..#hvvvs#','...#vvs#.','...#vvs#.','...#ss#..',
-        '..#ms#...','.#hm#....','#hm#.....','###......',
-      ],8+gap,3,p)
-      stamp(g,['.......##','......#p#','....##vv#','..##hvvs#','.#mvvs##.','#ss###...'],10,-12-(f%2),p)
-    }else{
-      stamp(g,[
-        '..####..','.#hmhm#.','#hcclcd#','#cddddc#','#m#jj#m#','#s#tt#s#',
-        '.##jj##.','..####..',
-      ],13+gap,-4,p)
-      const n=2+(f+Number(d===1))%3
-      rect(g,rim,16+gap,4,3,n+3)
-      rect(g,glow,17+gap,4,1,n+1)
-    }
+    const t=move?(f+(d<0?4:0))&7:0
+    const x=11+(raise?3:0)+wave[t],lift=move?Math.max(0,wave[(t+2)&7]):0
+    stamp(g,[
+      '#######..','#svkkvk#.','.#vssvv#.','..##kvk#.','...#kkv##',
+      '..#vsvvv#','..#skkkk#','..#######',
+    ],2-wave[t],-8-(move?Math.max(0,wave[(t+6)&7]):0),p)
+    line(g,p['#'],4,-9,x,-12-lift,7)
+    line(g,p.s,4,-10,x,-13-lift,3)
+    stamp(g,[
+      '...######....','..#rrrhmv#...','.#haccdcms#..','#macddk#vm#..','#ssd##t#sv#..',
+      '.#vk######...','..###vsmm#...','.....#vhm#...','......#mmv#..','......#vss#..',
+      '.....##kvs##.','....#smmaaav#','...#mvkkkksv#','...#v#teeet##','...#########.',
+    ],x-4,-14-lift,p)
     g.restore()
   }
-  oval(g,ink,0,0,hostile?20:22,8)
-  oval(g,hull,0,0,hostile?19:21,7)
-  oval(g,hostile?'#573074':p.d,0,2,18,5)
-  oval(g,p.m,0,-2,18,5)
-  oval(g,p.h,0,-3,16,3)
-  // The canopy and moving portholes stay legible over the shadowed rim.
-  for(let i=0;i<7;i++){
-    const x=(i*5+2*f)%35-17
-    rect(g,ink,x-2,0,5,4)
-    rect(g,i%3===0?p.g:lit,x-1,1,3,2)
+  const bob=raise?1:strike?2:move&&f%4===2?-1:0
+  g.translate(strike?-2:0,bob)
+  const tx=raise?8:strike?9:12,ty=raise?-34:strike?-25:rest?-27:-30
+  for(const side of [-1,1]){
+    const gap=side*(raise?7:5),x=tx+gap,Y=ty+Math.round(gap/2)
+    const X=gap-3
+    line(g,p['#'],X,-15,x,Y,8)
+    line(g,p.v,X,-15,x,Y,6)
+    line(g,p.c,X-1,-16,x-1,Y-1,4)
+    line(g,p.h,X-2,-17,x-2,Y-2)
+    line(g,rest?p.b:p.e,X+1,-15,x+1,Y)
+    // A second sleeve slides back inside the housing on recoil.
+    const sleeve=strike ? .3 : raise ? .66 : .5
+    const u=Math.round(X+(x-X)*sleeve),v=Math.round(-15+(Y+15)*sleeve)
+    stamp(g,[
+      '..#######..','.#wrrrahm#.','#hmmaasmsv#','#mccddkmsv#',
+      '#scddkv#ek#','.#dvkv#et#.','..#k##kt#..','.....###...',
+    ],u-5,v-3,p)
+    stamp(g,[
+      '...#####..','..#wrrra#.','.#haammsv#','#mccdv#tk#',
+      '#scdv#ee#.','#svk#bt#..','.#vsv##...','..###.....',
+    ],x-5,Y-4,p)
   }
-  if(hostile){
-    oval(g,ink,0,-7,12,9)
-    oval(g,'#6032a1',0,-7,11,8)
-    oval(g,ink,0,-7,9,6)
-    const eye=active?2:wave[f], open=!active&&f===5?1:5
-    oval(g,glow,0,-7,8,open)
-    oval(g,ink,eye,-7,active?3:2,open)
-    rect(g,white,eye-3,-6-open,3,2)
-    rect(g,white,eye+2,-7,1,1)
-  }else{
-    oval(g,ink,0,-7,12,9)
-    oval(g,p.c,0,-7,11,8)
-    oval(g,p.d,0,-6,9,6)
-    oval(g,p.l,-1,-9,8,4)
-    rect(g,p.w,-5,-12,5,2)
-    rect(g,p.w,-7,-10,2,1)
-    for(const d of [-1,1]){
-      const x=d*(active?19:16)
-      rect(g,ink,x-2,-8,5,11)
-      rect(g,p.c,x-1,-7,3,8)
-      rect(g,glow,x-1,-4,3,2)
+  if(!rest){
+    const x=tx+(strike?6:0),y=ty-(strike?11:0),r=raise||strike?7:4
+    oval(g,'#53ffd62b',x,y,r+3,r+3)
+    oval(g,p.b,x,y,r,r)
+    oval(g,p.t,x,y,r-1,r-1)
+    oval(g,p.e,x,y-1,r-2,r-2)
+    glint(g,p,x-1,y-1,r-1)
+    if(raise||strike){
+      rect(g,p.j,x+3,y-5,2,2)
+      rect(g,p.j,x+4,y-3,1,2)
+      rect(g,p.e,x-4+wave[f],y-10,2,2)
     }
   }
-  const y=rest?4:active?9:6
-  oval(g,ink,0,y,10,4)
-  oval(g,rim,0,y,8,3)
-  oval(g,lit,0,y+1,active?8:5,2)
+  stamp(g,[
+    '.........#########..........','......###whhhhhhhm##........','....##whrraaammmsvsh##......',
+    '...#whhammmlcccccdvsmh#.....','..#mmllcccccccccccdvkms##...','.#mccccccd##########vkkvs#..',
+    '.#sccdvk##kbtttteettb#ssv#..','#hsdv#sk#btejwwjjjeet#kvms#.','#msv#emt#ktteeeeeettb#kvvs#.',
+    '.#s##vt##vk##########sv###..','..##.###sssmhammmahmmv#.....','......#vkddssssssssvk#......',
+    '......##vkkddccccdv##.......','........###kvvvkk##.........','...........######...........',
+  ],-13,-21,p)
+  if(!strike)rect(g,p.w,-1+f,-14,2,1)
+}
+
+function aegis(g:Brush,p:Hull,a:Motion){
+  const {f,raise,strike,rest}=a
+  for(const d of [-1,1]){
+    g.save();g.scale(d,1)
+    const out=strike?6:raise?4:rest?-1:0
+    const y=-12+Math.round(wave[(f+4)&7]*.5)
+    if(raise||strike){
+      for(let i=0;i<14;i++){
+        const w=20-i+(strike?3:0)
+        rect(g,'#49ffcb4a',2,i-1,w-2,1)
+        rect(g,p.e,w-1,i-1,2,2)
+      }
+      line(g,p.j,11,12,3,15)
+      line(g,p.t,16,0,7,10)
+    }
+    line(g,p['#'],5,0,10+out,y+6,4)
+    line(g,p.m,5,0,10+out,y+6,2)
+    rect(g,p.t,11+out,y+11,3,7+f%3)
+    rect(g,p.j,12+out,y+10,1,6+f%3)
+    stamp(g,[
+      '.........##','.......##r#','.....##ras#','...##whamv#','..#hrmlcv#.',
+      '.#amlcccd#.', '#accdccd##.', '#scdddv#ms#','#vdvk#hmv#.', '.#v#ekmv#..',
+      '.#s#jtvs#..','.#v#etvs#..','..#sv#s#...','...##.#....',
+    ],8+out,y,p)
+    g.restore()
+  }
+  stamp(g,[
+    '.......###.......','.....##whm##.....','...##whraram##...','.##whammvmmamh##.',
+    '#hmlccccdcccclmh#','#mcccc##e##ccccm#','#svc##tejje##cvs#',
+    '#mvk#bejjjet#kvm#','.#sk#betjetb#ks#.','.#mv#kteeetk#vm#.','..#sv#kbetk#vs#..',
+    '...#lc##b##cl#...','....#cc###cc#....','.....#mcccm#.....','......#sms#......',
+    '.......#v#.......','........#........',
+  ],-8,-7,p)
+  if(strike)glint(g,p,0,1,6)
+}
+
+function repair(g:Brush,p:Hull,a:Motion){
+  const {f,raise,strike,rest}=a
+  for(const d of [-1,1]){
+    g.save();g.scale(d,1)
+    const x=raise?13:strike?7:rest?9:10,y=strike?11:rest?6:9
+    line(g,p['#'],4,0,x,5,5);line(g,p.s,4,0,x,5,3)
+    line(g,p['#'],x,5,x-4,y,4);line(g,p.m,x,5,x-4,y,2)
+    stamp(g,['.####.','#hmmv#','#s#tk#','.###v#','....#.'],x-3,3,p)
+    rect(g,p.e,x-5,y-1,2,2)
+    const height=-10+Math.round(wave[(f+2)&7]*.5)
+    stamp(g,[
+      '...#####..','..#wrrah#.','.#hmlccmv#','#mlccccdv#','#scddkvv#.',
+      '#vk##te#..','##.#jej#..','...#tet#..','....###...',
+    ],6,height,p)
+    rect(g,p.t,11,height+8,2,3+f%3)
+    rect(g,p.j,11,height+8,1,2+f%2)
+    g.restore()
+  }
+  stamp(g,[
+    '.....#######.....','...##wrrrrrh##...','..#whmaaaaamsm#..','.#hmlccccccclms#.',
+    '#hmcc#######ccmh#','#mcc#kkjeekk#ccm#','#sc#kkkjeekkk#cs#','#md#keejjjeek#dm#',
+    '.#s#keejjjeek#s#.','.#v#kkkjeekkk#v#.','..#mvkkjeekkvm#..','...#sm#####ms#...',
+    '....##smmms##....','......#####......',
+  ],-8,-8,p)
+  if(raise||strike){
+    glint(g,p,0,10,strike?5:3)
+    rect(g,p.j,4,8,1,2)
+    rect(g,p.e,-5,11,2,1)
+  }
+}
+
+function interceptor(g:Brush,p:Hull,a:Motion){
+  const {move,f,strike,raise}=a
+  // Independent exhausts leave an open notch between the swept wings.
+  for(const d of [-1,1]){
+    g.save();g.scale(1,d)
+    const y=raise?7:move?4:5,flare=(move?9:5)+(f+(d>0?2:0))%3
+    rect(g,p.t,-17-flare,y-1,flare,3)
+    rect(g,p.e,-18-flare,y,flare+1,1)
+    rect(g,p.j,-15-flare,y,flare,1)
+    stamp(g,[
+      '..........#############....','........##llccchrrrhamms##.','......##llccccccdddmmsssvv#',
+      '....##hmccccccddvv########.','..##hrmcccccddvv##.........','.#hamcccccddvv##...........',
+      '#rmcccccddvv##.............','#mccddmmmss#...............','#ssmmms####................',
+      '#ms####....................','###........................',
+    ],-18,y-2,p)
+    stamp(g,[
+      '...#########......','..#hrrrammmh####..','.#mv#cccccccccds##',
+      '#etk#ddddddvvvkkk#','#jjk#mmsss#######.','#btv#sv###........',
+      '.######...........',
+    ],-18,y-3,p)
+    g.restore()
+  }
+  stamp(g,[
+    '...........##########...............','........###hwrrrrmmms##.............',
+    '....####mmsvkbbtttttbk##............','..##whhhmsv#bejjjjjeeebk##..........',
+    '.#hmcccdsv#kbeeeettttbkvsm##........','#mcccddvsk###bbbbbbk#hrrrmmm###.....',
+    '#svvvk##aaam########mlcccccccmh###..','.###svk##ssmllccccccccccdddmmsvv###.',
+    '....##vkk###vvvddddddddvvvkk####....','......####..################........',
+  ],-13,-5,p)
+  if(raise)glint(g,p,21,1,3)
+  if(strike){
+    rect(g,p.e,20,1,11,2)
+    glint(g,p,24,1,6)
+  }
+}
+
+// Two different silhouettes on the same hover pin. A raider folds its
+// claws around a moving iris. A flagship carries a vaulted glass canopy.
+function saucer(g:Brush,metal:Hull,a:Motion,hostile:boolean){
+  const {raise,strike,rest,f}=a,active=raise||strike
+  const p=hostile?{
+    ...metal,c:'#8d48e5',d:'#48248a',l:'#c986ff',
+    b:'#6d164b',t:'#d22081',e:'#ff599d',j:'#ffcecb',
+  }:metal
+  const gap=active?3:rest?-1:0
+  for(const d of [-1,1]){
+    g.save();g.scale(d,1)
+    if(hostile){
+      stamp(g,[
+        '..........##','.........#r#','........#ha#','......##hms#','.....#armms#',
+        '...##amccdv#','..#mccddkv#.', '.#mcdd#ek#..','#mddv#t#v#..','#svv#b#v#...',
+        '#vvvkkv#....','#######.....',
+      ],10+gap,-17,p)
+      stamp(g,[
+        '......#####.', '.....#hhmam#','.....#smccs#','....#k#sddv#','....#e#vsv#.',
+        '...#t#kvs#..','...##vmms#..','..#kvmhs#...','..#smms#....','.#shhs#.....',
+        '.#mhs#......','#ahv#.......','#vs#........','###.........',
+      ],9+gap,2,p)
+    }else{
+      const n=1+(f+Number(d===1))%3
+      rect(g,p.t,17+gap,3,4,4+n)
+      rect(g,p.e,18+gap,3,2,3+n)
+      rect(g,p.j,18+gap,3,1,2+n)
+      stamp(g,[
+        '....###....','..##wrh#...','.#hramsm#..','#rmcccds#..','#acd#dvs#..',
+        '#sc#tkvm##.','#v#je#vmsv#','#v#et#kssv#','.#kvv#kvv#.', '..#######..',
+      ],11+gap,-10,p)
+    }
+    // The segmented lip projects past the darker bay underneath.
+    stamp(g,[
+      '##############............','wahhhhhmmsmmhm###.........',
+      'mmmmmmccccccdmwhh##.......','scccccccdddddsmrram##.....',
+      'cdddddvvvkkk#kvmmasvh##...','vvvvkkkk###k#bk#ssvklch##.',
+      'k########tjk#et##vk#cccam#','##tt#jj#kbt##tk##kkvddmsv#',
+      'vvkk#tt#vkk##vvsmamsvvkk#.', 'sssvvvvvsmmaahmssvkk##....',
+      'mmmmhhhhaammssvkk###......','vvssmmssvvkkk###..........',
+      'kkkkkkkk#####.............','########..................',
+    ],0,-5,p)
+    const lamp=(f+(d===1?4:0))&7
+    if(lamp<3)rect(g,p.j,[2,5,9][lamp],2,2,1)
+    if(!hostile)stamp(g,[
+      '....######..','..##whrram#.','.#hlccccccv#','#mccccv##sv#',
+      '#svdk#et#kv#','.#ssv#tb#v#.','..#vvk##k#..','...######...',
+    ],11+gap,-1,p)
+    g.restore()
+  }
+  if(hostile){
+    stamp(g,[
+      '..........#####..........','.......###raaar###.......','.....##whaaamaamsh##.....',
+      '....#hmmlcddvddclmms#....','...#msccdv#kek#vddccs#...','..#mcddvk#########vdds#..',
+      '##mvvk###kbbbbbk###kvvm##','#vkk##kbttteeeetttbk##kkv#',
+      '.#smvk#tejjjjjjjjjet#kvms#.','..#smv#beeeeeeeeeeb#vms#..',
+      '...#svk#bttttttttb#kvs#...','....#svk##bbbbbb##kvs#....','.....##vv########vv##.....',
+      '.......##vsmmmmmsv##......','.........#########........',
+    ],-12,-16,p)
+    const eye=active?1:wave[(f+2)&7],y=-8
+    stamp(g,[
+      '..###..','.#tet#.', '#tekbt#','#e#jk##','#e###e#','#t#k#t#','.#tbt#.','..###..',
+    ],eye-3,y-3,p)
+    if(active)glint(g,p,eye,y,5)
+  }else{
+    stamp(g,[
+      '..........#######..........','.......###wrrrrrh###.......','.....##whhmmaaaaamms##.....',
+      '....#rhccv#########vcc#....','...#hacd##btteeeett##dc#...','..#mcd##tejwwjjjeeeet#dc#..',
+      '..#cc#btejwjeeeettteet#d#..','.#lc#bteweettttbbbbtttb#c#.',
+      '.#cc#bteettbbbbbbbbbbtb#d#.','#mcd#btttbbkkkkkkkbbbbk#dc#',
+      '#vmsv#bbkkk#e#e#e#kkkb#vsm#','.#vvms##kkkkkkkkkkk##smvv#.',
+      '..##shmm###########mmhs##..','....##mllcccccccccllm##....',
+      '......##sccddddcccs##......','........###########........',
+    ],-13,-17,p)
+    rect(g,p.j,-1+wave[f],-7,1,1)
+  }
+  // Keep the emitter at the center of the actual beam. The outer jaws
+  // stay behind while the focusing lens telescopes down before release.
+  const y=rest?3:active?9:6
+  stamp(g,[
+    '..################..','.#svvkkkkkkkkkkvvs#.', '#vm##tttttttttt##mv#',
+    '#vk#beejjjjjjeeb#kv#','.#v##bteeeeeetb##v#.', '..##s##########s##..',
+    '....##vccccccv##....','......########......',
+  ],-10,y-3,p)
   if(active){
-    flash(g,0,y+4,strike?7:5,glow)
-    for(let x=-8;x<=8;x+=4)rect(g,lit,x,y+5+(f+x+8)%5,1,2)
+    rect(g,p.t,-3,y+1,6,strike?11:5)
+    rect(g,p.j,-1,y+1,2,strike?13:7)
+    glint(g,p,0,y+4,strike?8:5)
+    rect(g,p.e,-6,y+6+f%3,1,2)
+    rect(g,p.e,5,y+6+(f+1)%3,1,2)
   }
 }
 
@@ -484,19 +540,24 @@ export function machineArt(
     raise:pose==='lift'||pose==='guard',
     rest:pose==='follow'||pose==='recoil',
   }
-  const p=paint(s,neutral?0:team?.gear??0)
+  const gear=neutral?0:team?.gear??0
   const drone=id==='aegisDrone'||id==='repairDrone', disc=id==='ufo'||id==='saucer'
   const flying=disc||drone||id==='interceptor'
   const size=disc||id==='tank'?20:drone?10:flying?13:16
   oval(g,'#14203e55',0,1,size,Math.round(size*.23))
   g.save()
   if(flying){
+    const p=hull(colors[s],darks[s],lights[s],gear)
     const floor=disc?24:drone?18:20
     g.translate(a.rest?-1:0,-floor+wave[f]+(a.raise?-2:0))
-    if(drone)drones(g,p,a,id==='aegisDrone')
+    if(id==='aegisDrone')aegis(g,p,a)
+    else if(drone)repair(g,p,a)
     else if(disc)saucer(g,p,a,id==='saucer')
     else interceptor(g,p,a)
+  }else if(id==='plasma'){
+    mortar(g,hull(colors[s],darks[s],lights[s],gear),a)
   }else{
+    const p=paint(s,gear)
     if(!neutral && (id==='tank'||id==='ram'||id==='catapult'||id==='artillery')){
       const x=id==='catapult'?3:id==='artillery'?-23:-22
       const y=id==='tank'?-33:id==='ram'?-34:-24
@@ -506,7 +567,6 @@ export function machineArt(
     if(id==='outrider')bike(g,p,a)
     else if(id==='tank')tank(g,p,a)
     else if(id==='artillery')artillery(g,p,a)
-    else if(id==='plasma')mortar(g,p,a)
     else siege(g,p,a,id==='ram')
   }
   g.restore()

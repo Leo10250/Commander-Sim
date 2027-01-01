@@ -1,19 +1,24 @@
 import { configureWorld, travelFactor } from './atlas'
+import { adventureReturn } from './revival'
 import { advancePass } from './mountainPass'
 import { advanceRoad } from './mountainRoad'
+import { enemyKingdom, rivalBuilding } from './kingdomCombat'
 import { giantSlam, isBlockade } from './giants'
 import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
 import { ReleaseFeed } from './releases'
+import { settleVictory } from './aftermath'
 import { expireJ, primeRiposte, readyJ } from './mastery'
 import { aggressor } from './discoveries'
 import { armoring, cooldown, recovery, SKILLS, strikePower, styleBlock } from './skillRules'
 import { spawn, memory, change, elapse, controlActions, dashTravel, advanceTimers, advanceRecovery } from './heroControl'
 import { recoverOnRoad, roadThreat } from './roadCombat'
 import { fieldHealth, maxHealth, maxStamina } from './vitals'
+import { parryHeal, protection } from './talents'
+import { validLook } from './appearance'
 import { marshal } from './fordMarshal'
 import { FORD_RETURN } from './fordRules'
 import { Basin } from './basin'
-import { BASH_STYLES, TYPES, duration, type Scenario } from './content'
+import { BASH_STYLES, TYPES, duration, type Scenario, type TeamView } from './content'
 import { bodyGuide, screenedByCamp } from './aim'
 import { BLADE_REACH } from './crown'
 import { attackShape, controlledSpeed, inShape } from './weapons'
@@ -52,6 +57,7 @@ import {
   type Contact,
   type Effect,
   type Fighter,
+  type Order,
   type FxKind,
   type Input,
   type Outcome,
@@ -63,9 +69,56 @@ import {
 } from './model'
 
 
+// Existing combat rules read the current captain through the national team.
+// Only these fields travel with the player. Towns, supply, era and the muster
+// remain a single authoritative kingdom even inside nested combat callbacks.
+const personal = [
+  'plan','renown','mastery','promotions','horn','riposte','rallyStrike',
+  'bashStyle','styleAt','rageUntil','parries','note','noteAt','action','spoils','crown',
+] as const
+type CaptainStats = Pick<TeamView, typeof personal[number]>
+
+function exchangeStat<K extends keyof CaptainStats>(a:CaptainStats,b:CaptainStats,key:K) {
+  const value=a[key]
+  a[key]=b[key]
+  b[key]=value
+}
+
 export class Battle {
   readonly basin?: Basin
   readonly heroes: Pair<Fighter>
+  // Both adventurers belong to the same faction. Keep red available for
+  // the rival ruler and use fighters for encounters that can hit anyone.
+  readonly fighters: readonly Fighter[]
+  partner?: Fighter
+  partnerSeat?: Inbox
+  private partnerInput = neutral()
+  private partnerMemory = memory()
+  private otherStats?: CaptainStats
+  readonly kingdoms?: 'peace' | 'war'
+  private get partnerStats() { return this.basin?.realms?.team(foe(this.seatId)) ?? this.otherStats }
+  get partnerMastery() { return this.partnerStats?.mastery }
+  get partnerCrown() { return this.partnerStats?.crown }
+  private actor?: Side
+  private guestActive = false
+  get visitingPartner() { return this.guestActive }
+  get seatId(): Side { return this.guestActive ? 1 : 0 }
+  get actingCaptain() { return this.actor }
+  captain(id: Side) { return this.fighters[id ? 2 : 0] }
+  ownerOf(h: Fighter): Side { return h === this.fighters[2] ? 1 : 0 }
+  claimant(p: Vec): Side { return this.actor ?? this.ownerOf(this.nearestHero(0,p)) }
+
+  // A distant reward (for example hiring from a town) belongs to the player
+  // who made the decision, even if the other captain stands closer to it.
+  acting<T>(fn: () => T): T {
+    const old = this.actor
+    this.actor = this.seatId
+    try { return fn() } finally { this.actor = old }
+  }
+
+  asCaptain<T>(id: Side, fn: () => T): T {
+    return id === this.seatId ? this.acting(fn) : this.withPartner(() => this.acting(fn))
+  }
   readonly army: Army
   readonly inputs: Pair<Input> = [neutral(), neutral()]
   readonly seats: Pair<Inbox> = [new Inbox(), new Inbox()]
@@ -92,11 +145,91 @@ export class Battle {
       throw new RangeError('Invalid growth opening')
     this.growth = scenario?.growth === true
     this.size = size
+    if (scenario?.expedition) this.kingdoms = scenario.kingdoms
     this.round = round
+    const basin = !!scenario && !!size
     if (scenario && size) configureWorld(scenario.seed)
-    this.army = new Army(size, !!scenario && !!size, this.growth, !!scenario?.adventure && this.soloGrowth)
+    this.army = new Army(size, basin, this.growth, !!scenario?.adventure && this.soloGrowth)
     this.heroes = [spawn(0, !size), spawn(1, !size)]
-    if (scenario && size) this.basin = new Basin(this, scenario)
+    if (!scenario?.staged && validLook(scenario?.look)) this.heroes[0].look = scenario.look
+    if (!scenario?.staged && !scenario?.expedition && validLook(scenario?.otherLook)) this.heroes[1].look = scenario.otherLook
+    this.fighters = this.heroes
+    if (basin) this.basin = new Basin(this, scenario)
+    if (scenario?.expedition) {
+      if (!this.basin?.journey?.opening) throw new RangeError('Expedition needs an adventure')
+      const h = this.heroes[0]
+      this.partner = { ...h, y: h.y + 44, look: validLook(scenario.otherLook) ? scenario.otherLook : undefined }
+      this.partnerSeat = new Inbox()
+      this.fighters = [...this.heroes, this.partner]
+      const team = this.basin.teams[0]
+      this.otherStats = {plan:{...team.plan},renown:0,mastery:0,horn:0,rageUntil:0,
+        parries:0,note:null,noteAt:0,action:null}
+      this.constrain(this.partner)
+      const j = this.basin.journey
+      if (this.kingdoms) this.basin.splitKingdoms()
+      j.preparePartner()
+      for (const id of SIDES) this.asCaptain(id, () => {
+        const hero = this.heroes[0]
+        const dy = id ? 32 : -32
+        j.join({x:hero.x+40, y:hero.y+dy},'shield')
+        j.join({x:hero.x-40, y:hero.y+dy},'archer')
+      })
+      this.basin.survey[0].refresh(this.basin, 0)
+    }
+  }
+
+  nearestHero(s: Side, at: Vec) {
+    const h = this.heroes[s], other = this.partner
+    return !s && other?.hp && (!h.hp || dist2(other, at) < dist2(h, at)) ? other : h
+  }
+
+  armyLeader(s: Side, u?: Infantry) {
+    // A loss of consciousness never transfers command to the other player.
+    if (!s && this.partner && u) return this.captain(u.captain ?? 0)
+    return this.heroes[s]
+  }
+
+  commandArmy(h: Fighter, order: Order) {
+    this.army.command(h, order, this.tick, !h.side && this.partner ? this.ownerOf(h) : undefined)
+  }
+
+  // Journey commands and views are defined relative to the active ruler.
+  // Swap the player context for one synchronous action. The rival always
+  // stays on team 1 and the two allied armies share the same simulation.
+  private swapPlayers() {
+    this.basin!.journey?.swapJournals()
+    if (this.basin!.realms) this.basin!.realms.switchTo(foe(this.seatId))
+    else for (const key of personal) exchangeStat(this.basin!.teams[0],this.otherStats!,key)
+    const hero = this.heroes[0], seat = this.seats[0], input = this.inputs[0], mem = this.mem[0]
+    this.heroes[0] = this.partner!
+    this.seats[0] = this.partnerSeat!
+    this.inputs[0] = this.partnerInput
+    this.mem[0] = this.partnerMemory
+    this.partner = hero
+    this.partnerSeat = seat
+    this.partnerInput = input
+    this.partnerMemory = mem
+    this.guestActive = !this.guestActive
+  }
+
+  withPartner<T>(fn: () => T): T {
+    if (!this.partner) throw new Error('No expedition partner')
+    this.swapPlayers()
+    try { return fn() } finally { this.swapPlayers() }
+  }
+
+  receivePartner(packet: Packet, cmd: Input | null) {
+    if (!this.partner || !this.withPartner(() => this.receive(0, packet, cmd))) return false
+    this.partnerSeat!.ack.sampleTick = this.tick
+    return true
+  }
+
+  clearPartner() {
+    if (this.partner) this.withPartner(() => this.clearHeld(0))
+  }
+
+  releasePartner() {
+    if (this.partner) this.withPartner(() => this.release(0))
   }
 
   input(side: Side, cmd: Input) {
@@ -199,12 +332,18 @@ export class Battle {
   }
 
   hitHero(def: Fighter, from: Vec, damage: number, knock: number, strike?: Strike | 'chop' | 'special' | 'projectile') {
+    if (def === this.partner) return this.withPartner(() => this.resolveHit(def, from, damage, knock, strike))
+    return this.resolveHit(def, from, damage, knock, strike)
+  }
+
+  private resolveHit(def: Fighter, from: Vec, damage: number, knock: number, strike?: Strike | 'chop' | 'special' | 'projectile') {
     if (def.hp <= 0) return 'miss' as const
     const m = this.mem[def.side]
     const attackSide = foe(def.side)
     if(damage>0 && this.basin?.journey)damage=this.basin.journey.guilds.sorties.protect(def,damage)
     const team = this.basin?.teams[def.side]
-    const hostile = damage > 0 && (!('side' in from) || from.side !== def.side)
+    const hostile = damage > 0 && (!('side' in from) || from.side !== def.side ||
+      (def.side === 0 && this.basin && enemyKingdom(this.basin, from) === this.ownerOf(def)))
     if (team && hostile && !def.back) team.styleAt = this.tick + SKILLS.styleRest * 60
     if (def.invuln > 0) {
       if (def.act === 'dash' && def.time < SKILLS.dodgeTime && hostile && m.freshDash &&
@@ -223,10 +362,14 @@ export class Battle {
         def.stamina = Math.min(maxStamina(def), def.stamina + STAMINA.parry)
         def.parry = SKILLS.parryLock
         def.invuln = SKILLS.counterGrace
+        const heal = hostile ? parryHeal(def) : 0
+        if (heal) def.hp = Math.min(maxHealth(def), def.hp + heal)
         this.basin?.earn(def, 3, 'parry')
         if (team && hostile) primeRiposte(def, team, this.tick)
-        if (strike && strike !== 'chop' && strike !== 'special' && strike!=='projectile') this.interrupt(this.heroes[attackSide])
-        else if ('formation' in from && ['melee','ram'].includes(TYPES[(from as Infantry).kind].attack)) (from as Infantry).stun = 0.65
+        if (strike && strike !== 'chop' && strike !== 'special' && strike!=='projectile') {
+          if (from === this.partner) this.withPartner(() => this.interrupt(this.heroes[0]))
+          else this.interrupt(this.heroes[attackSide])
+        } else if ('formation' in from && ['melee','ram'].includes(TYPES[(from as Infantry).kind].attack)) (from as Infantry).stun = 0.65
         this.emit('parry', def.side, def, def.dir)
         const pass=this.basin?.journey?.pass
         if(pass?.log?.outcome==='won'&&!def.side&&def.slot<0&&hostile)pass.charged=true
@@ -261,7 +404,7 @@ export class Battle {
     }
     if (this.basin && !def.back) {
       const t = this.basin.teams[def.side]
-      const armor = armoring(t.plan.armor)
+      const armor = armoring(t.plan.armor) * protection(def)
       if (!def.side && hostile && def.growth === undefined && this.basin.journey?.opening) damage *= roadThreat(t.mastery)
       damage = Math.round(
         damage * armor * (this.basin.fight.ward(def.side, def) ? SKILLS.wardHero : 1),
@@ -365,7 +508,7 @@ export class Battle {
       const impact = !h.side && !h.back && this.basin.journey?.opening
         ? strikePower(h, move, this.basin.teams[0], this.tick, true)
         : power
-      this.basin.interactStrike(h, move, impact)
+      this.basin.interactStrike(h, move, impact, move === 'light' && this.mem[h.side].automatic)
       if (move === 'rush' && h.act === 'rush') this.dashRush(h)
       return
     }
@@ -463,9 +606,18 @@ export class Battle {
       }
     }
     if (this.basin) {
+      const rival = enemyKingdom(this.basin, h)
+      if (rival !== undefined) {
+        const enemy = this.captain(rival)
+        if (enemy.hp) consider(enemy, 1003)
+        for (const u of this.army.troops[0])
+          if (u.captain === rival && u.hp && (crown || !TYPES[u.kind].air || shape.lane || u.retiring > 0))
+            consider(u, 4000 + u.slot)
+      }
       for (const m of this.basin.creatures) if (m.hp) consider(m, 10000 + m.id, 6)
       for (const [i, b] of this.basin.buildings.entries())
-        if (b.owner === other && b.hp) consider(b, 2000 + i, b.span===undefined?buildingRadius(b.kind):WALL_FACE)
+        if (b.hp && (b.owner === other || rivalBuilding(this.basin, b, rival)))
+          consider(b, 2000 + i, b.span===undefined?buildingRadius(b.kind):WALL_FACE)
     }
     if (this.heroes[other].hp > 0) consider(this.heroes[other], 1001)
     for (const u of this.army.troops[other])
@@ -489,8 +641,9 @@ export class Battle {
       const failure = action.rejection ?? (dead ? 'expiredOrder' : undefined)
       if (!failure) {
         const attacking = !!(m.attack || press & (Button.attack | Button.bash | Button.rush) || held & Button.attack)
-        this.basin?.command(h,action,action.aim??angle,attacking)
-        if (action.order && this.size) this.army.command(h,action.order,this.tick)
+        if (!h.side && this.partner) this.acting(() => this.basin!.command(h,action,action.aim??angle,attacking))
+        else this.basin?.command(h,action,action.aim??angle,attacking)
+        if (action.order && this.size) this.commandArmy(h,action.order)
       }
       if (action.ticket) seat.confirm(action.ticket, this.tick,
         failure ?? this.basin?.reply[h.side] ?? 'ok')
@@ -524,7 +677,9 @@ export class Battle {
     if (press & Button.horn && !h.horn && !h.back && this.size && (!this.basin || this.basin.horn(h))) {
       h.horn = cooldown('horn',h)
       h.buff = SKILLS.hornDuration
-      if (!h.side && this.basin?.frontier?.horde?.view.charge) this.signal(h, 'drum')
+      if (!h.side && !this.kingdoms && this.partner?.hp) this.partner.buff = h.buff
+      const herd = this.basin?.frontier?.horde
+      if (herd?.drummer === h && herd.view.charge) this.signal(h, 'drum')
       else this.emit('horn', h.side, h)
     }
     if(!h.side && this.basin?.journey?.harvesters.control(h,cmd)){
@@ -608,6 +763,9 @@ export class Battle {
     if (initial) {
       if (this.basin) expireJ(this.basin.teams[s], Infinity)
       h.downs++
+      // A captain may move to a follower, a bell or camp in this same tick.
+      // Losing a borrowed body must not replace the captain's own marker.
+      if (!this.solo || !s) h.lastDeath = { x: h.x, y: h.y }
       h.back = this.basin?.kingsford ? FORD_RETURN : RETURN_TIME
       this.emit('defeat', s, h)
       // The sovereign's own life returns through a bell. Never possess a
@@ -620,7 +778,7 @@ export class Battle {
         this.emit('return', s, h)
         return
       }
-      if (this.basin?.wandering(s)) {
+      if (this.basin?.wandering(s) || (!s && this.partner)) {
         // Companions keep fighting as themselves. The adventurer regains
         // consciousness nearby instead of borrowing a soldier's body.
         h.back = 2.5
@@ -682,12 +840,24 @@ export class Battle {
     this.mem[s] = memory()
   }
 
+  resetLife(h: Fighter) {
+    h.life++
+    this.clearHeld(h.side)
+    this.mem[h.side] = memory()
+  }
+
   private returnHero(h: Fighter) {
     const side = h.side
+    const adventure = !side && this.basin?.journey && !this.basin.kingsford
+    const landing = adventure ? adventureReturn(this.basin!, h) : undefined
+    if (adventure && !landing) {
+      // Keep the borrowed body intact until a landing is actually available.
+      h.back = 0.5
+      return
+    }
     this.basin?.fight.stop(h)
     h.stun=h.reload=h.guide=h.failure=h.echoUntil=undefined
-    h.life++
-    this.clearHeld(side)
+    this.resetLife(h)
     // Return the possessed body to its own squad without creating an extra soldier.
     const unit = this.army.troops[side][h.slot]
     if (unit) {
@@ -721,7 +891,7 @@ export class Battle {
     ]
     const wandering = this.basin?.wandering(side)
     const where =
-      (wandering ? this.basin?.journey?.respite(h) : undefined) ??
+      landing ??
       this.basin?.kingsford?.returnPoint(side) ??
       this.basin?.returnPoint(side) ??
       candidates.find((p) => forward * (p.x - MID.x) < 120 && safe(p)) ??
@@ -733,7 +903,6 @@ export class Battle {
     h.parry = 0
     h.stamina = maxStamina(h)
     h.hurt = 0
-    this.mem[side] = memory()
     change(h, 'idle')
     this.constrain(h)
     this.emit('return', side, h)
@@ -742,7 +911,7 @@ export class Battle {
   private bot() {
     if(this.basin?.kingsford)return this.input(1,marshal(this.basin))
     const h = this.heroes[1],
-      player = this.heroes[0]
+      player = this.nearestHero(0, h)
     const cmd = neutral()
     if (!h.hp) {
       // A party already in the field keeps marching while its commander
@@ -867,36 +1036,81 @@ export class Battle {
     this.input(1, cmd)
   }
 
+  private stepControls(s: Side) {
+    const cmd = this.inputs[s]
+    this.control(this.heroes[s], cmd)
+    cmd.press = 0
+    cmd.order = undefined
+    cmd.edit = cmd.editSerial = undefined
+    cmd.pin = cmd.interact = undefined
+    cmd.expect = cmd.project = undefined
+    cmd.discover = undefined
+    cmd.lineage = cmd.awaken = cmd.invoke = undefined
+    cmd.style = undefined
+    cmd.works = cmd.dispatch = undefined
+    cmd.recallAll = undefined
+  }
+
+  private stepStrike(s: Side) {
+    const h = this.heroes[s]
+    if (h.act === 'dash' && h.time >= SKILLS.dodgeTime && h.time - STEP < SKILLS.dodgeTime) {
+      this.basin?.fight.dashSlash(h)
+      if (!s) this.basin?.journey?.treasures.dodge()
+    }
+    if (!isStrike(h.act)) return
+    const wind = h.wind ?? MOVES[h.act].wind
+    if (h.time + 1e-8 >= wind && h.time - STEP + 1e-8 < wind) this.strike(h, h.act)
+  }
+
+  private stepLife(s: Side) {
+    const h = this.heroes[s]
+    if (!this.size) {
+      if (!h.hp) {
+        change(h, 'dead')
+        this.emit('defeat', s, h)
+      }
+      return false
+    }
+    if (h.back && !(h.back = elapse(h.back))) {
+      this.returnHero(h)
+      return true
+    }
+    if (h.hp > 0) {
+      if (!h.back && h.lastDeath && dist2(h, h.lastDeath) <= 60 ** 2) delete h.lastDeath
+      return false
+    }
+    if (h.act === 'dead') {
+      if ((!s && this.partner) || this.basin?.wandering(s)) return false
+      const living = this.basin ? this.basin.onGround(s) : this.army.count(h)
+      if (!living) return false
+    }
+    this.takeover(h)
+    return true
+  }
+
   advance(solo = this.solo) {
     if (this.outcome !== null) return
     const pass=this.basin?.journey?.pass
     if(pass?.expedition||pass?.panel)return advancePass(this.basin!,pass)
     if(pass?.road)advanceRoad(this.basin!,pass.road)
+    const otherRoad=this.basin?.realms?.otherRoad
+    if(otherRoad)this.withPartner(()=>advanceRoad(this.basin!,otherRoad))
     this.solo = solo
     this.tick++
     this.feed.expire(this.tick)
     if (this.basin) for (const t of this.basin.teams) expireJ(t, this.tick)
-    if (solo && !this.basin?.gauntlet && !this.basin?.onslaught) this.bot()
+    if (solo && this.basin?.journey?.peaceAt===undefined && !this.basin?.gauntlet && !this.basin?.onslaught) this.bot()
     // A contested discovery can be claimed only once. Resolve equal-tick
     // attempts using a shared rotating initiative rather than host order.
     const contested = this.basin && this.seats[0].queue.some(x=>x.discover || x.interact) && this.seats[1].queue.some(x=>x.discover || x.interact)
     const redFirst=contested && (this.tick + this.round + this.basin!.first)%2
-    for (const s of redFirst ? [1,0] as const : SIDES) {
-      const h = this.heroes[s]
-      this.control(h, this.inputs[s])
-      this.inputs[s].press = 0
-      this.inputs[s].order = undefined
-      this.inputs[s].edit = this.inputs[s].editSerial = undefined
-      this.inputs[s].pin = this.inputs[s].interact = undefined
-      this.inputs[s].expect = this.inputs[s].project = undefined
-      this.inputs[s].discover=undefined
-      this.inputs[s].lineage = this.inputs[s].awaken = this.inputs[s].invoke = undefined
-      this.inputs[s].style = undefined
-      this.inputs[s].works = this.inputs[s].dispatch = undefined
-      this.inputs[s].recallAll = undefined
-    }
+    for (const s of redFirst ? [1,0] as const : SIDES) this.stepControls(s)
+    if (this.partner) this.withPartner(() => {
+      expireJ(this.basin!.teams[0], this.tick)
+      this.acting(() => this.stepControls(0))
+    })
     // Resolve shield bashes ahead of a simultaneous windup finishing.
-    const bash0 = this.heroes[0].act === 'bash',
+    const bash0 = this.heroes[0].act === 'bash' || this.partner?.act === 'bash',
       bash1 = this.heroes[1].act === 'bash'
     const first: Side =
       this.basin && bash0 === bash1
@@ -907,35 +1121,15 @@ export class Battle {
           ? 1
           : 0
     for (const s of [first, foe(first)]) {
-      const h = this.heroes[s]
-      if (h.act === 'dash' && h.time >= SKILLS.dodgeTime && h.time - STEP < SKILLS.dodgeTime) {
-        this.basin?.fight.dashSlash(h)
-        if (!s) this.basin?.journey?.treasures.dodge()
-      }
-      if (!isStrike(h.act)) continue
-      const wind = h.wind??MOVES[h.act].wind
-      if (h.time + 1e-8 >= wind && h.time - STEP + 1e-8 < wind) this.strike(h, h.act)
+      if (!s && this.partner) {
+        this.asCaptain(0, () => this.stepStrike(0))
+        this.asCaptain(1, () => this.stepStrike(0))
+      } else this.stepStrike(s)
     }
     if (this.tick % 2 === 0) this.army.update(this)
     let switched = 0
-    for (const s of SIDES) {
-      const h = this.heroes[s]
-      if (this.size) {
-        if (h.back && !(h.back = elapse(h.back))) {
-          this.returnHero(h)
-          switched |= 1 << s
-        } else if (
-          h.hp <= 0 &&
-          (h.act !== 'dead' || (!this.basin?.wandering(s) && (this.basin ? this.basin.onGround(s) : this.army.count(h)) > 0))
-        ) {
-          this.takeover(h)
-          switched |= 1 << s
-        }
-      } else if (!h.hp) {
-        change(h, 'dead')
-        this.emit('defeat', s, h)
-      }
-    }
+    for (const s of SIDES) if (this.stepLife(s)) switched |= 1 << s
+    if (this.partner && this.withPartner(() => this.stepLife(0))) switched |= 1
     if (switched) this.army.updateCamps(this)
     if(this.basin?.kingsford){
       this.basin.kingsford.settle()
@@ -944,7 +1138,9 @@ export class Battle {
     if(this.tick%2)this.basin?.land.safety.sampleHeroes()
     const a = this.size ? this.camps[0] : this.heroes[0].hp
     const b = this.size ? this.camps[1] : this.heroes[1].hp
-    if (!a || !b || (!this.soloGrowth && this.tick >= 60 * duration(this.size))) {
+    if (a && !b && this.soloGrowth && this.basin?.journey?.opening) {
+      if(this.basin.journey.peaceAt===undefined)settleVictory(this.basin)
+    } else if (!a || !b || (!this.soloGrowth && this.tick >= 60 * duration(this.size))) {
       this.outcome = a === b ? 'draw' : a > b ? 0 : 1
       if (this.basin) for (const s of SIDES) {
         // Maneuvers on the final tick can destroy production after income.
@@ -955,10 +1151,11 @@ export class Battle {
     if (this.basin?.muster) {
       let admissions = 0
       for (const s of SIDES) {
+        if (!s && this.kingdoms) continue
         const added = this.basin.muster.settle(s)
         admissions += added
         const h = this.heroes[s]
-        if (added && h.back && !h.hp && h.slot === -1) {
+        if (added && h.back && !h.hp && h.slot === -1 && (s || !this.partner)) {
           // A defeat and an arrival may coincide. Change the command life
           // just once on that tick, preserving the original return clock.
           if (switched & (1 << s)) this.findBody(h)
@@ -988,7 +1185,8 @@ export class Battle {
       round: this.round,
       tick: this.tick,
       size: this.size,
-      heroes: this.heroes,
+      heroes: this.partner ? [...this.heroes] : this.heroes,
+      partner: this.partner,
       growth: this.growth || undefined,
       camps: this.camps,
       exposed: this.exposed,

@@ -72,7 +72,7 @@ export async function fixture(p: Page, setup: string, seed?: number) {
         start,
         `$&;
       if (battle.basin && battle.round===1) {
-        const b=battle.basin, [blue,red]=b.teams, [h,g]=battle.heroes;
+        const b=battle.basin, [blue,red]=b?.teams ?? [], [h,g]=battle.heroes;
         ${setup}
       }
     `,
@@ -102,8 +102,9 @@ export async function observe(host: Page) {
         this.addEventListener('message', ({ data }) => {
           if (Array.isArray(data)) data=data[0]
           if (!(data instanceof ArrayBuffer)) return
-          const n = new DataView(data).getUint16(0)
-          const summary = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 2, n)))
+          // A late single-player campaign can use the extended frame header.
+          const view = new DataView(data), short = view.getUint16(0)
+          const summary = JSON.parse(new TextDecoder().decode(new Uint8Array(data, short ? 2 : 6, short || view.getUint32(2))))
           window.observedBattle = { ...expand(summary), bytes: data.byteLength }
         })
       }

@@ -9,7 +9,7 @@ import { sprite } from './basinArt'
 import { drawGod, godSize } from './godFigures'
 import { godColor, godName, relicName } from './godNames'
 import { bladeLane, swingTell } from './swingTell'
-import { blastEdge } from './blastTell'
+import { dangerRim } from './groundRing'
 
 const {sin,cos,PI,round,abs,min,max}=Math,tau=PI*2
 const ink='#160f2a',deep='#30284e',white='#fffdda',gold='#ffce48',red='#ff583a',ice='#70ffde',violet='#ce6eff'
@@ -252,7 +252,7 @@ function omenGround(g:Brush,q:Omen,t:number,quiet:boolean){
   g.save()
   g.translate(x,y)
   g.scale(1,TILT)
-  blastEdge(g,0,0,r,t,q.wind*(1-t)*STEP)
+  dangerRim(g,r,1,t,q.wind*(1-t)*STEP)
   g.restore()
   function icon(dx:number,dy:number){
     g.save()
@@ -270,10 +270,10 @@ function omenGround(g:Brush,q:Omen,t:number,quiet:boolean){
       rect(g,palette.c,x+dx-4,y+dy-14*p,8,14*p)
       icon(dx,dy-14*p)
     }
-  }else for(const side of sides)icon(side*r*.62,k==='crack'?0:round((p-.5)*r*.31))
+  }else for(const side of sides)icon(side*r*.9,k==='crack'?0:round((p-.5)*r*.31))
 }
 function scar(g:Brush,x:number,y:number,r:number,t:number){
-  pool(g,x,y,r,'#40162e81')
+  pool(g,x,y,r,'#40162e1c')
   for(let i=0;i<11;i++){
     const d=i*2.4,u=x+cos(d)*r*.45,v=y+sin(d)*r*.36
     const end=x+cos(d-.29)*r,bottom=y+sin(d-.29)*r*TILT
@@ -299,21 +299,21 @@ function eclipseFloor(){
   g.globalCompositeOperation='destination-out'
   disk(290,ink)
   g.globalCompositeOperation='source-over'
-  disk(290,'#90082d7a')
+  disk(290,'#ad102b16')
   disk(198,ink)
   disk(195,gold)
   disk(192,white)
   g.globalCompositeOperation='destination-out'
   disk(189,ink)
   g.globalCompositeOperation='source-over'
-  disk(189,'#ffdb633d')
+  disk(189,'#ffdb6310')
   disk(117,white)
   disk(114,gold)
   disk(111,ink)
   g.globalCompositeOperation='destination-out'
   disk(108,ink)
   g.globalCompositeOperation='source-over'
-  disk(108,'#90082d7a')
+  disk(108,'#ad102b16')
   return eclipseMap=g.canvas
 }
 const towardLight=['kck......','kwckk....','kwwwckk..','.kkgwwckk','...kkgwwk','.kkgwwckk','kwwwckk..','kwckk....','kck......']
@@ -378,7 +378,7 @@ function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number,quiet:bo
     swingTell(g,shape,q.move??'light',t,left,quiet,q.weapon,true)
   }else if(shape.lane){
     const l=shape.lane
-    rect(g,color+'43',0,-l,shape.reach,l*2)
+    rect(g,color+'12',0,-l,shape.reach,l*2)
     for(const s of sides)ray(g,0,l*s,shape.reach,l*s,color,2)
     if(live){
       const p=(1-(1-t)**4)*shape.reach
@@ -388,7 +388,7 @@ function mirrorStrike(g:Brush,q:Omen,t:number,live:boolean,phase:number,quiet:bo
   }else{
     const cone=(r:number,half:number)=>{
       g.beginPath();g.moveTo(0,0);g.arc(0,0,r,-half,half);g.closePath()
-      g.fillStyle=color+'3e';g.fill()
+      g.fillStyle=color+'12';g.fill()
       g.lineWidth=1.5;g.strokeStyle=color;g.stroke()
       if(live){
         ring(g,0,0,r*.91,c,11,r*.91,-half,half)
@@ -794,14 +794,14 @@ export function forgottenPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolea
   const a=quiet?0:tick*.065,hero=f.heroes[0]
   if(!v.discovered&&!v.shrines.some(s=>visible(s)))return
   const figures:Figure[]=[],drops:Shrine[]=[]
-  const worn=v.shrines.filter(s=>s.earned!==undefined).map(s=>s.kind)
+  const worn=v.shrines.filter(s=>s.earned!==undefined&&!s.partnerOwned).map(s=>s.kind)
   g.save();g.imageSmoothingEnabled=false
   for(const s of v.shrines){
     if(visible(s)){
       foreground(g,hero,s,212,117,b=>plinth(b,s,a,worn.length))
       if(s.woke===undefined&&s.earned===undefined)figures.push({x:s.x,y:s.y*TILT,shrine:s})
     }
-    if(s.loot&&visible(s.loot))drops.push(s)
+    if(s.loot&&!s.partnerOwned&&visible(s.loot))drops.push(s)
   }
   for(const p of v.scars)if(visible(p)){
     g.save();g.globalAlpha*=sat((p.until-f.tick)/35)

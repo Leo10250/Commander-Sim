@@ -15,12 +15,12 @@ function elapsed(tick:number){
   const seconds=Math.floor(tick/60)
   return seconds<3600 ? clock(seconds) : Math.floor(seconds/3600)+':'+clock(seconds%3600).padStart(5,'0')
 }
-function progress(m:SaveInfo){
+export function progress(m:SaveInfo){
   const day=dayNumber(m.tick)
   const home=m.home||say(m.towns?'Your kingdom':'On the road',m.towns?'你的王国':'旅途中')
   return escapeText(home)+' · '+say('Day '+day,'第 '+day+' 天')+' · '+elapsed(m.tick)
 }
-function stamp(meta:SaveInfo){
+export function stamp(meta:SaveInfo){
   const date=new Date(meta.savedAt)
   if(!Number.isFinite(date.getTime()))return ''
   const time=date.toLocaleTimeString(zh?'zh-CN':'en-US',{hour:'numeric',minute:'2-digit',second:'2-digit'})

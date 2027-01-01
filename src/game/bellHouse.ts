@@ -96,12 +96,16 @@ export class BellHouses{
   }
   private listen(h:BellHouse){
     if(!this.j.founded||h.hostile||!h.stores||h.stage===1||h.lit!==undefined&&this.now-h.lit<360)return
-    const u=this.hero
-    // The families remember their rescuer. A critical wound brings
-    // them out even if the ruler has already spent the horn elsewhere.
-    if(h.sheltered&&u.hp&&!u.back&&u.slot===-1&&u.hp<=maxHealth(u)*.35&&dist2(h,u)<540**2){
-      this.depart(h,u)
-      return
+    // The families remember the rescue. A critical wound brings them
+    // out for either captain, even if both horns were spent elsewhere.
+    if(h.sheltered){
+      const wounded=this.b.game.fighters
+        .filter(u=>!u.side&&u.hp&&!u.back&&u.slot===-1&&u.hp<=maxHealth(u)*.35&&dist2(h,u)<540**2)
+        .sort((a,c)=>a.hp-c.hp||dist2(h,a)-dist2(h,c))
+      for(const u of wounded){
+        this.depart(h,u)
+        if(h.runner)return
+      }
     }
     const w=this.j.patrol.view.watch
     if(!w||w.y!==h.bridge||w.ended!==undefined)return
@@ -148,7 +152,7 @@ export class BellHouses{
       healed+=hp
       if(e.watch&&'group' in p&&p.group===e.watch.id)watchHelped=true
     }
-    if(this.hero.hp&&!this.hero.back&&this.hero.slot===-1)help(this.hero)
+    for(const hero of b.game.fighters)if(!hero.side&&hero.hp&&!hero.back&&hero.slot===-1)help(hero)
     for(const u of b.units(0))if(u.hp&&!u.captive&&!u.recovering&&this.hero.slot!==u.slot&&!machine(u.kind))help(u)
     e.used=true
     h.aid={...point(r),at:this.now,kind:r.kind,healed,watch:!!e.watch,fromFamilies:e.fromFamilies,radius}

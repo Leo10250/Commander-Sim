@@ -9,7 +9,15 @@ test('Frosthaven remembers the passenger and the route across a save and a retur
   await page.locator('[data-act=start]').first().click()
   await expect(page.locator('#road-use')).toContainText('Visit Frosthaven')
   await expect(page.locator('#survey')).toBeHidden()
-  await key('f')
+  const visit=async()=>{
+    await key('f')
+    const nearby=page.locator('#road-modal [data-option][aria-pressed=true]')
+    if(await nearby.count()){
+      await expect(nearby).toContainText('Visit Frosthaven')
+      await key('f')
+    }
+  }
+  await visit()
   await expect(card).toContainText('A New Frontier')
   await key('1')
   await expect(page.locator('.pass-use')).toContainText('Liv')
@@ -31,7 +39,7 @@ test('Frosthaven remembers the passenger and the route across a save and a retur
   await key('f')
   await expect(card).toBeHidden()
   await expect(page.locator('#road-use')).toBeVisible()
-  await key('f')
+  await visit()
   await expect(card.locator('[data-pass=friends]')).toBeVisible()
   await expect(card).toContainText('Ivar')
   await key('2')
@@ -54,7 +62,7 @@ test('Skadi’s first order shows a real split at the gate and a ferry alternati
   await expect(page.locator('.pass-card')).toContainText('A Worthy Adversary')
   await page.keyboard.press('1')
   await expect(page.locator('.skadi-order')).toContainText('hold the bridge')
-  await expect(page.locator('#field')).toHaveCSS('cursor',/22 22, crosshair/)
+  await expect(page.locator('#field')).toHaveCSS('cursor',/3 3, default/)
   await page.locator('.skadi-status').click()
   await expect(page.locator('.skadi-report')).toContainText('Gate 108 · Deployed 12 · Lost 0')
   await page.locator('[data-pass="track/ferry"]').click()

@@ -31,6 +31,7 @@ const STEP = 1 / 30
 const TRAVELLER = -2
 type Memory = {
   roadGuard?:true
+  gate?: {contributors:number}
   giant?: Gatekeeper
   guard?: WildGuard
   home: Vec
@@ -53,12 +54,17 @@ export class Encounters {
   private b: Basin
   private serial = 0
   private state = new Map<Mob, Memory>()
+  // A cart or a prisoner can be recovered after the encounter state is gone.
+  // Store the captain on the exact creature life, without retaining dead mobs.
+  private attackers = new WeakMap<Mob, Side>()
+  lastAttacker(m: Mob) { return this.attackers.get(m) }
   // Keep the living guard's post separate from its permanent spawn ID.
   private postings = new WeakMap<Mob,WildGuard>()
   private clock: Calendar
   private graves = new Graveyards()
   intro = false
   private active = new Set<Side>()
+  private giantCaptains = new Set<Side>()
   private hazardAt = 0
   private cadence = 0
   private outbreak = new Map<number, Memory>()
@@ -147,9 +153,11 @@ export class Encounters {
   wakeWolf(p: Vec) {
     return this.create('wolf', p, p.x < MID.x ? 0 : 1)
   }
-  guardRoad(p:Vec){
-    const m=this.roamer('raider',p,vitality('raider',this.threat,1,true))
-    this.state.get(m)!.roadGuard=true
+  guardRoad(p:Vec,kind:'raider'|'invader'|'chief'='raider',gate?:Memory['gate']){
+    const m=this.roamer(kind,p,vitality(kind,this.threat,1,true))
+    const state=this.state.get(m)!
+    state.roadGuard=true
+    if(gate)state.gate=gate
     return m
   }
   defendSquare(site:number, at:Vec, hp:number) {
@@ -230,6 +238,11 @@ export class Encounters {
       this.b.fight.stop(m)
     }
   }
+  guardCount(site:number) {
+    let n=0
+    for (const m of this.b.creatures) if (m.hp && this.state.get(m)?.site===site) n++
+    return n
+  }
   guarded(site: number) {
     if (this.b.sites[site]?.name === 'keep' && this.blockade()) return true
     if (this.b.sites[site] && this.b.journey?.unliving?.occupied(this.b.sites[site])) return true
@@ -279,6 +292,7 @@ export class Encounters {
     this.since = b.game.tick
     this.report = SIDES.map(() => ({ name, at:0, shelters:0, outages:0, saved:0, turned:0 }))
     this.active.clear()
+    this.giantCaptains.clear()
     this.raised.fill(0)
     this.summoned = false
     this.callerSpoils.clear()
@@ -541,20 +555,26 @@ export class Encounters {
       soldier.rescues += saved.length
     }
   }
-  damage(m: Mob, amount: number, s: Side, interrupt = false, hero = false, soldier?: Infantry, personal=true, projectile=false, origin?:Vec) {
+  damage(m: Mob, amount: number, s: Side, interrupt = false, hero = false, soldier?: Infantry, personal=true, projectile=false, origin?:Vec): boolean {
     if (!m.hp) return false
+    const game=this.b.game
+    if (!s && game.partner && soldier && (soldier.captain??0)!==game.seatId)
+      return game.asCaptain(soldier.captain??0,()=>this.damage(m,amount,s,interrupt,hero,soldier,personal,projectile,origin))
     const b = this.b,
       state = this.state.get(m)
     if (!state) return false
     if(m.hybrid&&b.journey)amount=b.journey.guilds.damage(m,amount,interrupt)
     if(m.divinity&&b.journey)amount=b.journey.gods.damage(m,amount,origin??soldier??b.game.heroes[s],interrupt)
+    // Cleanup runs later, outside the attacker's turn. Preserve credit for
+    // the captain, their troops and delayed attacks by their allies.
+    const attacker = s ? undefined : hero || soldier ? game.seatId : game.actingCaptain
     if(m.hardware && b.journey){
       const shot=projectile||!!soldier&&['arrow','shot'].includes(TYPES[soldier.kind].attack)
       amount=b.journey.harvesters.damage(m,amount,origin??soldier??b.game.heroes[s],interrupt,shot)
       if(amount<=0)return false
     }
     if(m.citadel && b.journey){
-      amount=b.journey.citadel.damage(m,amount,soldier??b.game.heroes[s],interrupt)
+      amount=b.journey.citadel.damage(m,amount,soldier??b.game.heroes[s],interrupt,attacker)
       if(amount<=0)return false
     }
     if (b.journey && m.militia && amount>0){
@@ -577,10 +597,14 @@ export class Encounters {
       if (!s && state.guard) b.deeds?.engage(state.guard.place)
     }
     if (!s && amount > 0 && b.wandering(0)) b.journey!.battle(m, state.guard?.place)
-    if(!s&&amount>0&&b.journey&&(hero||soldier))b.frontier?.intercept(m)
+    if(game.partner && attacker!==undefined && Math.round(amount)>0)this.attackers.set(m,attacker)
+    if(!s&&amount>0&&b.journey&&(hero||soldier))b.frontier?.intercept(m,b.game.seatId)
+    if(state.gate && attacker!==undefined && Math.round(amount)>0)state.gate.contributors|=1<<attacker
     state.engaged[s] += Math.min(amount, m.hp)
-    if (state.giant && b.event && state.engaged[s]>=m.max*.12)
+    if (state.giant && b.event && state.engaged[s]>=m.max*.12) {
       b.event.giantCredit=(b.event.giantCredit??0)|(1<<s)
+      if(!s && b.realms && attacker!==undefined)this.giantCaptains.add(attacker)
+    }
     if (state.site === -1) this.active.add(s)
     m.hp = Math.max(0, m.hp - Math.round(amount))
     m.hit = 0.16
@@ -596,6 +620,7 @@ export class Encounters {
         this.rescue(m.id, s, soldier,personal)
     }
     if (m.hp) return false
+    if (!s && hero && !soldier && personal && m.kind !== 'zombie') b.deeds?.vanquish('mob', m.id)
     b.journey?.nations?.rush.fall(m)
     const kind = m.kind
     if (state.guard || state.site === TRAVELLER) {
@@ -627,13 +652,28 @@ export class Encounters {
         for (const side of SIDES)
           if (state.engaged[side] >= m.max * 0.12) {
             if(state.giant && this.report)this.report[side].giants=(this.report[side].giants??0)+1
-            b.award(side, 'bossSlain', m.id)
-            b.legacies.spoils(side, m.id, !!state.giant)
-            if(personal || side!==s)b.earn(b.game.heroes[side], 5, 'boss')
+            // A rival can land the last hit after a player qualifies.
+            // Credit the last contributing captain even on the AI turn.
+            const reward=()=>{
+              b.award(side, 'bossSlain', m.id)
+              b.legacies.spoils(side, m.id, !!state.giant)
+              if(personal || side!==s)b.earn(b.game.heroes[side], 5, 'boss')
+            }
+            const captain=side===0 ? this.lastAttacker(m) : undefined
+            if(captain!==undefined)game.asCaptain(captain,reward)
+            else reward()
           }
       if (state.giant && b.event && !this.blockade()) {
-        for(const side of SIDES) if((b.event.giantCredit??0)&(1<<side))
+        for(const side of SIDES) if((b.event.giantCredit??0)&(1<<side)){
+          if(!side && b.realms && this.giantCaptains.size){
+            for(const id of this.giantCaptains){
+              const team=b.realms.team(id)
+              team.ward=Math.max(25,team.ward)
+            }
+            continue
+          }
           b.teams[side].ward=Math.max(25,b.teams[side].ward)
+        }
       }
       const discovery=state.giant?'earthbreak':champions[kind]
       const access=(state.engaged[0]>=m.max*.12?1:0)|(state.engaged[1]>=m.max*.12?2:0)
@@ -804,6 +844,7 @@ export class Encounters {
       }
       if (mem.site >= 0||mem.roadGuard) {
         consider(h)
+        if (!s && b.game.partner) consider(b.game.partner)
         b.game.army.nearby(mem.home, 149, (u) => {
           if (u.side === s && !TYPES[u.kind].air) consider(u)
         })
@@ -830,6 +871,7 @@ export class Encounters {
           }
       }
       consider(h, 1.35)
+      if (!s && b.game.partner) consider(b.game.partner, 1.35)
       for (const u of b.units(s)) {
         if (!u.hp) continue
         // Most of the formation is outside the current search radius.

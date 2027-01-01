@@ -1,0 +1,93 @@
+#reward-ticker {
+  position:absolute;
+  z-index:5;
+  pointer-events:none;
+  left:calc(var(--safe-l) + 12px);
+  right:calc(var(--safe-r) + 12px);
+  bottom:calc(var(--fighter-top, 140px) + 14px);
+  display:grid;
+  justify-items:center;
+  align-content:start;
+  gap:5px;
+  color:#f1f7ff;
+  font:650 clamp(14px,1.13vw,18px)/1.22 var(--ui,system-ui,sans-serif);
+  font-variant-numeric:tabular-nums;
+  user-select:none;
+}
+#hud[hidden] + #reward-ticker,
+#app:has(#veil:not([hidden])) #reward-ticker,
+#app:has(#hud.adventuring #skill-info[data-pinned]) #reward-ticker {display:none}
+#reward-ticker > div {
+  --accent:#8af4c7;
+  display:flex;
+  align-items:center;
+  width:max-content;
+  max-width:min(100%,52vw);
+  padding:7px 15px 8px 11px;
+  gap:12px;
+  background:linear-gradient(100deg,#153641fa,#0b192df7 49%);
+  border:1px solid #658499;
+  border-left:4px solid var(--accent);
+  border-radius:9px;
+  box-shadow:0 2px 0 #051126,0 5px 16px #05112654;
+}
+#reward-ticker [data-tone=loss] {--accent:#ffac9d;background:linear-gradient(100deg,#4e2734fa,#181b30f7 49%);border-color:#b46f71;border-left-color:var(--accent)}
+#reward-ticker [data-tone=trade] {--accent:#ffdc8b}
+#reward-ticker strong {font-size:.91em;color:var(--accent);line-height:1.25;overflow-wrap:anywhere}
+#reward-ticker div > span {display:flex;align-items:center;flex-wrap:wrap;gap:3px 15px;border-left:1px solid #a8c3dc55;padding-left:12px}
+#reward-ticker span span {overflow-wrap:anywhere}
+#reward-ticker b {font-weight:900;font-size:1.16em;white-space:nowrap}
+#reward-ticker .gain {color:#8af4c7}
+#reward-ticker .loss {color:#ffac9d}
+#app:has(:is(#road-use,.pass-use):not([hidden])) #reward-ticker {bottom:calc(var(--fighter-top, 140px) + 86px)}
+#app:has(#hud.adventuring #road-use:not([hidden])) #reward-ticker {
+  bottom:calc(var(--action-floor) + var(--road-use-height,64px) + 8px)
+}
+#app:has(#hud:is(.directing,.conversing,[data-planning]),#pass-screen:not([hidden]) .pass-card:not([hidden])) #reward-ticker {
+  bottom:auto;top:calc(var(--safe-t) + 12px)
+}
+@media(max-width:800px),(max-height:540px){
+  #reward-ticker {font-size:13px;gap:3px}
+  #reward-ticker > div {max-width:100%;padding:5px 9px;gap:8px}
+  #reward-ticker div > span {gap:2px 9px;padding-left:8px}
+}
+@media(pointer:coarse) and (max-width:620px) and (orientation:portrait){
+  #app:has(#hud.adventuring:not(.directing,.conversing,[data-planning])) #reward-ticker {
+    bottom:calc(var(--action-floor) + var(--road-use-height,0px) + 8px)
+  }
+}
+@media(max-height:540px){
+  #app #reward-ticker {bottom:auto!important;top:calc(var(--safe-t) + 50px)}
+  #reward-ticker > div {padding-block:4px;max-width:min(100%,60vw);font-size:13px}
+  #app:has(#reward-ticker > div + div) #hud.adventuring #field-orders #road-receipt:not(.alarm) {
+    top:118px
+  }
+}
+@media(max-height:540px) and (pointer:fine) {
+  #app:has(#reward-ticker > div) #hud.adventuring {--notice-y:86px}
+  #app:has(#reward-ticker > div + div) #hud.adventuring {--notice-y:118px}
+}
+/* Routine stock changes can wait for the journal on a crowded screen.
+   Purchases and battle rewards still appear when an alert takes the top. */
+@media(max-height:540px),(max-width:365px) {
+  #app:has(#hud.adventuring:is(.notice-open,.invasion-live)) #reward-ticker [data-ambient] {display:none}
+}
+@media(max-width:365px) and (pointer:coarse) {
+  #app:has(#hud.adventuring.invasion-live) #reward-ticker {
+    display:flex;justify-content:center
+  }
+  #app:has(#hud.adventuring.invasion-live) #reward-ticker > div {padding-inline:5px}
+}
+@media(max-height:540px) and (pointer:coarse) {
+  #app:has(#hud.adventuring:not(.notice-open,.invasion-live)) #reward-ticker {
+    left:calc(var(--safe-l) + 28%);right:calc(var(--safe-r) + 17%)
+  }
+  #app:has(#hud.adventuring:is(.notice-open,.invasion-live)) #reward-ticker {
+    top:auto;bottom:calc(var(--action-floor) + var(--road-use-height,0px) - 2px)!important;
+    left:30%;right:8%
+  }
+}
+@media(prefers-reduced-motion:no-preference) {
+  #app:not(.reduced) #reward-ticker .incoming {animation:reward-in .18s ease-out both}
+}
+@keyframes reward-in {from {opacity:.2;transform:translateY(6px)}}

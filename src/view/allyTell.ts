@@ -2,26 +2,13 @@ import type { Zone } from '../game/content'
 import { clamp } from '../game/model'
 import { breathFan } from '../game/skirmish'
 import { STARFALL_RADIUS } from '../game/wilderness'
-import { canvas, oval, rect, stamp, type Brush } from './art'
+import { canvas, rect, stamp, type Brush } from './art'
 
 // Allied weapons share the knight's blue enamel and brass trim. Leave gaps
 // in the outline and a clear centre for the units fighting on top of it.
 const ink='#151936', cobalt='#2144ac', blue='#437bff', sky='#83d9ff'
-const gold='#ffc049', ivory='#fff8c6', wash='#3570fd1c'
+const gold='#ffc049', ivory='#fff8c6', wash='#3570fd08'
 const paint={k:ink,d:cobalt,b:blue,s:sky,g:gold,w:ivory}
-const tau=2*Math.PI, radius=38, middle=radius+4, size=2*middle+1
-const tiles=new Map<string,HTMLCanvasElement>()
-function tile(id:string,draw:(g:Brush)=>void){
-  let image=tiles.get(id)
-  if(!image){
-    const b=canvas(size,size)
-    b.translate(middle,middle)
-    draw(b)
-    tiles.set(id,image=b.canvas)
-  }
-  return image
-}
-
 const diamond=['...k...','..ksk..','.kswsk.','kswggbk','.kbgbk.','..kbk..','...k...']
 const star=['....k....','...kwk...','...kgk...','.kkgwgkk.','kwgwwwgwk','.kkgwgkk.','...kgk...','...kwk...','....k....']
 const arrow=['kbk.kbk','ksbkbsk','.ksbsk.','..kgk..','..kwk..','..kwk..','..kwk..',
@@ -45,23 +32,36 @@ const fist=['..kkk.kkk....','.kwgwkwgwkkk.','kkgggkgggkwgk','kwkkkgbgggggk',
 const hammer=['...kkkkk...','..kgwwwgk..','kkkgggggkkk','kwssssssswk','ksbbgggbbsk',
   'kbddgggddbk','kkkdgggdkkk','...kkkkk...','....kgk....','....kgk....','....kwk....','....kkk....']
 
-// Six brass links light in each quadrant. Ongoing fields use plain blue
-// links, so they never suggest a second impact is about to arrive.
-function rim(beat:number){
-  return tile('rim'+beat,g=>{
-    oval(g,wash,0,0,radius-2,radius-2)
-    for(let y=-radius-2;y<=radius+2;y++)for(let x=-radius-2;x<=radius+2;x++){
-      const d=Math.hypot(x,y)-radius
-      if(d < -2.7 || d > 1.6)continue
-      const sector=((Math.atan2(y,x)/tau+1)*24+.5)%6
-      const offset=Math.abs(sector%1-.5)
-      if(offset>.405)continue
-      const active=sector<beat
-      const c=offset>.32||d< -1.75||d>.66 ? ink : d>-.55 ? sky : active?gold:blue
-      rect(g,c,x,y,1,1)
+const tau=2*Math.PI
+const dashes=[8,5]
+// Blue dashes with a brass fuse stay distinct from the solid red warnings.
+// Live ground remains blue and never suggests another impact.
+function outline(g:Brush,x:number,y:number,r:number,t:number,scale:number){
+  const pixel=Math.min(1/scale,r/11)
+  g.save()
+  g.translate(x,y)
+  g.scale(pixel,pixel)
+  g.setLineDash(dashes)
+  g.beginPath()
+  g.arc(0,0,r/pixel,0,tau)
+  g.lineWidth=4
+  g.strokeStyle=ink
+  g.stroke()
+  g.lineWidth=2
+  g.strokeStyle=sky
+  g.stroke()
+  if(t>0){
+    g.beginPath()
+    for(let i=0;i<4;i++){
+      const a=i*tau/4
+      g.moveTo(r/pixel*Math.cos(a),r/pixel*Math.sin(a))
+      g.arc(0,0,r/pixel,a,a+t*tau/4)
     }
-    for(const y of [-radius,radius])stamp(g,diamond,-3,y-3,paint)
-  })
+    g.lineWidth=1.5
+    g.strokeStyle=gold
+    g.stroke()
+  }
+  g.restore()
 }
 
 function symbol(z:Zone){
@@ -74,102 +74,23 @@ function symbol(z:Zone){
 }
 
 type SymbolKind=NonNullable<ReturnType<typeof symbol>>
-function arms(kind:SymbolKind){
-  return tile(kind,g=>{
-    if(kind==='trap'){
-      for(const side of [-1,1]){
-        for(let x=-23;x<=23;x++){
-          const y=side*Math.round(Math.sqrt(29**2-x*x))
-          const tooth=8-Math.abs((x+25)%10-5)*2
-          const h=Math.max(0,tooth)
-          rect(g,ink,x,y+2*side,1,-side*(8+h))
-          rect(g,cobalt,x,y+side,1,-side*4)
-          rect(g,sky,x,y,1,1)
-          rect(g,h>2?ivory:gold,x,y-side*3,1,-side*(h||1))
-        }
-        stamp(g,diamond,side*24-3,-3,paint)
-      }
-      return
-    }
-    if(kind==='spell'||kind==='sunwing'){
-      const solar=kind==='sunwing', count=solar?12:6
-      for(const pad of [1,0])for(let i=0;i<count;i++){
-        const a=i*tau/count, dx=Math.cos(a),dy=Math.sin(a)
-        if(solar){
-          for(let j=0;j<11;j++){
-            const h=pad+Math.floor((10-j)/4)
-            rect(g,pad?ink:i%2?gold:ivory,dx*(20+j)-h,dy*(20+j)-h,h*2+1,h*2+1)
-          }
-        }else{
-          const ex=Math.cos(a+tau/3),ey=Math.sin(a+tau/3)
-          for(let j=0;j<26;j++){
-            const x=dx*(26-j)+ex*j,y=dy*(26-j)+ey*j
-            rect(g,pad?cobalt:sky,x-pad,y-pad,1+2*pad,1+2*pad)
-          }
-        }
-      }
-      for(let i=0;i<count;i+=solar?3:1){
-        const a=i*tau/count,r=solar?18:26
-        stamp(g,solar?diamond:star,r*Math.cos(a)-(solar?3:4),r*Math.sin(a)-(solar?3:4),paint)
-      }
-      return
-    }
-    // Side emblems remain visible when the caster or the enemy occupies
-    // the centre. Keep the lower middle free for the hero's dodge plaque.
-    for(const side of [-1,1]){
-      g.save()
-      g.scale(side,1)
-      switch(kind){
-        case 'volley':
-          stamp(g,arrow,13,-18,paint)
-          stamp(g,arrow,22,-6,paint)
-          stamp(g,arrow,13,5,paint)
-          break
-        case 'dive':
-          stamp(g,wing,14,-14,paint)
-          stamp(g,wing,17,-5,paint)
-          for(let i=0;i<3;i++){
-            rect(g,ink,16+3*i,11-i*2,4,10-i)
-            rect(g,gold,17+3*i,12-i*2,2,8-i)
-          }
-          break
-        case 'meteor':
-          for(const y of [-15,15]){
-            for(let i=0;i<10;i++)rect(g,i<5?sky:blue,17+side*i*.5,y-i,3,3)
-            stamp(g,star,14,y-4,paint)
-          }
-          break
-        case 'fireDrake':
-          for(const y of [-15,0,15])stamp(g,flame,y===0?20:13,y-5,paint)
-          break
-        case 'fire':
-          stamp(g,flame,15,-4,paint)
-          stamp(g,flame,2,-23,paint)
-          stamp(g,flame,2,12,paint)
-          break
-        case 'towerShot':
-          stamp(g,rook,19,-5,paint)
-          for(const y of [-1,1])for(const pad of [1,0]){
-            rect(g,pad?ink:gold,9-pad,y*19-pad,9+2*pad,2+2*pad)
-            rect(g,pad?ink:ivory,16-pad,y*19+1+pad*y,2+2*pad,-y*(8+pad*2))
-          }
-          break
-        case 'shell':
-          stamp(g,shell,17,-6,paint)
-          for(const y of [-1,1])for(const pad of [1,0])for(let i=0;i<6;i++)
-            rect(g,pad?ink:gold,15+i-pad,(15+i)*y-pad,3+pad*2,3+pad*2)
-          break
-        case 'slam': case 'titan': case 'troll':
-          stamp(g,kind==='titan'?fist:kind==='troll'?club:hammer,16,-7,paint)
-          for(const y of [-1,1])for(const pad of [1,0])for(let i=0;i<12;i++){
-            const x=13+i+Math.round(3*Math.sin(i*.6))
-            rect(g,pad?ink:kind==='titan'?gold:sky,x-pad,y*(14+i)-pad,2+2*pad,2+2*pad)
-          }
-          break
-      }
-      g.restore()
-    }
-  })
+const icons:Record<SymbolKind,string[]>={
+  trap:diamond,spell:star,sunwing:star,volley:arrow,dive:wing,meteor:star,
+  fireDrake:flame,fire:flame,towerShot:rook,shell,titan:fist,troll:club,slam:hammer,
+}
+const arms=new Map<SymbolKind,HTMLCanvasElement>()
+function emblem(g:Brush,kind:SymbolKind,r:number,scale:number,dy:number){
+  let image=arms.get(kind)
+  if(!image){
+    const mark=icons[kind],tile=canvas(mark[0].length,mark.length)
+    stamp(tile,mark,0,0,paint)
+    arms.set(kind,image=tile.canvas)
+  }
+  const size=Math.min(r*.34,16/scale)/Math.max(image.width,image.height)
+  const w=image.width*size,h=image.height*size
+  g.drawImage(image,-r-w/2,dy*h-h/2,w,h)
+  g.scale(-1,1)
+  g.drawImage(image,-r-w/2,dy*h-h/2,w,h)
 }
 
 const head=['kk.......','kwkk.....','kgwwkk...','.kggwwkk.','..kggggwk',
@@ -224,7 +145,7 @@ function lane(g:Brush,z:Zone,t:number,scale:number,quiet:boolean){
   if(ram){
     if(n>=18)for(const x of [n-18,n-8])stamp(b,head,x,-4,paint)
   }else if(n>=12){
-    rect(b,ink,0,-2,n-3,4)
+    rect(b,ink,0,-1,n-3,2)
     rect(b,cobalt,0,-1,n-3,2)
     rect(b,z.kind==='bolt'?gold:sky,0,-1,Math.min(n-3,lit),2)
     if(z.kind==='bolt')stamp(b,head,n-9,-4,paint)
@@ -251,22 +172,14 @@ export function allyTell(g:Brush,z:Zone,scale:number,quiet:boolean){
     const kind=symbol(z)
     if(kind){
       const ongoing=kind==='fire'||kind==='trap'
-      const outline=rim(ongoing?0:Math.min(6,Math.floor(t*7)))
-      if(kind==='fireDrake')for(const p of breathFan(z).slice(1)){
-        const d=p.radius*size/radius
-        g.drawImage(outline,p.x-d/2,p.y-d/2,d,d)
+      if(kind==='fireDrake'){
+        const fan=breathFan(z)
+        for(let i=1;i<fan.length;i++)outline(g,fan[i].x,fan[i].y,fan[i].radius,t,scale)
       }
-      g.translate(z.tx,z.ty)
-      g.scale(z.radius/radius,z.radius/radius)
-      g.drawImage(outline,-size/2,-size/2)
-      if(!quiet&&scale*z.radius>32&&kind==='volley')g.translate(0,Math.round(t*10)-5)
-      g.drawImage(arms(kind),-size/2,-size/2)
-      if(!quiet&&kind==='fire'&&scale*z.radius>26){
-        for(let i=0;i<9;i++){
-          const age=((z.total-z.left)*1.6+.6*i)%1
-          const x=24*Math.cos(2.4*i),y=22*Math.sin(2.4*i)-age*10
-          rect(g,age>.5?sky:gold,x,y,2,3)
-        }
+      outline(g,z.tx,z.ty,z.radius,ongoing?0:t,scale)
+      if(scale*z.radius>28){
+        g.translate(z.tx,z.ty)
+        emblem(g,kind,z.radius,scale,!quiet&&kind==='volley'?t-.5:0)
       }
     }
   }

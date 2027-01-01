@@ -61,7 +61,9 @@ export class Stand {
   }
   challengeForge(){
     const t=this.challenge
-    if(t)this.raise(t,false,this.b.game.heroes[0],true)
+    if(!t)return false
+    this.raise(t,false,this.b.game.heroes[0],true)
+    return this.active(t.id)
   }
 
   raise(t:FrontierTown,friendly:boolean,toward:Vec,challenged=false){

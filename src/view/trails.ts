@@ -1,3 +1,6 @@
+import { peopleRoutes, peopleTarget, peopleTrail, visitTarget } from './peopleRoad'
+import { requestTarget, rescueTarget } from '../game/peopleRules'
+import type { Ware } from '../game/estateRules'
 import { waypoint } from '../game/map'
 import { escortEstimate } from './deedText'
 import { PLEDGE_RADIUS, type Discovery } from '../game/journey'
@@ -7,7 +10,7 @@ import { CLAIM_RADIUS, wildPlaces } from '../game/wilderness'
 import { councilTown, realmName, townName, traditionName, districtName } from './frontierText'
 import { foundingDeeds, traditions } from '../game/founding'
 import { royalOrder } from './foundingText'
-import { say } from './insight'
+import { say, t } from '../i18n'
 import { unliving } from './unlivingSigns'
 import { walkingTrail } from './walkingBook'
 import { harvestTrail } from './harvestBook'
@@ -21,6 +24,8 @@ import { campaignGoal, passTrail, warFronts } from './conquestText'
 import { invasionGoal } from './invasion'
 import { escortCue } from './escort'
 
+const touch = globalThis.matchMedia?.('(pointer:coarse)')
+
 type Entry = {
   title: string
   story: string
@@ -31,9 +36,10 @@ type Entry = {
   target?: string
   radius?: number
   action?: string
+  request?: {person:number;good?:Ware;source?:string}
   urgent?: boolean
 }
-export type Tale = Entry & { kind: 'front' | 'kingdom' | 'deed' | 'rumor' | 'escort' | 'supply' | Discovery }
+export type Tale = Entry & { kind: 'front' | 'kingdom' | 'deed' | 'rumor' | 'escort' | 'supply' | 'people' | Discovery }
 
 // Use the same river crossing on the map and on foot. A destination on
 // another bridge can require leaving the river, then approaching it again.
@@ -51,6 +57,9 @@ export function road(from: Vec, to: Vec, frozen: boolean, breaches?:readonly {y:
 export const distance = (points: Vec[]) => Math.ceil(points.slice(1)
   .reduce((sum,p,i)=>sum + Math.sqrt(dist2(p,points[i])),0) / 10)
 
+// Separate rulers convene in the wider town square (Realms.nearby).
+const realmCouncilRadius=215
+
 export function councilHint(f: Frame) {
   const j=f.basin?.journey, seat=councilTown(f.basin)
   if (!seat || !j?.envoy) return
@@ -60,8 +69,10 @@ export function councilHint(f: Frame) {
     if(blocked==='danger')return say('Clear the capital square','肃清首都广场')
     if(!j.envoy.arrived)return say('Envoy to ','信使前往')+townName(seat)+' · '+Math.floor(progress*100)+'%'
     if(j.ready&&j.town===seat.id)return say('F · Convene the council','F · 召集议会')
+    if(!f.heroes[0].hp||f.heroes[0].back)return say('Recover before taking the oath','恢复后再立誓')
     if(j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined||f.heroes[0].slot!==-1)
       return say('Return to the square on foot','步行返回广场')
+    if(j.realms&&dist2(f.heroes[0],seat)<=realmCouncilRadius**2)return say('Clear the capital square','肃清首都广场')
     return townName(seat)+say(' · F in the square',' · 广场按 F')
   }
   if (!j.envoy.arrived) return say('Meet the envoy','与信使会合')
@@ -98,14 +109,16 @@ function firstSteps(f:Frame):Entry | undefined {
       story:say('The town is building its defenses. Watch for a counterattack from nearby orc camps.','城镇正在修建防御设施。提防附近兽人营地的反攻。')
     }
     return {title:say('Build in ','建设')+mark, mark, place:town, radius:215, action:'build',
-      hint:town.danger?say('Clear the square first','先清理广场'):say('F in the square or Tab → Towns','广场按 F 或 Tab → 城镇'),
+      hint:town.danger?say('Clear the square first','先清理广场'):say('B · Choose a defense','B · 选择防御建筑'),
       story:say('The townsfolk will supply your first building. Choose how to hold off a counterattack.','村民愿意出资。选择一座建筑，抵御反攻。')}
   }
   if (!r || town || r.phase==='company' || r.phase==='missed') return
   const place={x:r.x,y:r.y}
   if (r.phase==='scout') return {
     title:say('Stop the orc scout','击败兽人斥候'), place, radius:55, mark:say('Scout','斥候'),
-    hint:say('WASD move · J strike · K guard','WASD 移动 · J 攻击 · K 格挡'),
+    hint:touch?.matches ?
+      say('Drag to move · Tap to attack','拖动摇杆移动，点按攻击') :
+      say('WASD move · J strike · K guard','WASD 移动 · J 攻击 · K 格挡'),
     story:say('An orc scout stands between you and a refugee wagon. Save the guards and they may ride with you.','兽人斥候挡在你和难民车之间。救下护卫，他们或许会与你同行。')
   }
   if (r.phase==='ambush') return {
@@ -152,10 +165,44 @@ function escort(f:Frame):Tale|undefined {
       '。沿途保护商车，直到抵达城门。也可以派队伍代为护送。')}
 }
 
+// The local captain can use F at any eligible square. A shared opening
+// quest, raid or workshop cannot delay a separate kingdom's council.
+export function realmGoal(f:Frame,pinned?:string):Entry {
+  const v=f.basin!,j=v.journey!,{towns}=v.frontier!,h=f.heroes[0]
+  const count=j.pledged.length,seat=towns[j.seat]
+  if(!j.founded&&count>=2&&seat){
+    const home=townName(seat)
+    const options=j.founding?traditions(j.founding).map(traditionName).join(' · '):''
+    return {title:say('Return to ','回到')+home,mark:home,place:seat,radius:realmCouncilRadius,action:'council',
+      hint:dist2(h,seat)>realmCouncilRadius**2?say('F in the square','广场按 F'):councilHint(f)??say('Hold both towns','守住两座城镇'),
+      story:say('Enter the safe square on foot and press F to choose a permanent tradition.',
+        '步行进入安全的首都广场，按 F 选择立国传统。立誓后无法更改。')+
+        (options?'\n'+say('Eligible · ','可选传统 · ')+options:'')}
+  }
+  const possible=(j.offers.length?j.offers:j.prospects).map(id=>towns[id])
+  const target=(j.ready?towns[j.town]:undefined)??possible.find(t=>'town'+t.id===pinned)??
+    possible.sort((a,b)=>dist2(h,a)-dist2(h,b))[0]
+  const title=j.founded?say('Kingdom','王国')+' · '+count+say(count===1?' town':' towns',' 座城镇'):
+    say('Claim two towns','占领两座城镇')+' · '+count+'/2'
+  const capture=target&&j.realms!.otherTowns.includes(target.id)
+  const hint=!h.hp||h.back?t('waitingReturn'):
+    j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined||h.slot!==-1?
+      say('Approach on foot','步行进入广场'):
+    !target||!j.offers.length?say('Defeat the guards at a town','消灭城镇守军'):
+    capture?say('F · Capture','F · 夺取'):say('F · Claim','F · 占领')
+  const mark=target?townName(target):''
+  return {title,place:target,mark,hint,action:'pledge',radius:PLEDGE_RADIUS,target:target?'town'+target.id:undefined,
+    story:(mark?mark+' · ':'')+(capture?say('Taking this town transfers its stores from the other ruler.',
+      '夺取对方城镇，一并接管物资。'):say('Clear the square and press F at the flag.','清理广场，在旗帜旁按 F。'))+
+      (j.founded?'':count===0?say(' Your first town makes you a lord.','取得首城即可成为领主。'):
+        say(' Return to the capital once you hold two towns.','控制两城后返回首都。'))}
+}
+
 export function kingdom(f: Frame, pinned?: string): Entry {
   const v=f.basin!, j=v.journey!, {towns}=v.frontier!
   const h=f.heroes[0], seat=towns[j.seat], home=seat?townName(seat):''
   const council=j.envoy
+  if (j.realms&&!j.founded)return realmGoal(f,pinned)
   if (j.opening && !j.founded) {
     const step=firstSteps(f)
     if (step) return step
@@ -245,7 +292,7 @@ export function kingdom(f: Frame, pinned?: string): Entry {
       guards?say(`${guards} guards · Clear the square`,`剩余 ${guards} 名守卫 · 清理广场`):say('Clear the square · F at the flag','清理广场 · 旗帜旁按 F')
     const next=seat?(j.founding?.blocked==='occupied'?say('The envoy lost a town. Secure two towns to send another.','信使失去了城镇。控制两座城镇，重新派遣信使。'):
       say('Hold two towns for the council. Without a special deed you can still found the Free Towns.','控制两座城镇，召集议会。没有特殊壮举也能建立自由城邦。')):
-      say('The town offers a volunteer and a building.','城镇将提供一名志愿军和首座建筑。')
+      say('Become its lord and choose your first building.','成为领主，选择首座建筑。')
     return {
       title:fighting?say('Liberate ','解放')+mark:say(`Accept ${mark}’s pledge`,`接受${mark}的效忠`),
       mark,hint,place:target,target:'town'+target.id,radius:PLEDGE_RADIUS,
@@ -268,7 +315,14 @@ export function kingdom(f: Frame, pinned?: string): Entry {
 
 function dragon(f:Frame):Entry {
   const d=f.basin!.journey!.dragon
-  const key=f.basin!.journey!.opening?'F':'Y'
+  if (d.partnerOwned) return {
+    title:d.ally?say('Ember','烬翼'):say('Dragon egg','龙蛋'),
+    mark:say('Dragon egg','龙蛋'), hint:say('Claimed by the other kingdom','已由另一王国获得'),
+    status:say('Other kingdom','另一王国'),
+    story:d.ally?say('Ember follows the ruler who hatched the egg.','烬翼追随孵化龙蛋的领主。'):
+      say('The other ruler carries the egg. It can change hands if dropped.','另一位领主正在携带龙蛋。掉落后，任何人都能捡起。'),
+  }
+  const key='F'
   const carried=d.stage==='carried', lost=d.stage==='lost', grown=d.stage==='grown'
   const exposed=d.hunting || d.mother===undefined
   const call=d.warden?say(' R calls Vesper with a full horn.',' 号角蓄满按 R 召唤维斯帕。'):''
@@ -293,6 +347,11 @@ function dragon(f:Frame):Entry {
 
 function blades(f:Frame):Entry {
   const r=f.basin!.journey!.regalia, lost=r.holder==='ground', crown=r.holder==='you'
+  if(f.basin!.journey!.partnerCrown)return {
+    title:say('Crown of Blades','万剑王冠'),mark:say('Crown','王冠'),status:say('Partner','队友'),
+    story:say('Your partner wears the Crown. If they fall, run over it to recover it.','队友戴着王冠。若队友倒下，走近即可拾取王冠。'),
+    hint:say('Protect the bearer','保护王冠持有者')
+  }
   return {
     title:say('Crown of Blades','万剑王冠'), mark:lost?say('Crown','王冠'):r.name,
     place:crown?undefined:r, radius:lost?66:undefined, status:say('Equipped','已装备'),
@@ -310,6 +369,11 @@ function blades(f:Frame):Entry {
 function drum(f:Frame):Entry {
   const q=f.basin!.frontier!.horde, h=f.heroes[0]
   const fallen=q?.mountain===undefined
+  if(!fallen && f.basin!.journey!.partnerDrum)return {
+    title:say('Drums of the Mountain','巨山战鼓'),mark:say('War drum','战鼓'),status:say('Partner','队友'),
+    story:say('Your partner has the drum and can call Old Mountain. Dodge the stampede!','队友持有战鼓，可以召唤巨象。注意闪避！'),
+    hint:say('Dodge the stampede','闪避巨象冲锋')
+  }
   return {
     title:say('Drums of the Mountain','巨山战鼓'), mark:q?.spoils?say('War drum','战鼓'):say('Drummer','鼓手'),
     place:fallen||q?.stolen?undefined:q?.spoils??q?.drumsAt, radius:q?.spoils?86:undefined,
@@ -370,7 +434,7 @@ export function deedTrail(f:Frame,target?:string):Tale|undefined {
   }
 }
 
-export function tales(f:Frame, pinned?:string, home=pinned):Tale[] {
+export function tales(f:Frame, pinned?:string, home=pinned, source?:string):Tale[] {
   const story=account(f,pinned)
   const cart=escort(f)
   const supply=supplyTrail(f,pinned)
@@ -385,6 +449,7 @@ export function tales(f:Frame, pinned?:string, home=pinned):Tale[] {
     ...(supply?[supply]:[]),
     ...f.basin!.journey!.discoveries.map(kind=>({kind,...stories[kind](f,pinned)})),
     ...(story?[story]:[]),
+    ...peopleRoutes(f,pinned,source),
   ]
 }
 
@@ -403,7 +468,7 @@ export class TrailTracker {
     return this.contract??this.pin??this.defense??this.home
   }
   get pinned(){return this.pin?.target}
-  pages(f:Frame){return tales(f,this.pinned,this.home?.target)}
+  pages(f:Frame){return tales(f,this.pinned,this.home?.target,this.pin?.request?.source)}
   selected(path:Tale){
     return this.pin?.kind===path.kind && this.pin.target===path.target
   }
@@ -418,7 +483,7 @@ export class TrailTracker {
     if(!clear)this.pin=path
   }
   follow(f:Frame,target:string){
-    const path=target.startsWith('deed/')?deedTrail(f,target):target.startsWith('supply/')?supplyTrail(f,target):{kind:'army' as const,...kinTrail(f,target)}
+    const path=peopleTarget(target)?peopleTrail(f,target):target.startsWith('deed/')?deedTrail(f,target):target.startsWith('supply/')?supplyTrail(f,target):{kind:'army' as const,...kinTrail(f,target)}
     if(!path?.place)return
     this.clear()
     this.pin=path
@@ -430,10 +495,19 @@ export class TrailTracker {
     for(const event of j.reports??[]){
       if(event.id<=this.lastReport)continue
       this.lastReport=event.id
-      if(event.kind==='teacher' && event.wagon!==undefined)
-        this.follow(f,'caravan/'+event.wagon+'/'+event.town)
+      if(event.kind==='request'){
+        const target=requestTarget(event.person)
+        if(event.state==='accepted'||event.state==='ready'&&!this.pin)this.follow(f,target)
+        else if(this.pin?.target===target&&(event.state==='paid'||event.state==='abandoned'))this.clear()
+      }
+      if(event.kind==='rescueTalent'&&event.state==='freed')this.follow(f,rescueTarget(event.specialist))
+      if(event.kind==='family'&&event.state==='proposal'&&!this.pin&&j.people?.family?.dating)
+        this.follow(f,visitTarget(j.people.family.dating.person))
+      if(event.kind==='family'&&(event.state==='married'||event.state==='declined')&&this.pinned?.startsWith('visitPerson/'))this.clear()
       if(event.kind==='hire'&&!event.auto&&this.pin?.target==='workshop/'+event.town)this.clear()
-      if(event.kind==='shipment'){
+      if(event.kind==='convoy'&&event.from<0&&(event.state==='ride'||event.state==='raid'))
+        this.follow(f,'supply/mountain')
+      if(event.kind==='shipment'||event.kind==='convoy'&&event.state==='lost'){
         const key='supply/'+event.town+'/'+event.cargo
         if(event.state==='sent')this.follow(f,key)
         else if(this.pin?.target===key)this.clear()
@@ -456,7 +530,7 @@ export class TrailTracker {
     if(!this.pin)return
     const {kind,target}=this.pin
     const path:Tale|undefined=target==='pass'?passTrail(f):kind==='deed'?deedTrail(f,target):kind==='kingdom'?this.home??{kind,...kingdom(f,target)}:
-      kind==='front'?warFronts(f).find(p=>p.target===target):
+      kind==='people'?peopleTrail(f,target??'',this.pin.request?.source):kind==='front'?warFronts(f).find(p=>p.target===target):
       kind==='escort'?cart:kind==='supply'?supplyTrail(f,target):kind==='rumor'?account(f,target):
       j.discoveries.includes(kind)?{kind,...stories[kind](f,target)}:undefined
     if(!path?.place) {

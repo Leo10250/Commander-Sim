@@ -82,8 +82,9 @@ export class Patrol {
     const troops=this.b.units(0),c=troops[m.index]
     const army=this.b.journey?.stewards&&this.b.journey.banners
     if(!c?.hp||c.group||c.guard||c.duty||c.captive||c.recovering||m.down||army?.stationed(c))return
+    if(this.b.game.partner&&c.captain!==this.b.game.seatId)return
     const others=troops.filter(u=>u.hp&&close(u,c,580)&&!u.group&&!u.guard&&!u.duty&&!u.captive&&!u.recovering&&
-      !people?.[u.slot]&&!army?.stationed(u)&&u.slot!==team.assetSlot&&u.slot!==team.crew&&!TYPES[u.kind].air&&!TYPES[u.kind].major)
+      (!this.b.game.partner||u.captain===c.captain)&&!people?.[u.slot]&&!army?.stationed(u)&&u.slot!==team.assetSlot&&u.slot!==team.crew&&!TYPES[u.kind].air&&!TYPES[u.kind].major)
       .sort((a,b)=>dist2(a,c)-dist2(b,c)).slice(0,5)
     if(others.length)return [m.index,...others.map(u=>u.slot)]
   }
@@ -98,9 +99,9 @@ export class Patrol {
     if(slots)this.view.offer={...bridge(y),count:slots.length}
     return slots
   }
-  dispatch(){
+  dispatch(intent?:string){
     const slots=this.refresh(),post=this.view.offer
-    if(!post||!slots)return false
+    if(!post||!slots||intent!==undefined&&intent!=='watch:'+post.y+':'+post.count)return false
     const result=sendFieldOrder(this.b,0,slots,{...point(post),mission:'guard',site:-1,post:-1})
     return typeof result==='number'&&this.view.watch?.id===result
   }

@@ -1,4 +1,6 @@
+import { servicePower } from './merit'
 import type { Basin } from './basin'
+import { kingdomOf } from './kingdomCombat'
 import { activity } from './activity'
 import { atlas, type Trail } from './atlas'
 import { type BasinView, type Site, type Structure, type TeamView, TYPES, WORKSHOPS } from './content'
@@ -33,41 +35,51 @@ export const trading = (v: BasinView, s: Side, tick: number, i: number) =>
 // A barracks protects a place. Overlapping banners never stack. Forges
 // instead equip the whole army, including soldiers already on expedition.
 export class Kingdom {
-  private posts: [Structure[], Structure[]] = [[], []]
+  private posts = new Map<TeamView, Structure[]>()
   constructor(private b: Basin) {}
 
   refresh() {
-    const teams = this.b.teams
-    for (const s of SIDES) {
-      teams[s].gear = 0
-      this.posts[s].length = 0
-    }
+    const { teams, realms } = this.b
+    for (const s of SIDES) teams[s].gear = 0
+    if (realms) realms.team(foe(this.b.game.seatId)).gear = 0
+    for (const list of this.posts.values()) list.length = 0
     for (const p of this.b.buildings) {
-      if (p.vacant || !online(p)) continue
-      if (p.kind === 'barracks') this.posts[p.owner].push(p)
-      if (p.kind === 'smith') {
-        const t = teams[p.owner]
-        t.gear = Math.min(2, t.gear! + 1)
+      if (p.vacant || !online(p) || (p.kind !== 'smith' && p.kind !== 'barracks')) continue
+      const id = realms?.buildingOwner(p)
+      if (realms && !p.owner && id === undefined) continue
+      const t = id === undefined ? teams[p.owner] : realms!.team(id)
+      if (p.kind === 'smith') t.gear = Math.min(2, t.gear! + 1)
+      else {
+        const list = this.posts.get(t)
+        if (list) list.push(p)
+        else this.posts.set(t, [p])
       }
     }
   }
-  sheltered(side: Side, at: Vec) {
-    for (const p of this.posts[side]) if (online(p) && dist2(at, p) <= BANNER_RADIUS ** 2) return true
-    return false
+  private team(side: Side, at: Vec) {
+    const captain = kingdomOf(this.b, at)
+    return captain === undefined ? this.b.teams[side] : this.b.realms!.team(captain)
+  }
+  sheltered(side: Side, at: Vec, t = this.team(side, at)) {
+    return this.posts.get(t)?.some(p => online(p) && dist2(at, p) <= BANNER_RADIUS ** 2) ?? false
   }
   attack(u: Infantry, at: Vec = u) {
-    const t = this.b.teams[u.side]
+    const t = this.b.realms?.teamFor(u) ?? this.b.teams[u.side]
     const weapons = [1, 1.22, 1.48][t.gear ?? 0]
-    return weapons * (this.sheltered(u.side, at) ? (t.primary === 'savage' ? 1.8 : 1.45) : 1)
+    return servicePower(u) * weapons * (this.sheltered(u.side, at, t) ? (t.primary === 'savage' ? 1.8 : 1.45) : 1)
   }
-  armor(s: Side, at: Vec) {
-    const t = this.b.teams[s]
+  armor(s: Side, at: Vec, t = this.team(s, at)) {
     const armor = [1, .85, .73][t.gear ?? 0]
-    return armor * (this.sheltered(s, at) ? (t.primary === 'industry' ? .48 : .66) : 1)
+    return armor * (this.sheltered(s, at, t) ? (t.primary === 'industry' ? .48 : .66) : 1)
   }
 
   private danger(s: Side, p: Vec, radius: number) {
-    const enemy = foe(s), h = this.b.game.heroes[enemy], r = radius ** 2
+    const enemy = foe(s), g = this.b.game, h = g.nearestHero(enemy, p), r = radius ** 2
+    if (!s && g.kingdoms === 'war') {
+      const rival = foe(g.seatId), other = g.captain(rival)
+      if ((other.hp && dist2(other,p) < r) ||
+          this.b.units(0).some(u => u.hp && u.captain === rival && dist2(u,p) < r)) return true
+    }
     // A passing road scout or a friendly patrol outside the fort isn't a
     // camp siege. Keep the longer warning for a rival army on approach.
     const home=s===0 && this.b.journey?.conquest && p===CAMPS[0]
@@ -79,13 +91,14 @@ export class Kingdom {
 
   recall(s: Side) {
     const b = this.b, t = b.teams[s], { tick, heroes } = b.game, h = heroes[s]
+    const home = !s && b.realms ? b.journey!.home : CAMPS[s]
     if (!hasAlarm(t, tick) || (t.returnReady ?? 0) > tick || t.returningAt ||
-        !h.hp || h.back || h.slot !== -1 || dist2(h, CAMPS[s]) < 550 ** 2) return
+        !h.hp || h.back || h.slot !== -1 || dist2(h, home) < 550 ** 2) return
     t.returningAt = tick + RECALL_CHANNEL * 60
   }
   private defend(s: Side) {
     const b = this.b, t = b.teams[s], { tick, heroes } = b.game, h = heroes[s]
-    const home = CAMPS[s]
+    const home = !s && b.realms ? b.journey!.home : CAMPS[s]
     if (tick % 12 === 0 && (this.danger(s, home, 630) || activity(t.evacuation, tick) === 'evacuating'))
       t.alarmUntil = tick + 480
     if (!t.returningAt) return
@@ -150,26 +163,37 @@ export class Kingdom {
       b.land.add(s, i, 'bastion', { x:p.x, y:p.y - 118 }, true)
     }
     if (rank >= 4 && b.game.tick % 180 === 0) {
-      for (const u of b.units(s)) if (u.hp && dist2(p,u) <= 320 ** 2)
+      for (const u of b.units(s)) if (u.hp && (s || !b.realms || b.realms.mine(u)) && dist2(p,u) <= 320 ** 2)
         u.hp = Math.min(TYPES[u.kind].hp, u.hp + 5)
     }
   }
+  private stepTeam(s: Side) {
+    const b = this.b, { tick } = b.game
+    if (b.wandering(s)) return
+    this.defend(s)
+    if (tick % 60) return
+    const t = b.teams[s]
+    // Each human capital is a real town. Do not fortify a shared camp.
+    if ((s || !b.realms) && t.era >= 1 && !hasAlarm(t,tick) && activity(t.evacuation,tick) === 'productive' &&
+      b.buildings.some(p => p.owner === s && p.site < 0 && online(p) && WORKSHOPS.some(k => p.kind === k)))
+      this.enclose(s, -1, t.era)
+    if (t.primary === 'arcane' && tick % 120 === 0)
+      for (const u of b.units(s)) if (u.hp && (s || !b.realms || b.realms.mine(u)) && this.sheltered(s, u, t))
+        u.hp = Math.min(TYPES[u.kind].hp, u.hp + 4)
+  }
   step() {
     const b = this.b, { tick } = b.game
-    for (const s of SIDES) {
-      if (b.wandering(s)) continue
-      this.defend(s)
-      if (tick % 60) continue
-      const t = b.teams[s]
-      if (t.era >= 1 && !hasAlarm(t,tick) && activity(t.evacuation,tick) === 'productive' &&
-        b.buildings.some(p => p.owner === s && p.site < 0 && online(p) && WORKSHOPS.some(k => p.kind === k)))
-        this.enclose(s, -1, t.era)
-      if (t.primary === 'arcane' && tick % 120 === 0)
-        for (const u of b.units(s)) if (u.hp && this.sheltered(s, u))
-          u.hp = Math.min(TYPES[u.kind].hp, u.hp + 4)
-    }
+    for (const s of SIDES) this.stepTeam(s)
+    if (b.realms && (!(tick % 12) || b.realms.team(1).returningAt))
+      b.game.asCaptain(1, () => this.stepTeam(0))
     if (tick % 60) return
-    for (const [i, p] of b.sites.entries())
-      if (p.owner !== -1 && town(p) && p.name !== 'keep') this.grow(p.owner, p, i)
+    for (const [i, p] of b.sites.entries()) {
+      if (p.owner === -1 || !town(p) || p.name === 'keep') continue
+      if (p.owner === 0 && b.realms) {
+        const place = b.frontier!.towns.find(t => t.site === i)
+        const owner = place && b.realms.owner(place)
+        if (owner !== undefined) b.game.asCaptain(owner, () => this.grow(0, p, i))
+      } else this.grow(p.owner, p, i)
+    }
   }
 }

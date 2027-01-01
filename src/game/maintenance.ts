@@ -22,12 +22,19 @@ export class WorkQueue {
   private entries = [new Map<number, Entry>(), new Map<number, Entry>()]
   private ages = new WeakMap<Structure, number>()
   private active: [Entry?, Entry?] = []
-  constructor(private b: Basin) {}
+  constructor(private b: Basin, private captain: Side = 0) {}
+
+  private team(s: Side) {
+    return !s && this.b.realms ? this.b.realms.team(this.captain) : this.b.teams[s]
+  }
+  private responsible(p: Structure) {
+    return !!p.owner || !this.b.realms || this.b.realms.buildingOwner(p) === this.captain
+  }
 
   damaged(p: Structure, wasWhole = false) {
     // Opting out of a healthy tier change must not disable later repairs.
     if (wasWhole && p.hp < p.max && nextTier(p)) {
-      const queue = this.b.teams[p.owner].maintenance.queue,
+      const queue = this.team(p.owner).maintenance.queue,
         key = this.b.buildings.indexOf(p)
       if (queue[key] === 'skip') delete queue[key]
     }
@@ -40,6 +47,7 @@ export class WorkQueue {
       this.b.buildings[e.slot] === p &&
       p.serial === e.serial &&
       p.owner === s &&
+      this.responsible(p) &&
       p.site === e.site &&
       !p.vacant &&
       (p.site < 0 || (site?.owner === s && (site.raisedAt ?? 0) === e.raised))
@@ -48,15 +56,16 @@ export class WorkQueue {
   // Explicit orders can request repair with both switches off. An
   // improvement can enter this queue only after the round's opt-in.
   private purpose(s: Side, p: Structure): Entry['action'] | undefined {
-    if (p.owner !== s || p.vacant || p.progress !== 1 || (p.site >= 0 && this.b.sites[p.site]?.owner !== s))
+    if (p.owner !== s || p.vacant || p.progress !== 1 || !this.responsible(p) ||
+        (p.site >= 0 && this.b.sites[p.site]?.owner !== s))
       return
     if (canRestore(p)) return 'mend'
-    const team = this.b.teams[s],
+    const team = this.team(s),
       tier = nextTier(p)
     if (team.maintenance.improve && tier && team.era >= (tier === 'fort' ? 1 : 2)) return tier
   }
   private put(s: Side, p: Structure, slot: number, mode: 'first' | 'pass' | 'auto') {
-    const queue = this.b.teams[s].maintenance.queue,
+    const queue = this.team(s).maintenance.queue,
       action = this.purpose(s, p)
     if (!action || p.upgrade || (mode === 'pass' && action !== 'mend')) return false
     const old = this.entries[s].get(slot)
@@ -79,15 +88,15 @@ export class WorkQueue {
     return true
   }
   private permitted(s: Side, e: Entry) {
-    const m = this.b.teams[s].maintenance
+    const m = this.team(s).maintenance
     return e.action === 'mend' ? m.auto || m.queue[e.slot] !== 'auto' : m.improve
   }
   // Reconcile disabled policies even when the queue is paused. Never
   // interrupt a live, safe job merely because its switch changed.
   private refresh(s: Side) {
-    const { auto, improve, queue } = this.b.teams[s].maintenance
+    const { auto, improve, queue } = this.team(s).maintenance
     for (const [slot, e] of this.entries[s]) {
-      if (e === this.active[s]) continue
+      if (e === this.active[s] && this.valid(s, e)) continue
       if (
         !this.valid(s, e) ||
         e.post.upgrade ||
@@ -105,7 +114,7 @@ export class WorkQueue {
   private drop(s: Side, slot: number) {
     this.entries[s].delete(slot)
     if (this.active[s]?.slot === slot) this.active[s] = undefined
-    delete this.b.teams[s].maintenance.queue[slot]
+    delete this.team(s).maintenance.queue[slot]
   }
   forget(p: Structure) {
     const slot = this.b.buildings.indexOf(p)
@@ -136,7 +145,7 @@ export class WorkQueue {
   }
   policy(s: Side, action: WorksOrder['action']) {
     const b = this.b,
-      m = b.teams[s].maintenance
+      m = this.team(s).maintenance
     switch (action) {
       case 'repairOn':
       case 'repairOff':
@@ -175,7 +184,7 @@ export class WorkQueue {
   }
   change(s: Side, slot: number, action: 'prioritize' | 'skipWork', purpose: WorksOrder['purpose']) {
     const b = this.b,
-      m = b.teams[s].maintenance,
+      m = this.team(s).maintenance,
       p = b.buildings[slot]
     if (p.upgrade || !purpose || this.purpose(s, p) !== purpose) return b.say(s, 'changedSite')
     if (action === 'prioritize') {
@@ -188,7 +197,7 @@ export class WorkQueue {
     b.say(s, 'workRemoved', p.kind)
   }
   claim(s: Side) {
-    const m = this.b.teams[s].maintenance
+    const m = this.team(s).maintenance
     this.refresh(s)
     if (m.paused || this.active[s]) return
     let pick: Entry | undefined,

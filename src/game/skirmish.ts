@@ -1,7 +1,11 @@
+import { serviceDefense } from './merit'
+import { callTarget, type FocusCall } from './breach'
+import type { Traveller } from './frontier'
 import { giantSlam, isBlockade, scatter } from './giants'
+import { enemyHeroes, enemyKingdom, enemyTroops, kingdomOf, rivalBuilding, rivalInRange } from './kingdomCombat'
 import { campVolley } from './perimeter'
 import { releaseBlades } from './crown'
-import { impact } from './contact'
+import { impact, isTraveller } from './contact'
 import { dawnShield } from './legendCombat'
 import { TOWER_STUN } from './combinations'
 import { bodyGuide } from './aim'
@@ -16,6 +20,7 @@ import {
   splashHero,
   splashTroop,
   canWhirlwind,
+  dashStats,
   duelPower,
   SKILLS,
   strikePower,
@@ -67,7 +72,10 @@ import { terrainBlocked } from './landscape'
 
 type Source = Infantry | Mob | Structure | Fighter
 type Impact = {
+  single?: Vec
   power: number
+  captain?: Side
+  rival?: Side
   arcaneTower?: boolean
   actor?: Source
   repeat: number
@@ -84,8 +92,9 @@ export const affected = (z: Zone, p: Vec, r = 0) =>
     ? segment(p, z, { x: z.tx, y: z.ty }, z.radius + r) ||
       (z.kind === 'charge' && (p.x - z.tx) ** 2 + (p.y - z.ty) ** 2 <= (z.radius + r) ** 2)
     : (p.x - z.tx) ** 2 + (p.y - z.ty) ** 2 <= (z.radius + r) ** 2
-const obstacle = (b: Structure, s: Side) =>
-  solid(b) && fortification(b.kind) && (b.owner !== s || b.kind !== 'gate')
+const obstacle = (b: Basin, post: Structure, s: Side, from: Vec) =>
+  solid(post) && fortification(post.kind) &&
+  (post.owner !== s || post.kind !== 'gate' || rivalBuilding(b, post, enemyKingdom(b, from)))
 const normalShot = (k: HazardKind) => k === 'towerShot' || k === 'shell' || k === 'volley'
 const STEP = 1 / 30
 
@@ -111,10 +120,12 @@ export function breathFan(z: Zone) {
 }
 
 export class Skirmish {
+  // Allocate on first contact so existing campaigns retain their seed layout.
+  calls?: WeakMap<Fighter, FocusCall>
   private b: Basin
   private effects = new Map<Zone, Impact>()
   private locks = new Map<Source, Zone>()
-  private volley = [340, 340]
+  private volley = [340, 340, 340]
   private nextGun = new Map<Structure, number>()
   private nextCamp = [0, 0]
   private nextKeep = 0
@@ -122,7 +133,7 @@ export class Skirmish {
   constructor(b: Basin) {
     this.b = b
   }
-  blocked(a: Vec, p: Vec, s: Side, ignore?: Structure) {
+  blocked(a: Vec, p: Vec, s: Side, ignore?: Structure, towerSite?: number) {
     if (this.b.journey && !airborne(a) && !airborne(p) && terrainBlocked(a,p)) return true
     const margin = MAX_HALF_SPAN + 5
     const left = Math.min(a.x, p.x) - margin,
@@ -132,7 +143,11 @@ export class Skirmish {
     const reach = Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) + margin
     for (const w of this.b.plots.at(a, reach, this.b.buildings)) {
       if (w.x < left || w.x > right || w.y < top || w.y > bottom) continue
-      if (w === ignore || w === p || w === a || !obstacle(w, s)) continue
+      if (w === ignore || w === p || w === a || !obstacle(this.b, w, s, a)) continue
+      // Only a town tower shoots over its own battlements. Trees, other
+      // forts and hostile walls still interrupt its shot.
+      if (towerSite !== undefined && w.site === towerSite && w.owner === s &&
+          !rivalBuilding(this.b, w, enemyKingdom(this.b, a))) continue
       const edge = edgeOf(w)
       if (edge ? intersects(edge, a, p, 3) : segment(w, a, p, buildingRadius(w.kind) - 3)) return true
     }
@@ -145,6 +160,7 @@ export class Skirmish {
   // and braced spears all stop the ground vehicle before it passes through.
   stopLine(from: Vec, to: Vec, s: Side) {
     const b = this.b
+    const rival = enemyKingdom(b, from)
     const n = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 7)
     let previous = from
     for (let i = 1; i <= n; i++) {
@@ -154,7 +170,7 @@ export class Skirmish {
         (b.journey && terrainBlocked(previous,pt,5)) ||
         b.buildings.some(
           (p) =>
-            obstacle(p, s) &&
+            obstacle(b, p, s, from) &&
             (p.span === undefined
               ? dist2(p, pt) < (buildingRadius(p.kind) + 7) ** 2
               : flatDistance(edgeOf(p)!, pt) < (WALL_BODY + 1) ** 2),
@@ -163,7 +179,8 @@ export class Skirmish {
         break
       let braced = false
       b.game.army.nearby(pt, 21, (u) => {
-        if (u.side !== s && u.kind === 'pike' && u.stun <= 0 && Math.cos(facing(u, from) - u.dir) > 0)
+        if ((u.side !== s || (rival !== undefined && u.captain === rival)) &&
+            u.kind === 'pike' && u.stun <= 0 && Math.cos(facing(u, from) - u.dir) > 0)
           braced = true
       })
       const defender = b.game.heroes[foe(s)]
@@ -217,10 +234,13 @@ export class Skirmish {
     if ('back' in u && u.kind && TYPES[u.kind].major) {
       const body = this.b.units(u.side)[u.slot]
       u.stun = body.stun = Math.max(body.stun, 0.6)
-      this.b.teams[u.side].majorState.openUntil = this.b.game.tick + 36
+      const team = this.b.realms?.teamFor(body) ?? this.b.teams[u.side]
+      team.majorState.openUntil = this.b.game.tick + 36
     }
-    if ('formation' in u && TYPES[u.kind].major)
-      this.b.teams[u.side].majorState.openUntil = this.b.game.tick + 36
+    if ('formation' in u && TYPES[u.kind].major) {
+      const team = this.b.realms?.teamFor(u) ?? this.b.teams[u.side]
+      team.majorState.openUntil = this.b.game.tick + 36
+    }
   }
   // A marker stores a fixed origin and landing point. Only the worker resolves
   // damage. Creating a second visual for the same attack cannot duplicate it.
@@ -234,6 +254,7 @@ export class Skirmish {
     power: number,
     actor?: Source,
     player?: Shooter,
+    single=false,
   ) {
     const b = this.b
     if (this.effects.size >= 48 || (actor && this.locked(actor))) return false
@@ -244,7 +265,7 @@ export class Skirmish {
       if (!quake && this.effects.size >= 30) return false
       for (const s of SIDES) {
         if (quake || s === owner) continue
-        const h = b.game.heroes[s]
+        const h = b.game.nearestHero(s, target)
         if (dist2(h, target) < (radius + 97) ** 2 && this.busy(s)) return false
       }
     }
@@ -286,11 +307,18 @@ export class Skirmish {
             : -1,
     }
     if (!flight(kind) && kind !== 'ward' && kind !== 'trap' && kind !== 'fire')
-      for (const s of SIDES) {
-        if (s !== owner && affected(zone, b.game.heroes[s], 91)) this.guard[s] = b.game.tick + 38
+      for (const h of b.game.fighters) {
+        if (h.side !== owner && affected(zone, h, 91)) this.guard[h.side] = b.game.tick + 38
       }
-    const arcaneTower = kind === 'towerShot' && owner !== -1 && b.teams[owner].primary === 'arcane'
-    this.effects.set(zone, { power, actor, repeat: 0, player, released: player ? b.game.tick : undefined, arcaneTower })
+    // A missile can outlive its shooter. Keep its original target kingdom
+    // even if the launcher dies or a tower changes hands before impact.
+    const captain = owner === 0 && b.realms
+      ? kingdomOf(b, from) ?? this.effects.get(from as Zone)?.captain
+      : undefined
+    const rival = captain !== undefined && b.game.kingdoms === 'war' ? foe(captain) : undefined
+    const arcaneTower = kind === 'towerShot' && owner !== -1 &&
+      (captain !== undefined && b.realms ? b.realms.team(captain) : b.teams[owner]).primary === 'arcane'
+    this.effects.set(zone, { power, actor, repeat: 0, single:single?target:undefined, player, released: player ? b.game.tick : undefined, arcaneTower, captain, rival })
     if (actor) this.locks.set(actor, zone)
     b.zones.push(zone)
     return true
@@ -300,16 +328,19 @@ export class Skirmish {
       this.b.zones.at(-1)!.trail = trail
   }
   ward(s: Side, p: Vec) {
+    const owner = kingdomOf(this.b, p)
+    const team = owner !== undefined && this.b.realms ? this.b.realms.team(owner) : this.b.teams[s]
     return (
       dawnShield(this.b, s, p) ||
-      (this.b.teams[s].ward > 0 && dist2(p, this.b.game.heroes[s]) < AURA_RADIUS ** 2) ||
-      this.b.zones.some((z) => z.kind === 'ward' && z.owner === s && affected(z, p))
+      (team.ward > 0 && dist2(p, owner === undefined ? this.b.game.nearestHero(s, p) : this.b.game.captain(owner)) < AURA_RADIUS ** 2) ||
+      this.b.zones.some((z) => z.kind === 'ward' && z.owner === s &&
+        (owner === undefined || this.effects.get(z)?.rival !== owner) && affected(z, p))
     )
   }
   defend(u: Infantry, power: number, from: Vec, melee = false, at: Vec & { dir: number } = u) {
     const side = u.side,
-      t = this.b.teams[side]
-    power *= this.b.arms.armor(side, at)
+      t = this.b.realms?.teamFor(u) ?? this.b.teams[side]
+    power *= serviceDefense(u) * this.b.arms.armor(side, at, t)
     if ((u.coveredUntil ?? 0) > this.b.game.tick) power *= 0.81
     if ((u.kind === 'armored' || u.kind === 'drakeGuard') && Math.cos(facing(at, from) - at.dir) > 0.1)
       power *= 0.88
@@ -323,14 +354,16 @@ export class Skirmish {
       power *= 0.3
     if (u.kind === 'tank') power *= Math.cos(facing(at, from) - at.dir) < -0.45 ? 1.7 : 0.68
     if (u.kind === 'dragon' && u.retiring > 0) power *= 1.65
-    if (t.secondary === 'industry' && activeTechnique(this.b, side)) power *= 0.85
+    if (t.secondary === 'industry' && t.phase === 3) power *= 0.85
     if (this.ward(side, at)) power *= SKILLS.wardTroop
     if (!melee && u.kind === 'pike' && u.wait < 0.5) power *= 0.92
     return Math.max(1, Math.round(power))
   }
-  hurt(u: Infantry, power: number, from: Vec, player = false) {
+  hurt(u: Infantry, power: number, from: Vec, player = false): boolean {
     if (!u.hp) return false
     const b = this.b
+    if (b.game.kingdoms && !u.side && u.captain !== undefined && u.captain !== b.game.seatId)
+      return b.game.asCaptain(u.captain, () => this.hurt(u, power, from, player))
     if(b.journey && power>0){
       if(u.captive)return false
       power=b.journey.guilds.sorties.protect(u,power)
@@ -349,7 +382,10 @@ export class Skirmish {
     else {
       u.hp = Math.max(0, u.hp - dmg)
       u.hurt = 0.13
-      if (!u.hp) b.game.fallen(u)
+      if (!u.hp) {
+        if (u.side && from === b.game.heroes[0]) b.deeds?.vanquish('soldier', u.serial)
+        b.game.fallen(u)
+      }
     }
     if (u.hp && u.defeatedBy !== undefined) u.defeatedBy = undefined
     if ('kind' in from && from.kind === 'graveKnight' && 'hp' in from && typeof from.hp === 'number' && from.hp > 0) {
@@ -361,12 +397,14 @@ export class Skirmish {
     if (before > 0.2 && after <= 0.2) b.cohesion.critical(u)
     return !u.hp
   }
-  private impact(z: Zone, hit: Impact) {
+  private impact(z: Zone, hit: Impact): void {
     const b = this.b,
       g = b.game,
       p = hit.power,
       k = z.kind
     if (!p || flight(k) || k === 'ward') return
+    if (hit.captain !== undefined && hit.captain !== g.seatId)
+      return g.asCaptain(hit.captain, () => this.impact(z, hit))
     const launch = hit.player
     const current = launch && b.units(launch.side)[launch.slot]
     // Identity is the slot *and* the immutable life serial. An infantry row
@@ -395,14 +433,13 @@ export class Skirmish {
     const quake=giantSlam(b,z)
     const groundRaid = z.owner === -1 && actor && 'id' in actor && (k === 'slam' || k === 'spell')
     const hits = (target: Vec) =>
-      affected(z, target) &&
+      (!hit.single || hit.single===target) && affected(z, target) &&
       !(quake && 'formation' in target && TYPES[(target as Infantry).kind].air) &&
       (!groundRaid || !b.wild.sheltered(origin, target)) &&
       (!cleave || !this.blocked(origin, target, cleave.side)) &&
       (k !== 'charge' || z.owner === -1 || !this.blocked(origin, target, z.owner))
-    for (const s of SIDES) {
-      if (s === z.owner) continue
-      const h = g.heroes[s]
+    for (const h of g.fighters) {
+      if (h.side === z.owner && g.ownerOf(h) !== hit.rival) continue
       if (h.hp && hits(h) && k === 'beam' && z.owner === -1 && h.kind && machine(h.kind)) {
         if (g.hitHero(h, origin, 0, 0, 'special') === 'hit') g.disableBody(h, 6, true)
       } else if (h.hp && hits(h)) {
@@ -420,7 +457,11 @@ export class Skirmish {
         if (!h.hp && !h.back && z.owner !== -1)
           b.gain(z.owner, actor && 'formation' in actor ? actor : undefined, !launch)
       }
+    }
+    for (const s of SIDES) {
+      if (s === z.owner && hit.rival === undefined) continue
       for (const u of b.units(s)) {
+        if (s === z.owner && u.captain !== hit.rival) continue
         if (!u.hp || !hits(u)) continue
         if (k === 'beam' && z.owner === -1 && machine(u.kind)) {
           this.stop(u)
@@ -470,6 +511,7 @@ export class Skirmish {
         k === 'beam'
       ) {
         for (const post of b.buildings) {
+          if (s === z.owner && !rivalBuilding(b, post, hit.rival)) continue
           const end = { x: z.tx, y: z.ty }
           const point = contact(post, end)
           const radius = post.span === undefined ? buildingRadius(post.kind) : WALL_FACE
@@ -495,6 +537,7 @@ export class Skirmish {
               k === 'shell' ? p * 7 : k === 'charge' ? p * 5 : splashBuilding(p),
               z.owner,
               origin,
+              hit.rival,
             )
             amount += Math.max(0, before - post.hp)
           }
@@ -535,12 +578,13 @@ export class Skirmish {
     // catapult round into a drake fire patch or a new tank's recovery.
     if (actor && 'formation' in actor && (!launch || (k !== 'shell' && actor.kind === launch.kind))) {
       if (TYPES[actor.kind].major) {
-        const info = b.teams[actor.side].majorState
+        const team = b.realms?.teamFor(actor) ?? b.teams[actor.side]
+        const info = team.majorState
         const settle = k === 'dive' || k === 'charge' ? 0.84 : k === 'slam' ? 0.58 : 0.42
         actor.stun = Math.max(actor.stun, settle)
         // The mixed army has several majors but only one featured unit.
         // Never put a dragon's landing debris on the tank's charge.
-        if(!b.onslaught||actor.slot===b.teams[actor.side].major){
+        if(!b.onslaught||actor.slot===team.major){
           info.impact = g.tick
           info.strike = { from: { x: z.x, y: z.y }, to: { x: z.tx, y: z.ty }, radius: z.radius }
           info.openUntil = g.tick + Math.round(settle * 60)
@@ -578,12 +622,13 @@ export class Skirmish {
     if (k !== 'fire' && !launch) g.emit('siege', z.owner === -1 ? 0 : z.owner, { x: z.tx, y: z.ty })
   }
 
-  private volleyAt(s: Side) {
+  private volleyAt(s: Side, captain?: Side) {
     const b = this.b,
       g = b.game,
       e = foe(s)
-    if (this.volley[s] > g.tick) return
-    const hero = g.heroes[e]
+    const clock = captain === 1 ? 2 : s
+    if (this.volley[clock] > g.tick) return
+    const rival = captain !== undefined && g.kingdoms === 'war' ? foe(captain) : undefined
     let best = Infinity,
       caller: Infantry | undefined,
       victim: Vec | undefined
@@ -593,6 +638,7 @@ export class Skirmish {
         (u) =>
           u.hp &&
           u.kind === 'archer' &&
+          (captain === undefined || u.captain === captain) &&
           (u.returnedUntil ?? 0) <= g.tick &&
           !u.recovering &&
           !u.duty &&
@@ -601,12 +647,18 @@ export class Skirmish {
       )
     if (archers.length >= 2)
       for (const u of archers) {
+        let hero = g.nearestHero(e, u)
+        if (rival !== undefined) {
+          const other = g.captain(rival)
+          if (other.hp && (!hero.hp || dist2(other, u) < dist2(hero, u))) hero = other
+        }
         let target: Vec | undefined
         if (hero.hp && dist2(hero, u) < 279 ** 2 && !this.blocked(u, hero, s)) target = hero
         else {
           let nearest = 260 ** 2
           g.army.nearby(u, 260, (v, d) => {
-            if (v.side === e && d < nearest && (TYPES[v.kind].air || !this.blocked(u, v, s))) {
+            if ((v.side === e || (rival !== undefined && v.captain === rival)) &&
+                d < nearest && (TYPES[v.kind].air || !this.blocked(u, v, s))) {
               nearest = d
               target = v
             }
@@ -621,7 +673,7 @@ export class Skirmish {
         }
       }
     if (caller && victim && this.warn('volley', s, caller, victim, 73, 1.12, 24, caller)) {
-      this.volley[s] = g.tick + 451
+      this.volley[clock] = g.tick + 451
       for (const u of archers)
         if (dist2(u, caller) < 165 ** 2) {
           u.wait = Math.max(u.wait, 1.4)
@@ -629,7 +681,7 @@ export class Skirmish {
           u.dir = facing(u, victim)
           u.swing = 0.37
         }
-    } else this.volley[s] = g.tick + 20
+    } else this.volley[clock] = g.tick + 20
   }
   // Elevated batteries and the keep fire a warned arc above the parapet,
   // like catapults. Ordinary arrows and firearms need direct line of sight.
@@ -644,14 +696,16 @@ export class Skirmish {
       const s = post.owner,
         e = foe(s)
       const radius = shotRange(post.kind)
-      const family = b.teams[s].primary
+      const owner = s === 0 ? b.realms?.buildingOwner(post) : undefined
+      const family = (owner !== undefined && b.realms ? b.realms.team(owner) : b.teams[s]).primary
       const splash = (post.kind === 'castle' ? 84 : 61) + (family === 'industry' ? 32 : 0)
       const rapid = family === 'savage'
-      const h = g.heroes[e]
-      const p =
+      const h = g.nearestHero(e, post)
+      const mark =
         h.hp && dist2(h, post) < radius ** 2
           ? h
           : (g.army.closest(e, post, radius) ?? b.creatures.find((m) => m.hp && dist2(m, post) < radius ** 2))
+      const p = rivalInRange(b, post, radius, mark)
       if (
         p &&
         this.warn(
@@ -675,7 +729,7 @@ export class Skirmish {
       s = keep.owner
     if (g.tick >= this.nextKeep && s !== -1 && !keep.contested) {
       const caller = g.army.closest(s, keep, 146, true)
-      const h = g.heroes[foe(s)]
+      const h = g.nearestHero(foe(s), keep)
       const mark = h.hp && dist2(h, keep) < 340 ** 2 ? h : g.army.closest(foe(s), keep, 355)
       if (caller && mark && this.warn('volley', s, caller, mark, 84, 1.1, 26, caller)) {
         this.nextKeep = g.tick + 319
@@ -707,7 +761,10 @@ export class Skirmish {
       }
       if (z.kind === 'trap' && z.owner !== -1) {
         const e = foe(z.owner)
-        if (affected(z, b.game.heroes[e]) || b.game.army.closest(e, { x: z.tx, y: z.ty }, z.radius)) {
+        const rival = hit.rival
+        const intruder = rival !== undefined &&
+          (affected(z, b.game.captain(rival)) || b.units(0).some(u => u.hp && u.captain === rival && affected(z, u)))
+        if (intruder || b.game.fighters.some(h => h.side === e && affected(z, h)) || b.game.army.closest(e, { x: z.tx, y: z.ty }, z.radius)) {
           this.impact(z, hit)
           z.left = 0
         }
@@ -719,7 +776,11 @@ export class Skirmish {
     }
     b.zones = b.zones.filter((z) => this.effects.has(z))
     if (b.game.tick % 12 === 0) this.guns()
-    for (const s of SIDES) this.volleyAt(s)
+    if (b.realms) {
+      this.volleyAt(0, 0)
+      this.volleyAt(0, 1)
+    } else this.volleyAt(0)
+    this.volleyAt(1)
   }
 
   primary(h: Fighter, auto: boolean, point?: Vec): Fighter['failure'] {
@@ -768,16 +829,15 @@ export class Skirmish {
   // collision. A narrow arrow stops at its first victim. A heavy arrow pierces.
   // Resolve once at the actual landing point, after both players have moved.
   dashSlash(h: Fighter) {
-    const b = this.b, g = b.game, s = h.side, other = foe(s)
+    const b = this.b, g = b.game, s = h.side
     const team = b.teams[s]
     if (!team.mastery || !h.hp || h.back || h.slot !== -1) return
     const whirlwind = canWhirlwind(team)
-    const reach = whirlwind ? SKILLS.whirlwindReach : SKILLS.slashReach
-    const power = whirlwind ? SKILLS.whirlwindPower : SKILLS.slashPower
+    const { reach, power } = dashStats(h, whirlwind)
     g.emit('cleave', s, h, h.dir, reach)
     const inside = (v: Vec) => dist2(h, v) <= reach ** 2 && !this.blocked(h, v, s)
     let contact = false, earned = 0
-    for (const u of b.units(other)) {
+    for (const u of enemyTroops(b, h)) {
       if (!u.hp || (TYPES[u.kind].air && !u.retiring) || !inside(u)) continue
       contact = true
       if (this.hurt(u, power, h, true)) {
@@ -793,15 +853,14 @@ export class Skirmish {
         if (m.kind !== 'zombie') earned++
       }
     }
-    const enemy = g.heroes[other]
-    if (enemy.hp && inside(enemy)) {
+    for (const enemy of enemyHeroes(b, h)) if (enemy.hp && inside(enemy)) {
       contact = g.hitHero(enemy, h, Math.round(power * 0.65), 5, 'special') === 'hit' || contact
       if (!enemy.back && !enemy.hp) b.gain(s)
     }
     if (contact) b.earn(h, 1 + earned)
   }
 
-  strike(h: Fighter, move: Strike, power: number) {
+  strike(h: Fighter, move: Strike, power: number, automatic = false) {
     const b = this.b,
       g = b.game,
       s = h.side,
@@ -836,13 +895,17 @@ export class Skirmish {
         if (l.kind === 'salvage' && l.owner === other && inRange(l, 15)) b.land.wreck(s, l)
       b.loot = b.loot.filter((l) => l.expires > 0)
     }
-    const enemy = g.heroes[other]
-    const hits: (Infantry | Mob | Structure | Fighter)[] = []
-    for (const u of b.units(other))
+    const hits: (Infantry | Mob | Structure | Fighter | Traveller)[] = []
+    const rival = enemyKingdom(b, h)
+    if(s||rival!==undefined)for(const v of b.frontier?.view.folk??[]){
+      if(v.posted&&v.hp&&(s||b.realms?.owner(b.frontier!.towns[v.home])===rival)&&inRange(v,4))
+        hits.push(v)
+    }
+    for (const u of enemyTroops(b, h))
       if (u.hp && inRange(u, 4) && (!TYPES[u.kind].air || shot || u.retiring > 0 || move === 'rush'))
         hits.push(u)
     for (const m of b.creatures) if (m.hp && inRange(m, 7)) hits.push(m)
-    if (enemy.hp && inRange(enemy, 3)) hits.push(enemy)
+    for (const enemy of enemyHeroes(b, h)) if (enemy.hp && inRange(enemy, 3)) hits.push(enemy)
     const contactPoint = (post: Structure) => {
       const aim = strikeContact(post, h, h.dir, structureSpec.reach)
       if (shot && !edgeOf(post)) {
@@ -855,8 +918,8 @@ export class Skirmish {
     let stop: Vec | undefined
     for (const post of b.buildings) {
       if (!post.hp) continue
-      if (post.owner !== other) {
-        if (shot && obstacle(post, s)) {
+      if (post.owner !== other && !rivalBuilding(b, post, rival)) {
+        if (shot && obstacle(b, post, s, h)) {
           const wall = edgeOf(post)
           const at = wall
             ? intersects(wall, h, beyond, 3)
@@ -900,7 +963,7 @@ export class Skirmish {
       earnedKills = 0
     const limit = hitLimit(h, move)
     // A targeted bash can reach a caller even if troops crowd around it.
-    if (move === 'bash') hits.sort((a, b) => Number(this.locked(b)) - Number(this.locked(a)))
+    if (move === 'bash') hits.sort((a, b) => Number(!isTraveller(b)&&this.locked(b)) - Number(!isTraveller(a)&&this.locked(a)))
     const direct = hits.slice(0, limit)
     let secondary: Vec | undefined
     let extraKill = 0
@@ -923,7 +986,7 @@ export class Skirmish {
     let opened = false
     for (const victim of direct) {
       if (shot && stop && depth(point(victim)) >= depth(stop)) break
-      if (!('id' in victim) || victim.kind !== 'zombie') validHits++
+      if (!('kind' in victim) || victim.kind !== 'zombie') validHits++
       const before = kills
       const health = victim.hp
       const at = point(victim)
@@ -964,6 +1027,9 @@ export class Skirmish {
           if (!this.locked(victim))
             victim.stun = Math.max(victim.stun, move === 'bash' ? SKILLS.bashStun : 0.14)
         }
+      } else if (isTraveller(victim)) {
+        victim.hp=Math.max(0,victim.hp-power)
+        if(!victim.hp)kills++
       } else if ('id' in victim) {
         if (
           b.wild.damage(
@@ -983,16 +1049,19 @@ export class Skirmish {
         b.land.hit(victim, role?.breach ?? power * structural, s, h)
         if (move === 'bash') this.stop(victim, true)
       } else {
-        const impact = move === 'light' && whole && !enemy.back ? duelPower(power) : power
-        outcome = g.hitHero(enemy, h, impact, spec.push, shot ? 'projectile' : move)
-        if (outcome === 'hit' && move === 'heavy' && enemy.back) this.stop(enemy, true)
-        if (!enemy.back && enemy.hp === 0) b.gain(s, h.slot >= 0 ? b.units(s)[h.slot] : undefined)
+        const impact = move === 'light' && whole && !victim.back ? duelPower(power) : power
+        outcome = g.hitHero(victim, h, impact, spec.push, shot ? 'projectile' : move)
+        if (outcome === 'hit' && move === 'heavy' && victim.back) this.stop(victim, true)
+        if (!victim.back && victim.hp === 0) b.gain(s, h.slot >= 0 ? b.units(s)[h.slot] : undefined)
       }
-      if (!('site' in victim)) impact(b,h,victim,health,
+      // A wide swing can clip the next section as the first one falls.
+      // Call only its first contact, never splash or an automatic swing.
+      if (!automatic && victim === direct[0] && health > victim.hp) callTarget(b, h, victim)
+      if (!('site' in victim)&&!isTraveller(victim)) impact(b,h,victim,health,
         shot ? 'arrow' : move==='bash' ? 'shield' : move==='light' ? 'light' : 'heavy',
         { x:contactX, y:contactY })
       amount += Math.max(0, health - victim.hp)
-      if (kills > before && (!('id' in victim) || victim.kind !== 'zombie')) earnedKills++
+      if (kills > before && (!('kind' in victim) || victim.kind !== 'zombie')) earnedKills++
       if (
         shot &&
         (move === 'light' ||
@@ -1071,9 +1140,11 @@ export class Skirmish {
     if (move === 'bash' && skill === 'guardian')
       this.warn('ward', s, h, h, SKILLS.wardRadius, SKILLS.wardTime, 0)
     if (move === 'bash' && skill === 'assassin') h.invuln = Math.max(SKILLS.evade, h.invuln)
-    if (move === 'rush' && whole && t.asset && t.assetSlot === -1) {
+    const carried = t.spoils?.[0]
+    const prize = carried ?? (t.assetSlot===-1 ? t.asset : null)
+    if (move === 'rush' && whole && prize) {
       let used = false
-      if (t.research.loaded === 'arsenal') {
+      if (!carried && t.research.loaded === 'arsenal') {
         const p = techniques.arsenal
         used = this.warn(
           'beam',
@@ -1084,10 +1155,10 @@ export class Skirmish {
           p.wind,
           p.power,
         )
-      } else if (t.research.loaded === 'earthbreak') {
+      } else if (!carried && t.research.loaded === 'earthbreak') {
         const p = techniques.earthbreak
         used = this.warn('slam', s, h, target, p.radius, p.wind, p.power)
-      } else if (t.asset === 'device')
+      } else if (prize === 'device')
         used = this.warn('ward', s, h, h, SKILLS.deviceRadius, SKILLS.deviceTime, 0)
       else {
         const end = {
@@ -1095,16 +1166,17 @@ export class Skirmish {
           y: h.y + Math.sin(h.dir) * SKILLS.emitterReach,
         }
         used = this.warn(
-          t.asset === 'emitter' ? 'bolt' : 'spell',
+          prize === 'emitter' ? 'bolt' : 'spell',
           s,
           h,
-          t.asset === 'emitter' ? end : target,
-          t.asset === 'emitter' ? SKILLS.emitterWidth : SKILLS.relicRadius,
+          prize === 'emitter' ? end : target,
+          prize === 'emitter' ? SKILLS.emitterWidth : SKILLS.relicRadius,
           SKILLS.stolenWind,
           SKILLS.stolenPower,
         )
       }
-      if (used) {
+      if (used && carried) t.spoils!.shift()
+      else if (used) {
         t.asset = null
         t.research.loaded = null
       }

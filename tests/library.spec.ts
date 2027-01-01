@@ -91,9 +91,13 @@ test('discovery follows each real camera, permits combat, survives results, rema
   await expect(book(g)).toBeHidden()
   for (const p of [h, g])
     await expect(p.locator('#app')).toHaveAttribute('data-stage', 'end', { timeout: 29000 })
-  await expect(h.locator('.turning')).toContainText('You 167 / Enemy 211')
+  // The fight continues while reading. Compare the recap to the final tally, including later casualties.
+  const [blue, red] = (await state(h)).basin!.record!
+  expect(blue.losses).toBeGreaterThanOrEqual(167)
+  expect(red.losses).toBeGreaterThanOrEqual(211)
+  await expect(h.locator('.turning')).toContainText(`You ${blue.losses} / Enemy ${red.losses}`)
   await expect(g.locator('.turning')).toContainText('预备兵首次耗尽')
-  await expect(g.locator('.turning')).toContainText('兵营停产')
+  await expect(g.locator('.turning')).toContainText('训练营停产')
   for(const p of [h,g]){
     expect(await p.locator('.results').evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThan(3)
     await expect(act(p,'again')).toBeInViewport()
@@ -192,5 +196,36 @@ test('the entire illustrated catalog has localized entries and no revealed names
     }
     expect(total).toBe(n)
   }
+  await p.close()
+})
+
+test('the most recent entry stays in view on opening and switching languages on a phone', async ({ browser }) => {
+  const p = await newPlayer(browser)
+  await p.setViewportSize({ width: 390, height: 844 })
+  await p.evaluate(async () => {
+    const src = '/src/game/memory.ts'
+    const { shelves } = await import(/* @vite-ignore */ src)
+    const troops = shelves.troops.filter((id: string) => id !== 'dragon')
+    localStorage.setItem('commander-chronicle', [...troops, 'dragon'].join(','))
+  })
+  await act(p, 'library').click()
+  const current = p.locator('.book-grid button[aria-pressed=true]')
+  const close = p.locator('[data-book=close]')
+  await expect(current).toHaveAccessibleName('Dragon')
+  await expect(current).toBeInViewport({ ratio: 0.98 })
+  await act(p, 'language').click()
+  await expect(current).toHaveAccessibleName('巨龙')
+  await expect(current).toBeInViewport({ ratio: 0.98 })
+  await shot(p, 'notebook-phone-zh')
+  await p.setViewportSize({ width: 844, height: 390 })
+  await expect(current).toBeInViewport({ ratio: 0.98 })
+  await p.setViewportSize({ width: 320, height: 568 })
+  await expect(current).toBeInViewport({ ratio: 0.98 })
+  await p.keyboard.press('PageDown')
+  await expect(current).toBeInViewport({ ratio: 0.98 })
+  await expect(close).toBeInViewport({ ratio: 1 })
+  await expect(p.locator('.page-copy')).toBeInViewport({ ratio: 1 })
+  await close.click()
+  await expect(p.locator('.library')).toHaveCount(0)
   await p.close()
 })

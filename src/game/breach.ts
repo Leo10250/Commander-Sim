@@ -1,7 +1,63 @@
+import type { Infantry } from './army'
 import type { Basin } from './basin'
-import type { BasinView, Structure } from './content'
-import { CAMPS, dist2, foe, type Side, type Vec } from './model'
-import { edgeOf, flatDistance, inside, layout, portal, sideOf, type Circuit } from './rampart'
+import type { BasinView, Mob, Structure } from './content'
+import { isTraveller } from './contact'
+import type { Traveller } from './frontier'
+import { enemyKingdom, rivalBuilding } from './kingdomCombat'
+import { CAMPS, dist2, foe, type Fighter, type Side, type Vec } from './model'
+import { contact, edgeOf, flatDistance, inside, layout, portal, sideOf, type Circuit } from './rampart'
+
+export type FocusTarget = Infantry | Fighter | Mob | Traveller | Structure
+export type FocusCall = { target: FocusTarget; serial?: number; life: number; at: number }
+const identity = (v: FocusTarget) => 'formation' in v || 'site' in v ? v.serial : 'life' in v ? v.life : v.id
+
+// Only a deliberate, direct hit gives the escort a target. Keep the call on
+// the actual captain, since both human companies can share side zero.
+export function callTarget(b: Basin, h: Fighter, target: FocusTarget) {
+  if (!b.game.growth || b.kingsford || h.back || h.slot >= 0 || h.side && b.game.soloGrowth) return
+  const calls = b.fight.calls ??= new WeakMap()
+  calls.set(h, { target, serial: identity(target), life: h.life, at: b.game.tick })
+}
+
+function hostile(b: Basin, h: Fighter, v: FocusTarget) {
+  const rival = enemyKingdom(b, h)
+  if ('site' in v) return !v.vacant && b.buildings.includes(v) && (v.owner !== h.side || rivalBuilding(b, v, rival))
+  if ('formation' in v) return v.side !== h.side || rival !== undefined && v.captain === rival
+  if ('life' in v) return v.side !== h.side || rival !== undefined && b.game.ownerOf(v) === rival
+  if (isTraveller(v)) return v.posted && (h.side || rival !== undefined && b.realms?.owner(b.frontier!.towns[v.home]) === rival)
+  return b.creatures.includes(v) && !v.undead?.ally && !v.militia?.friendly && !('ally' in v && v.ally)
+}
+
+export function captainFocus(b: Basin, h: Fighter) {
+  const calls = b.fight.calls
+  const call = calls?.get(h)
+  if (!call) return
+  const { target, at } = call
+  if (h.hp && h.life === call.life && h.orderTick <= at && b.game.tick - at < 120 &&
+      target.hp && identity(target) === call.serial && hostile(b, h, target) &&
+      dist2(h, 'site' in target ? contact(target, h) : target) <= 400 ** 2) return target
+  calls?.delete(h)
+}
+
+// Follow continues to rally on the captain, including when the captain
+// has already crossed the perimeter and is out of range of a Charge.
+export function openBreach(b: Basin, h: Fighter) {
+  if (!h.hp || !b.game.growth || b.kingsford) return
+  const rival = enemyKingdom(b, h)
+  let gap: Structure | undefined, best = Infinity
+  for (const p of b.buildings) {
+    if (p.hp || p.vacant || p.span === undefined || p.progress < 1 ||
+        p.owner === h.side && !rivalBuilding(b, p, rival)) continue
+    const edge = edgeOf(p)
+    if (!edge) continue
+    const d = flatDistance(edge, h)
+    if (d >= best || d > 245 ** 2 && !b.survey[h.side].live(p)) continue
+    if (d > 400 ** 2 && !inside(layout(p.site, p.owner)!, h)) continue
+    best = d
+    gap = p
+  }
+  return gap
+}
 
 // Pick the same face on the worker and on the HUD. Even the midpoint of
 // the longest eligible section lies inside the commander's own sight.

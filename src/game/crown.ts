@@ -1,5 +1,6 @@
 import type { Basin } from './basin'
-import { dist2, foe, type Fighter, type Vec } from './model'
+import { dist2, type Fighter, type Vec } from './model'
+import { enemyHeroes, enemyTroops } from './kingdomCombat'
 import { segment } from './weapons'
 import { impact } from './contact'
 
@@ -48,14 +49,12 @@ export function releaseBlades(b: Basin, h: Fighter, heavy: boolean) {
     if (b.wild.damage(m, power, s, heavy, true)) h.kills++
     impact(b,h,m,before,'blade')
   }
-  const enemy = foe(s)
-  for (const u of b.units(enemy)) if (hit(u)) {
+  for (const u of enemyTroops(b, h)) if (hit(u)) {
     const before = u.hp
     if (b.fight.hurt(u, power, h, true)) h.kills++
     impact(b,h,u,before,'blade')
   }
-  const other = b.game.heroes[enemy]
-  if (hit(other)) {
+  for (const other of enemyHeroes(b, h)) if (hit(other)) {
     b.game.hitHero(other, h, power, heavy ? 36 : 8, 'projectile')
     if (!other.hp && !other.back) b.gain(s)
   }

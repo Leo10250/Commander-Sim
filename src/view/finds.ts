@@ -167,7 +167,7 @@ export class Finds {
       team = v.teams[s]
     const list = (this.list = offers(v, s, f.tick))
     if (!list.length) {
-      this.button.hidden = true
+      this.button.toggleAttribute('hidden', true)
       this.close()
       return
     }

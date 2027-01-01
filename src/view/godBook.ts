@@ -8,7 +8,7 @@ import type { Tale } from './trails'
 const title=()=>say('The Forgotten Gods','被遗忘的诸神')
 const known=(s:Shrine)=>s.seen || s.earned!==undefined
 const seals=(v:ForgottenView)=>v.shrines.filter(s=>s.kind!=='overlord'&&s.earned!==undefined).length
-const progress=(v:ForgottenView)=>say('Relics','圣物')+' · '+v.shrines.filter(s=>s.earned!==undefined).length+'/'+v.shrines.length
+const progress=(v:ForgottenView)=>say('Relics','圣物')+' · '+v.shrines.filter(s=>s.earned!==undefined&&!s.partnerOwned).length+'/'+v.shrines.length
 const locked=(v:ForgottenView,s:Shrine)=>s.kind==='overlord'&&seals(v)<4
 const key=(s:Shrine)=>'shrine/'+s.kind
 const seek=(f:Frame)=>f.basin?.journey?.opening?say('F  Sense the next shrine','F  感应下一座神殿'):say('8  Seek the next shrine','8  感应下一座神殿')
@@ -50,7 +50,7 @@ export function godTrail(f:Frame,pinned?:string,preview?:God):Omit<Tale,'kind'>{
   const v=f.basin!.journey!.forgotten!
   const use=f.basin!.journey!.opening?'F':'8'
   const sites=v.shrines.filter(known)
-  const open=sites.filter(s=>s.earned===undefined && !locked(v,s))
+  const open=sites.filter(s=>s.earned===undefined && !s.partnerOwned && !locked(v,s))
   const s=sites.find(s=>s.kind===preview)??open.find(s=>key(s)===pinned)??
     open.find(s=>s.kind===v.focus)??open[0]??sites.find(s=>s.kind==='overlord')??
     sites.sort((a,b)=>(b.earned??0)-(a.earned??0))[0]
@@ -113,7 +113,7 @@ export function godHint(f:Frame){
   const j=f.basin?.journey,v=j?.forgotten,h=f.heroes[0]
   if(!v?.discovered || !h.hp || h.back || h.slot!==-1 || j?.harvest?.flight!==undefined)return
   for(const s of v.shrines){
-    if(!s.seen || s.earned!==undefined)continue
+    if(!s.seen || s.earned!==undefined || s.partnerOwned)continue
     const m=guardian(f,s)
     const d=dist2(h,s.loot??m??s)
     if(d>440**2)continue
@@ -156,7 +156,7 @@ export function godRecord(page:HTMLElement,f:Frame,path:Tale,index:number,tracke
   const v=f.basin!.journey!.forgotten!,s=v.shrines.find(q=>key(q)===path.target)
   if(!s){page.textContent=path.story;return}
   const k=s.kind,m=guardian(f,s),claimed=s.earned!==undefined
-  const rank=claimed?say('Relic claimed','已获圣物'):locked(v,s)?say('Sealed','封印中'):s.loot?say('Relic awaits','等待拾取'):
+  const rank=s.partnerOwned?say('Partner’s shrine','另一位领主的神殿'):claimed?say('Relic claimed','已获圣物'):locked(v,s)?say('Sealed','封印中'):s.loot?say('Relic awaits','等待拾取'):
     m?(s.stagger??0)>f.tick?say('Staggered','失衡'):say('In battle','战斗中'):say('Dormant','沉睡中')
   const track=path.place?`<button id="gods-track"><kbd>${index+1}</kbd> ${tracked?say('Untrack','取消追踪'):say('Track','追踪')}</button>`:''
   const count=seals(v)

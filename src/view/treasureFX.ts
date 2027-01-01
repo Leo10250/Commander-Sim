@@ -222,6 +222,15 @@ export function gearFX(g:Brush,v:Pick<Hoard,'casts'|'worn'|'spores'>,h:Vec,tick:
 
 export function treasureFX(g:Brush,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean) {
   const v=f.basin!.journey!.hoard,h=f.heroes[0],team=f.basin!.teams[0]
+  const ally=f.partner,pet=f.basin!.journey!.partnerWorn?.familiar
+  if(pet && ally?.hp && !ally.back && ally.slot<0){
+    const at=screen(ally)
+    g.save()
+    g.imageSmoothingEnabled=false
+    g.translate(at.x,at.y);g.scale(z,z)
+    gearFX(g,{worn:{familiar:pet},casts:[]},ally,f.tick,reduced,TILT,37,()=>true)
+    g.restore()
+  }
   if(!v.found.length)return
   const at=screen(h)
   g.save()

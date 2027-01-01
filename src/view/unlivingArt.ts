@@ -1,6 +1,7 @@
 import { graveRole, type Bell, type Grave, type RiteCue, type UnlivingView } from '../game/afterlife'
 import { TILT, clamp, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
+import { dangerRim } from './groundRing'
 import { canvas, oval, random, rect, stamp, type Brush } from './art'
 import { deadFigure, diadem, funeralColors, hollowJaw, stroke } from './unlivingFigures'
 
@@ -260,7 +261,7 @@ function ritual(g:Brush,q:RiteCue,tick:number,quiet:boolean,mouth?:Vec){
         g.lineTo(dx-s,dy+c)
         g.lineTo(-s,c)
         g.closePath()
-        g.fillStyle=edge+'34'
+        g.fillStyle=edge+'0d'
         g.fill()
         g.strokeStyle=edge
         g.lineWidth=2
@@ -278,7 +279,7 @@ function ritual(g:Brush,q:RiteCue,tick:number,quiet:boolean,mouth?:Vec){
           rect(g,white,mouth.x-3,mouth.y-3,6,6)
         }
       }else{
-        ring(g,dx*p,dy*p,r,edge,3,0,tau,deep+'45')
+        ring(g,dx*p,dy*p,r,edge,3,0,tau,deep+'10')
         if(mouth){
           const x=dx*p,y=dy*p
           line(g,mouth.x,mouth.y,x,y,deep+'bd',14)
@@ -300,7 +301,7 @@ function ritual(g:Brush,q:RiteCue,tick:number,quiet:boolean,mouth?:Vec){
   }else if(k==='sweep'){
     const start=angle-1.39,end=angle+1.39
     if(wind){
-      ring(g,0,0,r,edge+'c9',1.5,start,end,edge+'20')
+      ring(g,0,0,r,edge+'c9',1.5,start,end,edge+'0d')
       ring(g,0,0,r*p,edge,2,start,end)
     }else{
       g.globalAlpha=1-p
@@ -344,15 +345,22 @@ function ritual(g:Brush,q:RiteCue,tick:number,quiet:boolean,mouth?:Vec){
     const fire=k==='burn'||k==='sever', color=fire?'#ffac4d':k==='crown'?gold:strong
     if(wind){
       const c=danger?edge:color
-      ring(g,0,0,r,c,2,0,tau,c+'26')
-      ring(g,0,0,r*p,c,3)
-      if(r>45)for(let i=0;i<8;i++){
-        const a=i*PI/4,l=r-6
-        rect(g,white,l*cos(a)-2,l*sin(a)*TILT-2,4,4)
+      if(danger&&!ally){
+        g.save()
+        g.scale(1,TILT)
+        dangerRim(g,r,1,p,(q.wind-t)/60)
+        g.restore()
+      }else{
+        ring(g,0,0,r,c,2)
+        ring(g,0,0,r,white,2,-PI/2,tau*p-PI/2)
+        if(r>45)for(let i=0;i<8;i++){
+          const a=i*PI/4,l=r-6
+          rect(g,white,l*cos(a)-2,l*sin(a)*TILT-2,4,4)
+        }
       }
       if(k==='build'||k==='raise'||k==='curse'){
         for(let i=0;i<(quiet?1:4);i++){
-          const a=i*PI/2+(quiet?0:tau*p),l=r*(1-.65*p)
+          const a=i*PI/2+(quiet?0:tau*p),l=r*(1-.12*p)
           ghost(g,l*cos(a),l*sin(a)*TILT-29*p,color)
         }
       }

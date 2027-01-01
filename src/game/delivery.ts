@@ -4,13 +4,15 @@ import { Button, FIELD, neutral, type Input } from './model'
 // A data channel owns exactly one seat. No field in a packet selects a player.
 // A sample carries current controls. Only a discrete decision also gets an id.
 // Retries must never rewind movement or replay an attack.
-export const PROTOCOL = 32
+export const PROTOCOL = 38
 export const WINDOW = 8
 const MAX_ID = 0x7fffffff
 export type Decision = Notice | 'ok' | 'expiredOrder' | 'badOrder'
 export type Receipt = [id: number, tick: number, result: Decision]
 export type Acknowledgement = {
   sample: number
+  /** Host simulation tick at which the guest's current movement began. */
+  sampleTick?: number
   last: number
   recent: Receipt[]
   request?: 'gap' | 'busy'
@@ -62,6 +64,7 @@ export function validAck(a: Acknowledgement, tick: number) {
   return (
     !!a &&
     integer(a.sample) &&
+    (a.sampleTick === undefined || integer(a.sampleTick, tick)) &&
     (a.rejectedPress === undefined || (a.rejectedPress > 0 && integer(a.rejectedPress, a.sample))) &&
     (a.expiredPress === undefined || (a.expiredPress > 0 && integer(a.expiredPress, a.sample))) &&
     integer(a.last) &&

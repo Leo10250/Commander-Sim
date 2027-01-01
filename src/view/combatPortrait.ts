@@ -2,6 +2,7 @@ import { foe, type Frame, type Side } from '../game/model'
 import { t } from '../i18n'
 import { readyJ, rallyWindow } from '../game/mastery'
 import { ADVENTURE_RANKS, canRallyStrike } from '../game/skillRules'
+import { pointsLeft } from '../game/talents'
 import { miniFigure } from './basinArt'
 import { join, say } from './insight'
 import {
@@ -18,7 +19,7 @@ import {
 } from './combatCard'
 
 export const portraitMarkup = `
-  <div class="hero-badge" aria-hidden="true"><span></span><i></i><i></i><i></i><i></i></div>
+  <div class="hero-badge"><button class="talent-key" hidden type="button" data-kit="talents"></button><span aria-hidden="true"></span><i></i><i></i><i></i><i></i></div>
   <div class="identity">
     <div class="myname"><b id="who"></b><strong class="buff"></strong><span id="body-return" hidden></span></div>
     <div class="deeds" hidden><b></b><span aria-hidden="true"></span></div>
@@ -42,6 +43,7 @@ export class CombatPortrait {
   private opening = 0
   private body = ''
   private badge: HTMLElement
+  private skill: HTMLButtonElement
   private picture: HTMLElement
   private strip: HTMLElement
   private name: HTMLElement
@@ -56,6 +58,7 @@ export class CombatPortrait {
   constructor(root: HTMLElement) {
     const el = (selector: string) => root.querySelector<HTMLElement>(selector)!
     this.badge = el('.hero-badge')
+    this.skill = this.badge.querySelector('button')!
     this.picture = el('.hero-badge span')
     this.strip = el('.fighter')
     this.name = el('#who')
@@ -75,7 +78,7 @@ export class CombatPortrait {
     const waiting = h.back > 0 && !h.hp
     const body = h.back ? h.kind : team.plan.weapon
     const worn=!h.back && !me ? f.basin?.journey?.hoard.worn : undefined
-    const key = [body, team.era, team.primary, team.path, team.phase, team.plan.armor, !!h.back, h.back ? 0 : team.mastery,worn?.armor,worn?.weapon].join('/')
+    const key = [body, team.era, team.primary, team.path, team.phase, team.plan.armor, !!h.back, h.back ? 0 : team.mastery,worn?.armor,worn?.weapon,h.look].join('/')
     if (key !== this.body) {
       this.body = key
       this.picture.innerHTML = miniFigure(
@@ -86,13 +89,24 @@ export class CombatPortrait {
         !h.kind,
         h.kind ? undefined : team.plan,
         h.back ? 0 : team.mastery,
-        team, worn,
+        team, worn, h.look,
       )
       this.badge.classList.toggle('waiting', waiting)
     }
     const mastery = String(h.back ? 0 : team.mastery)
     if (this.strip.dataset.rank !== mastery) this.strip.dataset.rank = mastery
     const adventure = !!team.adventurer && !h.back
+    const visible=adventure&&!f.basin?.journey?.pass?.expedition
+    if(this.skill.hidden===visible)this.skill.hidden=!visible
+    if(visible){
+      const left=pointsLeft(h)
+      const label=say('Hero skills · Points ','英雄技能 · 技能点 ')+left+' · U'
+      if(this.skill.title!==label){
+        this.skill.title=label
+        this.skill.setAttribute('aria-label',label)
+        write(this.skill,left?'+'+left:'')
+      }
+    }
     if (this.deeds.hidden === adventure) {
       this.deeds.hidden = !adventure
       this.strip.toggleAttribute('data-adventurer', adventure)
@@ -103,8 +117,9 @@ export class CombatPortrait {
       if (this.count.textContent !== count) {
         write(this.count, count)
         const goal = ADVENTURE_RANKS[team.mastery] ?? ADVENTURE_RANKS[ADVENTURE_RANKS.length - 1]
-        this.marks.innerHTML = Array.from({ length: goal }, (_, i) =>
-          i < team.renown ? '<i class="earned"></i>' : '<i></i>',
+        const start=ADVENTURE_RANKS[Math.min(team.mastery,ADVENTURE_RANKS.length-1)-1]??0
+        this.marks.innerHTML = Array.from({ length: goal-start }, (_, i) =>
+          start+i < team.renown ? '<i class="earned"></i>' : '<i></i>',
         ).join('')
       }
     }
@@ -147,7 +162,7 @@ export class CombatPortrait {
       this.name,
       h.back
         ? waiting
-          ? say('No ground troops', '暂无地面兵')
+          ? say('Fallen', '已阵亡')
           : t(h.kind ?? 'soldier')
         : join(f.basin?.journey ? f.basin.journey.founded ? say('Sovereign','君主') : f.basin.journey.seat>=0 ? say('Lord','领主') :
           f.basin.journey.opening && (f.basin.journey.followers || f.basin.frontier?.fellowship?.length) ?
@@ -177,10 +192,14 @@ export class CombatPortrait {
     const progress = adventure
       ? join(!!ADVENTURE_RANKS[team.mastery] && say('Next', '下一级'), nextPerk(team))
       : rankProgress(team)
+    // Keep short-lived combat cues visible. The next perk is also in the
+    // character panel, so reveal its idle reminder on hover or keyboard focus.
+    const idle=!!(adventure&&!h.back&&!again&&!prompt&&!outcome&&!opportunity)
+    if(this.hint.classList.contains('idle-perk')!==idle)this.hint.classList.toggle('idle-perk',idle)
     write(
       this.hint,
       h.back
-        ? bodyHint(h, auto, bodyLock(f, me), exposed)
+        ? waiting && !f.count[me] ? '' : bodyHint(h, auto, bodyLock(f, me), exposed)
         : again || prompt || outcome || opportunity || progress,
     )
     write(this.promotion, promotion ? promotionLine(promotion, team) : '')

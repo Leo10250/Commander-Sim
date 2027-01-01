@@ -1,0 +1,83 @@
+/* Keep the field clickable and its centre open, especially while the new
+   soldier can already fight. The wash is a single pulse behind the HUD. */
+#fall-notice {
+  position:absolute;inset:0;pointer-events:none;user-select:none;
+  font:600 clamp(15px,1.25vw,20px)/1.35 var(--ui);font-variant-numeric:tabular-nums;
+  color:#f9e9e3;--height:37%;--accent:#ffb19e;
+}
+#app:not([data-stage=game]) #fall-notice,
+#app:has(#veil:not([hidden])) #fall-notice {visibility:hidden}
+/* During a takeover the normal portrait timer resumes as soon as the
+   announcement clears. Never show two clocks rounding the same second. */
+#hud.kingsford #body-return,
+#fall-notice:is([data-kind=fallen],[data-kind=final]):not([hidden]) ~ #hud :is(#body-return,.ford-status aside) {display:none}
+#fall-notice > div {
+  position:absolute;top:var(--height);translate:0 -50%;
+  left:calc(var(--safe-l) + 10px);right:calc(var(--safe-r) + 10px);
+  display:flex;align-items:center;justify-content:center;gap:.8em;
+  text-shadow:0 2px 3px #120e23;opacity:1;
+}
+#fall-notice > div::before {
+  content:"";position:absolute;z-index:-1;inset:-1.2em 0;
+  background:linear-gradient(90deg,transparent,#181423ef 22%,#211823f5 50%,#181423ef 78%,transparent);
+  width:min(100%,34em);margin:auto;mask-image:linear-gradient(transparent,#000 19% 81%,transparent)
+}
+#fall-notice svg {width:2.65em;height:2.65em;flex:none;filter:drop-shadow(0 3px 0 #140f22)}
+#fall-notice > div > div {display:grid;gap:.25em;max-width:calc(100% - 4em);text-wrap:balance}
+#fall-notice strong {color:var(--accent);font-size:clamp(26px,2.25vw,38px);line-height:1.2;letter-spacing:.015em}
+#fall-notice strong:lang(zh) {letter-spacing:.065em}
+#fall-notice span:empty {display:none}
+.pass-card .pass-fall {display:inline-block;color:#ffb19e}
+@media(min-width:566px) {
+  #fall-notice[data-active] {--height:29%}
+}
+#fall-notice[data-kind=returned] {--accent:#abf5d5}
+#fall-notice[data-kind=returned] strong {font-size:1.13em;letter-spacing:0}
+#fall-notice[data-kind=returned] svg {display:none}
+#fall-notice[data-kind=returned] > div::before {
+  background:linear-gradient(90deg,transparent,#102337e8 28% 72%,transparent);width:min(100%,26em)
+}
+@media(max-width:600px),(max-height:570px) {
+  #fall-notice {font-size:14px}
+  #fall-notice strong {font-size:22px}
+  #fall-notice > div {gap:.55em}
+  #fall-notice svg {width:2.15em;height:2.15em}
+}
+@media(max-height:660px) and (min-width:566px) {
+  /* Fit the message between a wrapped scoreboard and the new soldier. */
+  #fall-notice,#fall-notice[data-active] {
+    --height:max(calc(var(--score-bottom, 0px) + 21px),calc(var(--safe-t) + 25%));
+  }
+  #app #fall-notice:not([hidden]) ~ #hud .score-stack .mission {display:none!important}
+  #fall-notice > div > div {display:flex;align-items:baseline;gap:.75em}
+  #fall-notice > div::before {inset:-.75em 0;width:min(100%,43em)}
+  #fall-notice strong {font-size:18px;white-space:nowrap}
+  #fall-notice svg {width:1.6em;height:1.6em}
+}
+@media(max-width:480px) {
+  #fall-notice > div::before {
+    background:linear-gradient(90deg,transparent,#181423ed 12% 88%,transparent)
+  }
+}
+@media(max-width:360px) {
+  #fall-notice[data-kind=fallen] > div > div {max-width:12em}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #app:not(.reduced) #fall-notice[data-impact]::before {
+    content:"";position:absolute;inset:0;
+    background:radial-gradient(ellipse closest-side at 50% 48%,transparent 25%,#7c21233f 78%,#610f216b 142%);
+    animation:fall-wash .78s ease-out both
+  }
+  #fall-notice[data-impact] > div {animation:fall-in .26s ease-out}
+  #fall-notice[data-impact] svg g {animation:fall-tip .44s cubic-bezier(.24,.85,.26,1)}
+  #fall-notice[data-impact] svg g + g {animation-name:fall-hilt}
+  #fall-notice[data-kind=returned] > div {animation:fall-back .24s ease-out}
+  #fall-notice > div {transition:opacity .2s ease-out}
+  #fall-notice[data-out] > div {opacity:0}
+  .pass-card .pass-fall {animation:fall-in .26s ease-out}
+}
+@keyframes fall-wash {0%{opacity:.7}13%{opacity:1}100%{opacity:0}}
+@keyframes fall-in {from{opacity:.5;transform:translateY(-5px)}}
+@keyframes fall-tip {from{transform:translate(-3px,3px)}}
+@keyframes fall-hilt {from{transform:translate(2px,-3px)}}
+@keyframes fall-back {from{opacity:0;transform:translateY(5px)}}

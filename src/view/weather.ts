@@ -4,7 +4,7 @@ import { visibility } from '../game/vision'
 import type { BasinView, EventName, WorldEvent } from '../game/content'
 import { localEncounter } from '../game/calendar'
 import { PHASE_SECONDS } from '../game/campaignTime'
-import { canvas, type Brush } from './art'
+import { canvas, glowTile, type Brush } from './art'
 
 const light: Record<EventName, [number, number, string]> = {
   blood: [0x69031d, 0.48, '#ff866a'],
@@ -39,14 +39,7 @@ function texture(g: Brush) {
   return t
 }
 function lantern() {
-  const g = canvas(50, 50)
-  const glow = g.createRadialGradient(25, 25, 0, 25, 25, 25)
-  glow.addColorStop(0, '#fffbbb')
-  glow.addColorStop(0.19, '#ffb741b0')
-  glow.addColorStop(0.6, '#ff79262e')
-  glow.addColorStop(1, '#ff802300')
-  g.fillStyle = glow
-  g.fillRect(0, 0, 50, 50)
+  const g = glowTile(25,0,[[0,'#fffbbb'],[.19,'#ffb741b0'],[.6,'#ff79262e'],[1,'#ff802300']])
   g.fillStyle = '#ffe272'
   g.fillRect(24, 23, 2, 4)
   return texture(g)
@@ -91,12 +84,7 @@ function wings() {
 // Hang an omen over the threatened town itself. This layer sits behind
 // banners and units, so the moonlight never recolors friend or foe.
 function redMoon(){
-  const g=canvas(64,64)
-  const glow=g.createRadialGradient(32,32,10,32,32,32)
-  glow.addColorStop(0,'#ff7040ed')
-  glow.addColorStop(1,'#ff283b00')
-  g.fillStyle=glow
-  g.fillRect(0,0,64,64)
+  const g=glowTile(32,10,[[0,'#ff7040ed'],[1,'#ff283b00']])
   for(let y=-16;y<=16;y++)for(let x=-16;x<=16;x++){
     const d=x*x+y*y
     if(d>256)continue
@@ -351,7 +339,7 @@ function beacon(g: Brush, e: WorldEvent, i: number, time: number) {
   g.scale(1,TILT)
   g.beginPath()
   g.arc(0,0,108,0,Math.PI*2)
-  g.fillStyle=color+'26'
+  g.fillStyle=color+'0d'
   g.fill()
   g.lineWidth=8
   g.strokeStyle='#101632'
@@ -438,13 +426,13 @@ export function weatherMarks(g: Brush, f: Frame, e: WorldEvent, quiet: boolean, 
         g.scale(1, TILT)
         for (let i = 0; i < 9; i++) {
           g.rotate((2 * Math.PI) / 9)
-          const r = radius * (quiet ? 0.87 : 0.3 + 0.7 * depth(e))
+          const r = radius * (quiet ? .26 : .12 + .2 * depth(e))
           g.beginPath()
-          g.moveTo(0, 0)
-          g.lineTo(r * 0.38, 6)
-          g.lineTo(r * 0.51, -3)
-          g.lineTo(r * 0.58, 7)
-          g.lineTo(r, 4 * Math.sin(i * 2.4))
+          g.moveTo(radius, 0)
+          g.lineTo(radius - r * .38, 4)
+          g.lineTo(radius - r * .55, -2)
+          g.lineTo(radius - r * .74, 4)
+          g.lineTo(radius - r, 3 * Math.sin(i * 2.4))
           g.strokeStyle = '#311928'
           g.lineWidth = 6
           g.stroke()
@@ -469,8 +457,9 @@ export function weatherMarks(g: Brush, f: Frame, e: WorldEvent, quiet: boolean, 
       }
       if (e.name === 'blood') {
         for (let i = 0; i < 4; i++) {
-          const u = x - 48 + i * 32,
-            b = y + Math.cos(i * 6.7) * 13
+          const a = (i + .5) * Math.PI / 2
+          const u = x + Math.cos(a) * radius,
+            b = y + Math.sin(a) * radius * TILT + 8
           g.fillStyle = '#372338'
           g.fillRect(u - 5, b - 16, 10, 17)
           g.fillRect(u - 3, b - 19, 6, 4)

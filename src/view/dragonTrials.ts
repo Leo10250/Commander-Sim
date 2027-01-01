@@ -66,6 +66,7 @@ function illustration(slot:DragonTrial){
 }
 
 export function dragonStart(slot:DragonTrial){
+  const touch=matchMedia('(pointer: coarse)').matches
   const choices={
     nest:say('The Nest','龙巢'), roost:say('Twin Hunt','双龙围猎'), crater:say('Starfall','星陨之战'),
     hatch:say('Hatching','破壳'),rider:say('Dragonrider','龙骑士')
@@ -74,14 +75,18 @@ export function dragonStart(slot:DragonTrial){
     nest:[say('The stolen sun','偷来的太阳'),say('Run east for the egg, or skirt the nest to steal Vesper’s treasure. Keep the egg moving. Her fire warms it faster.','向右冲进巢穴偷蛋，也可绕行偷取维斯帕的宝藏。奔跑使龙蛋升温，龙焰能加速孵化。')],
     roost:[say('The crossing','交叉火线'),say('Two drakes hunt together. Run across their flight paths. Protect your archers and strike when a wing buckles.','双龙交替俯冲。横穿火线，保护弓手。龙翼受伤落地时近身追击。')],
     crater:[say('The matriarch','陨星龙母'),say('Three dragons guard the crater. Dodge the falling stars, then close in for a shield bash before the matriarch breathes fire.','三头龙守卫火山。避开流星，在龙母喷火前贴身盾击。')],
-    hatch:[say('First flight','初次飞行'),say('Head east. Your egg is about to hatch. Travel and fight together to shape Ember’s temperament. Press Y to ride when grown.','向右走，龙蛋即将孵化。并肩作战，一同旅行，塑造烬翼的性情。成年后按 Y 骑乘。')],
-    rider:[say('Fire over the stockade','烈焰越战寨'),say('Fly Ember into battle. Hold attack and sweep the cursor through enemy ranks. Sound the horn with R to call Vesper down on them.','骑乘烬翼冲入战场。按住攻击，移动鼠标横扫敌阵。按 R 吹响号角，召唤维斯帕俯冲助战。')]
+    hatch:[say('First flight','初次飞行'),touch?
+      say('Head east to hatch the egg. Travel and fight together to shape Ember’s temperament. When grown, approach Ember and tap Ride.','向右走，让龙蛋孵化。并肩作战，一同旅行，塑造烬翼的性情。成年后靠近烬翼，轻点骑乘。'):
+      say('Head east. Your egg is about to hatch. Travel and fight together to shape Ember’s temperament. Press F by Ember to ride when grown.','向右走，龙蛋即将孵化。并肩作战，一同旅行，塑造烬翼的性情。成年后靠近烬翼，按 F 骑乘。')],
+    rider:[say('Fire over the stockade','烈焰越战寨'),touch?
+      say('Steer Ember with the stick. Hold the fire button to sweep the enemy ranks. Sound the horn to call Vesper.','用摇杆控制烬翼的方向，长按喷火扫过敌阵。吹响号角，召唤维斯帕。'):
+      say('Fly Ember into battle. Hold attack and sweep the cursor through enemy ranks. Sound the horn with R to call Vesper down on them.','骑乘烬翼冲入战场。按住攻击，移动鼠标横扫敌阵。按 R 吹响号角，召唤维斯帕俯冲助战。')]
   }[slot]
   const tabs=Object.entries(choices).map(([id,title])=>
     `<button type="button" data-act="trial" data-trial="${id}" aria-pressed="${id===slot}">${title}</button>`).join('')
   return `<div class="segments">${tabs}</div>
     <img alt="" class="dragon-scene" src="${illustration(slot)}">
     <div class="brief"><div><b>${name}</b><p>${tip}</p></div></div>
-    <p>${slot==='rider'?say('WASD fly · Hold click to breathe fire · Space surge · Q gust · Y land','WASD 飞行 · 长按喷火 · 空格加速 · Q 振翅 · Y 落地'):
-      say('WASD move · Click attack · Space dodge · Q bash','WASD 移动 · 点击攻击 · 空格闪避 · Q 盾击')}</p>`
+    ${touch?'':`<p>${slot==='rider'?say('WASD fly · Hold click to breathe fire · Space surge · Q gust · F land','WASD 飞行 · 长按喷火 · 空格加速 · Q 振翅 · F 落地'):
+      say('WASD move · Click attack · Space dodge · Q bash','WASD 移动 · 点击攻击 · 空格闪避 · Q 盾击')}</p>`}`
 }

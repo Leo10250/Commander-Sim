@@ -44,7 +44,16 @@ export function homeland(kind:Tradition){
   }
 }
 
-export function deedText(kind:Kind,earned:boolean,town=''){
+export function deedText(kind:Kind,earned:boolean,town='',split=false){
+  // Separate kingdoms can earn the charter by raising a flag, even if
+  // another captain did the fighting or no refugee wagon ever set out.
+  if(split){
+    if(kind==='pike')return say('Held two towns under your flag','控制两座城镇')
+    if(kind==='orcHunter')return earned?say('Orc clan support','兽人部族支持')+(town?' · '+town:''):
+      say('Claim an orc clan town.','占领一座兽人部族城镇。')
+    if(kind==='healer')return earned?say('Orchard support','果园村民支持')+(town?' · '+town:''):
+      say('Claim an orchard town or escort its families.','占领果园村镇，或护送果园村民脱险。')
+  }
   switch(kind){
     case 'orcHunter':return !earned?say('Liberate an orc-held town.','解放一座兽人占领的城镇。'):
       town?say('Freed '+town+' from the orcs','从兽人手中解放了'+town):say('Freed an orc-held town','解放了兽人占领的城镇')

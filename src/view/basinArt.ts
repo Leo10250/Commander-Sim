@@ -1,4 +1,8 @@
 import { Rectangle, Texture } from 'pixi.js'
+import { heroPixels } from './heroArt'
+import { WEAPONS } from '../game/content'
+import { companyCloth, companyMark, type CompanyDye } from './companyArt'
+import { playerColor } from './playerColors'
 import type { Worn } from '../game/treasures'
 import { suit, wield } from './treasureArt'
 import type { Side } from '../game/model'
@@ -28,7 +32,7 @@ export function mountedDragon(kind:Kind|undefined,slot:number,team?:Partial<Pick
   return kind==='dragon' && team?.phase===3 && team.path==='mythic' && team.secondary==='industry' && team.assetSlot!==slot
 }
 
-export function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutral: boolean, era:number,team?:Attire,worn?:Worn,frame=0) {
+export function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean, neutral: boolean, era:number,team?:Attire,worn?:Worn,frame=0,look?:number,pitch=0) {
   const c = neutral ? '#b856d3' : colors[s],
     d = neutral ? '#593778' : darks[s],
     l = neutral ? '#f9bcff' : lights[s]
@@ -36,6 +40,11 @@ export function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean,
   const kit = uniform(team)
   const rank = hero ? team?.mastery ?? 0 : -1
   const tier = hero || neutral ? 0 : team?.gear ?? 0
+  if (hero && (look !== undefined || team?.adventurer) && WEAPONS.includes(id as Weapon)) {
+    heroPixels(g,s,pose,id as Weapon,team?.plan.armor ?? 'lightArmor',rank,look ?? 0,worn,pitch)
+    if (team?.legend) legendMantle(g,team.legend.id,s,pose,true)
+    return
+  }
   const dress = () => {
     const blade=worn?.weapon
     drawKnight(g, s, hero, pose, false, id === 'axe', id, neutral, era, rank, tier,
@@ -95,18 +104,19 @@ export function sprite(g: Brush, id: Figure, s: Side, pose: Pose, hero: boolean,
   if (id==='dragon'||id==='drake'||id==='scout'||id==='fireDrake'||id==='mountedDragon')
     return skyDragon(g,id,s,pose,frame,era,tier)
   if(machineArt(g,id,s,pose,neutral,era,team,frame))return
-  if(beastArt(g,id,s,pose,neutral,era,team,frame))return
-  if(!hero&&footArt(g,id,s,pose,neutral,era,team,frame))return
+  const loan=!hero?worn?.weapon:undefined
+  if(beastArt(g,id,s,pose,neutral,era,team,frame,undefined,undefined,loan?{id:loan,pose,pitch}:undefined))return
+  if(!hero&&footArt(g,id,s,pose,neutral,era,team,frame,undefined,loan,pitch))return
   dress()
 }
 
 // Reuse the same one-pixel rim for the commander's atlas and the pass canvas.
-export function outlined(g:Brush,body:Brush,rim:Brush){
+export function outlined(g:Brush,body:Brush,rim:Brush,color='#ffeb83'){
   const {width,height}=body.canvas
   rim.clearRect(0,0,width,height)
   rim.drawImage(body.canvas,0,0)
   rim.globalCompositeOperation='source-in'
-  rect(rim,'#ffeb83',0,0,width,height)
+  rect(rim,color,0,0,width,height)
   rim.globalCompositeOperation='source-over'
   for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]) g.drawImage(rim.canvas,dx-width/2,dy-height*3/4)
   g.drawImage(body.canvas,-width/2,-height*3/4)
@@ -119,13 +129,15 @@ export function basinAtlas() {
   // The anchor is at (1/2, 3/4). Leave clearance for the longest
   // sword swings and the wizard's crest, including the takeover rim.
   const tile = size,
-    columns = 16
+    columns = 8
   let sheet: Brush, base: Texture
   const body=canvas(tile,tile),rim=canvas(tile,tile)
-  return (id: Figure, side: Side, hero: boolean, pose: Pose, neutral = false, local=false, era=-1,team?:TeamView,worn?:Worn,frame=0) => {
+  const dirty = new Set<Texture>()
+  function figure(id: Figure, side: Side, hero: boolean, pose: Pose, neutral = false, local=false,
+    era=-1,team?:TeamView,worn?:Worn,frame=0,dye?:CompanyDye,look?:number,pitch=0) {
     const key = id + side + Number(hero) + pose + Number(neutral) + Number(local) + '/' + era + uniform(team)
       + (hero && team ? '/' + team.plan.armor + '/' + team.mastery : '/' + (team?.gear ?? 0)) + (team?.legend?.id ?? '')
-      + (worn ? '/' + worn.weapon + '/' + worn.armor : '') + '/' + frame
+      + (worn ? '/' + worn.weapon + '/' + worn.armor : '') + '/' + frame + '/' + (dye ?? '') + (pitch ? '/pitch'+pitch : '') + (hero ? '/' + (look ?? (team?.adventurer ? 0 : '')) : '')
     let texture = cells.get(key)
     if (texture) return texture
     const i = cells.size % (columns * columns)
@@ -136,6 +148,7 @@ export function basinAtlas() {
     }
     const x = (i % columns) * tile,
       y = Math.floor(i / columns) * tile
+    const palette = typeof dye === 'number' ? companyCloth[dye] : undefined
     sheet.save()
     sheet.beginPath()
     sheet.rect(x, y, tile, tile)
@@ -145,35 +158,62 @@ export function basinAtlas() {
       // Cache the rim with each actual weapon/body pose, including takeover.
       body.clearRect(0,0,tile,tile)
       body.save()
+      body.palette=palette
       body.translate(tile/2,tile*3/4)
-      sprite(body,id,side,pose,hero,neutral,era,team,worn,frame)
+      sprite(body,id,side,pose,hero,neutral,era,team,worn,frame,look,pitch)
       body.restore()
-      outlined(sheet,body,rim)
-    } else sprite(sheet, id, side, pose, hero, neutral,era,team,worn,frame)
+      outlined(sheet,body,rim,typeof dye === 'number' ? playerColor(dye).base : undefined)
+    } else {
+      sheet.palette=palette
+      sheet.save()
+      sprite(sheet, id, side, pose, hero, neutral,era,team,worn,frame,look,pitch)
+      sheet.restore()
+      sheet.palette=undefined
+      if (dye !== undefined && !hero) companyMark(sheet,dye)
+    }
     sheet.restore()
-    base.source.update()
+    dirty.add(base)
     texture = new Texture({ source: base.source, frame: new Rectangle(x, y, tile, tile) })
     cells.set(key, texture)
     return texture
   }
+  // A new company can introduce dozens of poses in one render. Upload
+  // each modified page once, just before Pixi consumes the sprites.
+  figure.flush = () => {
+    for (const page of dirty) page.source.update()
+    dirty.clear()
+  }
+  return figure
 }
 
 // Portraits use the same pixels and poses as the in-world atlas. Trim
 // transparent margins for a readable silhouette in a small book cell.
 const portraits=new Map<string,string>()
-export function miniFigure(id:Figure, side:Side=0, neutral=false,era=0,hero=false,plan?:Loadout,mastery=0,team?:Attire,worn?:Worn){
-  const key=[id,side,neutral,era,hero,plan?.armor,mastery,uniform(team),team?.legend?.id,team?.gear ?? 0,worn?.weapon,worn?.armor].join('/')
+export function miniFigure(id:Figure, side:Side=0, neutral=false,era=0,hero=false,plan?:Loadout,mastery=0,team?:Attire,worn?:Worn,look?:number,seat?:Side){
+  const key=[id,side,neutral,era,hero,plan?.armor,mastery,uniform(team),team?.legend?.id,team?.gear ?? 0,worn?.weapon,worn?.armor,look ?? (team?.adventurer ? 0 : ''),seat].join('/')
   let src=portraits.get(key)
   if(!src){
     const g=canvas(size,size)
+    if(seat!==undefined)g.palette=companyCloth[seat]
     g.save()
     g.translate(size/2,size*3/4)
-    sprite(g,id,side,'idle',hero,neutral,era,team ?? (plan?{plan,phase:0,primary:null,path:null,era,mastery}:undefined),worn)
+    sprite(g,id,side,'idle',hero,neutral,era,team ?? (plan?{plan,phase:0,primary:null,path:null,era,mastery}:undefined),worn,0,look)
     g.restore()
-    src=strip(g,1)
+    // With the starter outfit, the head and hands cover nearly all of the scarf.
+    // Keep the same one-pixel player rim at every portrait size.
+    if(seat!==undefined){
+      const portrait=canvas(size,size)
+      portrait.translate(size/2,size*3/4)
+      outlined(portrait,g,canvas(size,size),playerColor(seat).base)
+      src=strip(portrait,1)
+    }else src=strip(g,1)
     portraits.set(key,src)
   }
-  return `<img alt="" draggable="false" src="${src}">`
+  return `<img alt="" draggable="false" ${hero && look !== undefined ? `data-look="${look}"` : ''} src="${src}">`
+}
+
+export function companyFigure(id:Figure,seat?:Side){
+  return miniFigure(id,0,false,0,false,undefined,0,undefined,undefined,undefined,seat)
 }
 
 // Crop a single union of the poses so the feet stay planted in the book.

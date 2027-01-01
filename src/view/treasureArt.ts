@@ -1,3 +1,4 @@
+import { bowPixels } from './bowArt'
 import { type Blade, type Suit, type Familiar, type Find, slotOf } from '../game/treasures'
 import { canvas, rect, stamp, type Pose, type Brush } from './art'
 
@@ -37,29 +38,25 @@ export function wield(g:Brush,id:Blade,pose:Pose='idle') {
   g.drawImage(arms.get(key)!,-23,-30)
 }
 
+// The soldier atlas is drawn on a smaller grid than the commander. Render
+// a loan in place of the usual weapon, inside the marching or riding pose.
+export type Loan={id:Blade;pose:Pose;pitch:number}
+export function carry(g:Brush,id:Blade,pose:Pose,pitch:number,x:number,y:number) {
+  const bow=id==='glacier',s=bow?.84:.78
+  g.save()
+  g.translate(x,y)
+  g.rotate(bow?pitch:pose==='lift'?.1:pose==='cut'?Math.PI/2+pitch*.8:pose==='follow'?1.9:.57)
+  g.scale(s,s)
+  wield(g,id,pose)
+  g.restore()
+  rect(g,ink,x-2,y-2,5,5)
+  rect(g,gold,x-1,y-1,3,3)
+  rect(g,white,x-1,y-1,2,1)
+}
+
 function weaponPixels(g:Brush,id:Blade,pose:Pose) {
   const p=palette(id)
-  if(id==='glacier'){
-    for(let y=-15;y<=15;y++) {
-      const x=9-Math.round(y*y/19)
-      const string=-4-(pose==='lift'?Math.round((15-Math.abs(y))*.47):0)
-      rect(g,ink,string,y,2,1)
-      rect(g,p.h,string,y,1,1)
-      rect(g,ink,x-3,y,6,1)
-      rect(g,p.m,x-2,y,4,1)
-      rect(g,white,x+1,y,1,1)
-    }
-    for(const dir of [-1,1]){
-      g.save();g.scale(1,dir)
-      stamp(g,['.......#','.....#h#','...##hw#','..#mhmd#','.#mmd##.','#hh##...'],-1,-17,p)
-      g.restore()
-    }
-    if(pose!=='follow'){
-      rect(g,p.h,-8,0,25,1)
-      stamp(g,['#m#..','#hw##','#hhw#','#hw##','#m#..'],12,-2,p)
-    }
-    return
-  }
+  if(id==='glacier')return bowPixels(g,pose,12,{...p,k:ink},true)
   const long=id==='conduit'||id==='harvest'
   rect(g,ink,-2,long?-21:-14,5,long?31:20)
   rect(g,p.d,-1,long?-20:-13,3,long?29:18)
@@ -242,7 +239,7 @@ export function itemArt(g:Brush,id:Find){
   const slot=slotOf(id)
   g.save()
   if(slot==='weapon'){
-    if(id==='glacier') g.translate(-2,0)
+    if(id==='glacier') g.scale(1.25,1.25)
     else if(id==='vortex'){
       for(const d of [-1,1]){
         g.save();g.translate(5*d,0);g.rotate(d*.55);g.scale(1.35,1.35);g.translate(0,6)

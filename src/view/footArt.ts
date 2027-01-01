@@ -1,7 +1,10 @@
+import type { Blade } from '../game/treasures'
+import { carry } from './treasureArt'
 import type { Side } from '../game/model'
 import { canvas, colors, lights, darks, oval, rect, stamp, type Brush, type Cloth, type Pose } from './art'
 import type { Attire } from './livery'
 import { uniform } from './regalia'
+import { alienTrooper, boot, hull } from './alienArt'
 
 // The rim, hands and boot soles use one scale across all branches. Helm,
 // carried equipment and stance remain readable above a marching column.
@@ -17,6 +20,9 @@ const arms = {
   chief:'maul', overlord:'maul',
 } as const
 type Role=keyof typeof arms
+export function footBearer(id:string){
+  return id==='raiderBow'||Object.hasOwn(arms,id)
+}
 const metal = {
   steel:['#b1d8ef','#536985'], industry:['#df9650','#783d30'], modern:['#9db1bb','#424860'],
   alien:['#ada2ff','#493381'], arcane:['#b9a3fa','#7641a9'], magic:['#ec9bf8','#7434b3'],
@@ -26,11 +32,11 @@ const metal = {
 const trim:Partial<Record<Role,string>>={
   raider:'#ff5c51', chief:'#fe5c30', invader:'#ff8142', warder:'#70ecff', drakeGuard:'#ff7230',
   fireBow:'#ff6931', mage:'#f693ff', spellblade:'#d896ff', veilKnife:'#df7dff', shaman:'#93f657',
-  alienGuard:'#3affc1', laser:'#44ffdc', siegeMage:'#ff6abe', wizard:'#cf8dff', tempest:'#79ffff',
+  siegeMage:'#ff6abe', wizard:'#cf8dff', tempest:'#79ffff',
   healer:'#71ffa1', medic:'#19b278', furyAxe:'#ff632c', priest:'#ffd931', overlord:'#ff406c',
 }
 const orcs=new Set<Role>(['orc','orcHunter','thrower','furyAxe','shaman','invader','chief','demolisher'])
-const steelHelms=new Set<Role>(['shield','knight','pike','guard','drakeGuard','warder','spellblade','armored','alienGuard'])
+const steelHelms=new Set<Role>(['shield','knight','pike','guard','drakeGuard','warder','spellblade','armored'])
 const cloak=new Set<Role>(['wizard','mage','healer','priest','shaman','veilKnife','siegeMage','tempest','overlord','knight','spellblade','warder'])
 const core = new Set<Role>(['warrior','hunter','axe','archer','pike','shield','knight'])
 const rhythm=[0,1,2,1,0,-1,-2,-1]
@@ -73,7 +79,7 @@ function fire(g:Brush,x:number,y:number,n:number){
 
 function face(g:Brush,k:Role,p:Palette,n:number,attack:boolean,era:number) {
   const t=rhythm[n], hood=k==='archer'||k==='fireBow'||k==='veilKnife'||k==='healer'
-  const visor=steelHelms.has(k)||k==='overlord'||k==='laser'||k==='gunner'||k==='demolisher'||hood
+  const visor=steelHelms.has(k)||k==='overlord'||k==='gunner'||k==='demolisher'||hood
   const draw=(x:number,y:number,rows:string[])=>stamp(g,rows,x,y,p)
   if(orcs.has(k)){
     draw(-9,-21,[
@@ -117,13 +123,9 @@ function face(g:Brush,k:Role,p:Palette,n:number,attack:boolean,era:number) {
       '#d###########','#d##aa###aaa#','#bd########d#','.bmd##mm#dm#.','..#dmddddd#..','...#######...'])
     if (hood)draw(-7,-22,['....######....','..##llcccb##..','.#llcccccccb#.','#lccbbbbbbbb##','#cc###########','#cb#..........','#cb#..........','#bb#..........','.##...........'])
     if(k==='veilKnife')draw(-8,-19,['.###########..','#vvvvaavvvva##','#vaa##########','#av#..........','#vv#..........','.##...........'])
-    if(k==='gunner'||k==='laser'||k==='armored'||k==='alienGuard'){
+    if(k==='gunner'||k==='armored'){
       draw(-8,-21,['..############..','.#hhmmmmmmmmmm#.','#mmdddddddddddm#','#ddcccccbbbbbbd#','#cc#############','#bd#hhaaaaaaaa##','#bd############.','.##.##d#d#d##...'])
-      if(k==='alienGuard'||k==='laser'){
-        draw(-9,-25,['.##.........','.#a##.......','.#maa###....','..#mmaaa###.','...##mmmmmm#','.....######.'])
-        rect(g,p.a,-8,-17,2,4)
-        if(k==='laser')star(g,-8,-23+t,p.a,2)
-      }else if(k==='gunner')draw(-10,-20,['.###.','#mdm#','#dad#','#dad#','#ddd#','.###.'])
+      if(k==='gunner')draw(-10,-20,['.###.','#mdm#','#dad#','#dad#','#ddd#','.###.'])
     }
     if(k==='pike'||k==='guard'||k==='shield'){
       draw(-8,-22,['....#########....','..##hhhhmmmmm##..','.#hhmmmmgmmmmdd#.','.#mdddddgdddddd#.','#llcccccgccccccb#','#################'])
@@ -195,9 +197,19 @@ function regalia(g:Brush,p:Palette,team:Attire|undefined,era:number){
   const kit=uniform(team)
   const draw=(x:number,y:number,rows:string[])=>stamp(g,rows,x,y,p)
   switch(kit){
-    case 'alien':
-      draw(-11,-22,['.##..##.','#jh##jm#','#hjjjmm#','.mmjmm#.','..#jm#..','...##...'])
-      break
+    case 'alien': {
+      // Refit the standing army with a comms fin and an optical strip,
+      // below the class plume and clear of the weapon hand.
+      const tier=team?.gear??0,shell=hull(p.c,p.b,p.l,tier)
+      stamp(g,[
+        '##..................','#h##................','.#rh###.............','..#aama###########..',
+        '...#msllcccccccclm#.','...#vscddddddddddv#.', '...#ek###########...','...#tk#v#ee###eje#..',
+        '....#vm##########...','....#vs#............','.....##.............',
+      ],-12,-22,shell)
+      if(tier)stamp(g,['......#######.','...###wrrrraa#','..#rrramammaa#','..#sccdddddvs#'], -9,-22,shell)
+      if(tier>1)stamp(g,['.#...','.#r#.','.#ar#','..#a#'], -9,-25,shell)
+      return
+    }
     case 'industry': case 'modern':
       draw(-10,-18,['.#####.','#hmmmd#','#mggmd#','#mddmd#','#mcccd#','#mcccd#','.#####.'])
       if(kit==='modern'){
@@ -268,18 +280,14 @@ function armsFront(g:Brush,k:Role,p:Palette,n:number,pose:Pose){
       rect(g,p.m,x+1,y-2,15,3)
       rect(g,p.d,x+1,y,11,2)
       rect(g,p.h,x+2,y-2,11,1)
-      if(k==='laser'){
-        line(g,p.a,x+3,y,x+19,y,2)
-        for(let j=0;j<3;j++)rect(g,p.a,x+11+j*3,y-4,1,8)
-      }else if(big){
+      if(big){
         draw(x+3,y+1,['.######.','#dgdgdg#','#dgdgdg#','#ddgdgd#','.######.'])
         for(let j=0;j<3;j++)rect(g,j===n%3?p.y:p.m,x+15,y-2+j*2,6,1)
       }else draw(x+5,y-6,['.#####.','#mmdmh#','.#####.'])
       if(hit){
         star(g,x+22,y,p.a,5)
-        if(k!=='laser')rect(g,gold,-10+n,-14-n,2,3)
+        rect(g,gold,-10+n,-14-n,2,3)
       }
-      if(k==='laser'&&up)star(g,x+18,y,p.a,3+n%3)
     }
     grip(x+4,y+1)
     return
@@ -353,7 +361,7 @@ function armsFront(g:Brush,k:Role,p:Palette,n:number,pose:Pose){
     }
     if(k==='spellblade')star(g,X,Y,p.a,3)
   }else if(long){
-    const c=k==='alienGuard'?p.a:k==='drakeGuard'?gold:p.m
+    const c=k==='drakeGuard'?gold:p.m
     line(g,ink,x+dx*.68,y+dy*.68,X,Y,5)
     line(g,ink,X,Y,X+Math.round(dx*.11),Y+Math.round(dy*.11),3)
     line(g,c,x+dx*.68,y+dy*.68,X,Y,3)
@@ -371,7 +379,6 @@ function armsFront(g:Brush,k:Role,p:Palette,n:number,pose:Pose){
       rect(g,p.g,px-1,py-1,3,3)
     }
     if(k==='drakeGuard')fire(g,X,Y,n)
-    if(k==='alienGuard')star(g,X,Y,p.a,3)
   }else if(kind==='axe'){
     draw(X-4,Y-4,['..###...#..','.#mmd###h#.','#hmmdmhhhm#','.#mmddmmmh#','..##d#ddmh#','....#.##dh#','........##.'])
   }else if(kind==='club'){
@@ -527,7 +534,7 @@ function drum(g:Brush,p:Palette,n:number){
 // Scale the completed sprite once. Scaling hundreds of individual stamps
 // by a fractional amount would put translucent seams in a giant's face.
 let largeBody:Brush|undefined
-export function footArt(target:Brush,id:string,s:Side,pose:Pose,neutral:boolean,era:number,team:Attire|undefined,frame:number,cloth?:Cloth):boolean {
+export function footArt(target:Brush,id:string,s:Side,pose:Pose,neutral:boolean,era:number,team:Attire|undefined,frame:number,cloth?:Cloth,loan?:Blade,pitch=0):boolean {
   const drummer=id==='warDrummer', bow=id==='raiderBow'
   const role=drummer?'invader':bow?'raider':id
   if(!Object.hasOwn(arms,role))return false
@@ -547,41 +554,64 @@ export function footArt(target:Brush,id:string,s:Side,pose:Pose,neutral:boolean,
   const g=big ? (largeBody??=canvas(48,46)) : target
   g.save()
   if(big) {
+    g.palette=target.palette
     g.clearRect(0,0,48,46)
     g.translate(24,36)
   }
   oval(g,'#14223557',0,0,big?13:10,3)
+  const alien=k==='alienGuard'||k==='laser'?hull(p.c,p.b,p.l,tier):undefined
   if(!floating)for(const dir of [-1,1]){
-    const x=dir*(3+swing),y=stride && Math.sign(rhythm[(n+2)%8])===dir ? -2 : 0
+    const x=dir*((alien?4:3)+swing),y=stride && Math.sign(rhythm[(n+2)%8])===dir ? -2 : 0
+    if(alien){
+      stamp(g,boot,x-3,y-6,alien)
+      continue
+    }
     line(g,ink,dir*3,-4,x,y-1,4)
     rect(g,ink,x-2,y-2,6,3)
     rect(g,p.t,x-1,y-2,4,2)
     rect(g,p.m,x-1,y-3,3,1)
   }
   g.translate(bend,bob)
-  back(g,bow?'archer':k,p,n,pose)
-  if(robes){
-    for(let i=0;i<9;i++){
-      const w=4+Math.floor(i/2),x=charge?-2:Math.round(i*t/13)
-      rect(g,ink,x-w-1,i-10,w*2+2,2)
-      rect(g,k==='priest'||k==='healer'?p.w:p.b,x-w,i-10,w*2,1)
-      rect(g,p.c,x-4,i-10,6,1)
-      rect(g,i===7?p.g:p.a,x+1,i-10,2,1)
-      if(i===7)rect(g,p.g,x-w,i-10,w*2,1)
+  if(alien)alienTrooper(g,alien,k==='alienGuard',pose,n,t,!loan)
+  else{
+    back(g,bow?'archer':k,p,n,pose)
+    if(robes){
+      for(let i=0;i<9;i++){
+        const w=4+Math.floor(i/2),x=charge?-2:Math.round(i*t/13)
+        rect(g,ink,x-w-1,i-10,w*2+2,2)
+        rect(g,k==='priest'||k==='healer'?p.w:p.b,x-w,i-10,w*2,1)
+        rect(g,p.c,x-4,i-10,6,1)
+        rect(g,i===7?p.g:p.a,x+1,i-10,2,1)
+        if(i===7)rect(g,p.g,x-w,i-10,w*2,1)
+      }
+    }else{
+      stamp(g,['.###########.','#mlccccccclm#','#mmcccbbcbmd#','#dlgcblcggdb#','#blcccbccbbb#','#gttttggtttg#','.##cccbbbbb#.','..#########..'],-7,-11,p)
+      if(big||orcs.has(k))stamp(g,['.######.','#mghmgg#','#dcttct#','.#ufffu#','.######.'],-10,-10,p)
     }
-  }else{
-    stamp(g,['.###########.','#mlccccccclm#','#mmcccbbcbmd#','#dlgcblcggdb#','#blcccbccbbb#','#gttttggtttg#','.##cccbbbbb#.','..#########..'],-7,-11,p)
-    if(big||orcs.has(k))stamp(g,['.######.','#mghmgg#','#dcttct#','.#ufffu#','.######.'],-10,-10,p)
+    if(!neutral && (era>0 || tier)) {
+      stamp(g,['..######.','.#hmmmmd#','#hmllllm#','#mbccccb#','.######..'],-10,-11,p)
+      if(era>=2||tier>1)rect(g,p.g,-9,-9,5,2)
+      if(era>=3||tier>1)stamp(g,['#....','#y##.','#hyy#','.##y#','...##'],-12,-14,p)
+    }
+    face(g,k,p,n,hit,era)
+    if(!neutral&&core.has(k))regalia(g,p,team,era)
+    // Specialist gear needs an independent silhouette. Era I already gives
+    // them the plain shoulder plate, so the forge adds a riveted upper edge.
+    if(tier&&!core.has(k)){
+      stamp(g,['...#####.','..#hhhmm#','.#hmmlcm#','#hmdcccd#','.#mgddd#.','..#####..'],-12,-14,p)
+      if(tier>1)stamp(g,['#.....','##....','#h##..','.#mm##','..#ydd','...###'],-14,-17,p)
+    }
   }
-  if(!neutral && (era>0 || tier)) {
-    stamp(g,['..######.','.#hmmmmd#','#hmllllm#','#mbccccb#','.######..'],-10,-11,p)
-    if(era>=2||tier>1)rect(g,p.g,-9,-9,5,2)
-    if(era>=3||tier>1)stamp(g,['#....','#y##.','#hyy#','.##y#','...##'],-12,-14,p)
-  }
-  face(g,k,p,n,hit,era)
-  if(!neutral&&core.has(k))regalia(g,p,team,era)
-  if (drummer) drum(g,p,n)
-  else {
+  if(loan){
+    const archer=loan==='glacier',x=archer?12:8,y=(rise?-11:-9)+Math.round(archer?4*Math.sin(pitch):0)
+    line(g,ink,4,-8,x,y,5)
+    line(g,p.c,4,-8,x,y,3)
+    carry(g,loan,pose,pitch,x,y)
+    if(loan==='vortex'){
+      g.save();g.scale(-1,1);carry(g,loan,pose,0,7,-8);g.restore()
+    }else if(!archer)offHand(g,k,p,n,pose)
+  }else if (drummer) drum(g,p,n)
+  else if(!alien){
     const wielder = bow?'archer':k
     armsFront(g,wielder,p,n,pose)
     offHand(g,wielder,p,n,pose)

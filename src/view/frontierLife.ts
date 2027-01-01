@@ -8,9 +8,12 @@ import { journeyAtlas } from './journeyArt'
 import { gait } from './fieldPose'
 import { drawSteward } from './stewardArt'
 import { drawDistrict, drawRelief } from './memoryArt'
+import { drawPeople } from './peopleArt'
 import { drawLocalWork } from './settlementArt'
 import { drawLetterSite } from './homecomingArt'
 import { drawTradeStall, mountainWagon } from './mountainTradeArt'
+import { kingdomFlag, mountainSeat, wagonSeat } from './playerColors'
+import { wagonClothTexture } from './playerWagon'
 
 type Sheet = ReturnType<typeof peopleAtlas>
 type Adventure = ReturnType<typeof journeyAtlas>
@@ -151,7 +154,7 @@ function residents(t: FrontierTown, tick: number, px: number, py: number, z: num
   }
 }
 
-function caravan(w: FrontierWagon | MountainRoad, dir: number, travel: number, alpha: number, tick: number,
+function caravan(f: Frame, w: FrontierWagon | MountainRoad, dir: number, travel: number, alpha: number, tick: number,
   x: number, y: number, z: number, quiet: boolean, a: Sheet, draw: Draw, art?: Adventure) {
   const dx = Math.cos(dir), dy = Math.sin(dir)
   const size = wagonScale
@@ -166,16 +169,25 @@ function caravan(w: FrontierWagon | MountainRoad, dir: number, travel: number, a
       z * (.8 + u), alpha * (1 - u) * .82)
   }
   draw(a.shaft, x + hx * .5, y + hy * .5 - 10 * scale, scale, alpha, false, angle, Math.hypot(hx, hy) / 48)
-  const bed = 'phase' in w ? mountainWagon(w, view, stride) : team[w.kind==='trade' && !w.load ? 'empty' : w.kind][stride]
-  const cart = () => draw(bed, x, y, scale, alpha, flip)
+  const seat='phase' in w?mountainSeat(f,w):wagonSeat(f,w)
+  const flag=seat===undefined?undefined:kingdomFlag(f.basin?.journey,seat)
+  const bed = 'phase' in w ? mountainWagon(w, view, stride, seat, flag, flip) : team[w.kind==='trade' && !w.load ? 'empty' : w.kind][stride]
+  const top = y - (stride % 4 === 2 ? scale : 0)
+  const cart = () => {
+    draw(bed, x, y, scale, alpha, flip)
+    if(seat!==undefined && 'kind' in w)
+      draw(wagonClothTexture(seat,view,'ordinary',flag,flip),x,top,scale,alpha,flip)
+  }
   if (hy >= 0) cart()
   draw(team.horse[stride], x + hx, y + hy, scale, alpha, flip)
   if (hy < 0) cart()
   if ('kind' in w && (w.flight || w.escort) && art) {
-    draw(art.pennant, x, y - (stride % 4 === 2 ? scale : 0), scale, alpha, flip)
+    // Reserve the rear mast for the owner's colours.
+    const signal=seat===undefined?flip:!flip
+    draw(art.pennant, x, top, scale, alpha, signal)
     if (!quiet && w.stopped) {
       const pulse = (tick % 72) / 72
-      draw(a.spark, x + (flip ? 14 : -14) * scale, y - 45 * scale, scale * 1.44, Math.sin(Math.PI * pulse))
+      draw(a.spark, x + (signal ? 14 : -14) * scale, y - 45 * scale, scale * 1.44, Math.sin(Math.PI * pulse))
     }
   }
 }
@@ -344,8 +356,8 @@ export class FrontierLife extends Container {
       if (!visible(ox + w.x * z, oy + w.y * TILT * z, z * 94) || visibility(f, me, w) !== 2) continue
       const p = wagonPosition(w, world.towns[w.to], f.tick)
       const travel = Math.sqrt(dist2(w, world.towns[w.from])) + p.ahead
-      const alpha = w.escort ? unit(p.near/45) : unit(Math.min(p.near - p.ahead, travel) / 45)
-      caravan(w, w.dir, travel, alpha, f.tick, ox + p.x * z, oy + p.y * TILT * z, z, quiet, a, this.draw, art)
+      const alpha = w.escort || w.requested ? unit(p.near/45) : unit(Math.min(p.near - p.ahead, travel) / 45)
+      caravan(f, w, w.dir, travel, alpha, f.tick, ox + p.x * z, oy + p.y * TILT * z, z, quiet, a, this.draw, art)
       if(w.escort && w.stopped)for(let i=0;i<w.load;i++){
         const time=f.tick-w.escort.at-i*7
         const left=1-unit(time/55)
@@ -359,13 +371,15 @@ export class FrontierLife extends Container {
     if(road&&wagon){
       const x=ox+wagon.x*z,y=oy+wagon.y*TILT*z
       if(visible(x,y,94*z)&&visibility(f,me,wagon)===2)
-        caravan(road,wagon.dir,road.progress,1,clock*.06,x,y,z,quiet,a,this.draw)
+        caravan(f,road,wagon.dir,road.progress,1,clock*.06,x,y,z,quiet,a,this.draw)
     }
     const cart=memory?.cart
     if(cart&&visibility(f,me,cart)===2){
       const x=ox+cart.x*z,y=oy+cart.y*TILT*z
-      if(visible(x,y,95*z))drawRelief(cart,x,y,z,quiet,a,this.draw)
+      const seat=wagonSeat(f,cart)
+      if(visible(x,y,95*z))drawRelief(cart,x,y,z,quiet,a,this.draw,seat,seat===undefined?undefined:kingdomFlag(journey,seat))
     }
+    if(journey?.people)drawPeople(f,ox,oy,z,width,height,quiet,this.draw)
     if (art && world.folk) for (const u of world.folk) {
       const x = ox + u.x * z, y = oy + u.y * TILT * z
       if (u.hp <= 0 || !visible(x, y, 86 * z) || visibility(f, me, u) !== 2) continue

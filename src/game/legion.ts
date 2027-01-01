@@ -1,8 +1,9 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
+import { enemyKingdom } from './kingdomCombat'
 import { machine, TYPES, type Kind, type Mob } from './content'
 import type { FrontierTown } from './frontier'
-import { dist2, facing, type Vec } from './model'
+import { dist2, facing, type Fighter, type Vec } from './model'
 
 export type Drill='iron'|'sky'|'root'|'mountain'|'oath'
 export type Deed='block'|'impale'|'rush'|'sky'|'giant'|'rescue'
@@ -34,6 +35,7 @@ export class Legion {
   private schools=new Map<number,Set<Drill>>()
   private saved=new Set<number>()
   private bearer?:Infantry
+  carrier?:Fighter
   private serial=-1
   private pulse?:Pulse
   private brace=new WeakMap<Infantry,{until:number; serial:number}>()
@@ -60,7 +62,9 @@ export class Legion {
       !TYPES[u.kind].major && !machine(u.kind)
   }
   private nearby(p:Vec,r:number,group?:number){
-    return this.roster.filter(u=>this.eligible(u) && (group===undefined || u.group===group) && dist2(u,p)<r*r)
+    const captain = this.b.realms && 'formation' in p ? (p as Infantry).captain : undefined
+    return this.roster.filter(u=>this.eligible(u) && (captain===undefined || u.captain===captain) &&
+      (group===undefined || u.group===group) && dist2(u,p)<r*r)
   }
   private spark(p:Vec,kind:LegionSpark['kind'],drill?:Drill,town?:number){
     const v=this.view!
@@ -85,6 +89,7 @@ export class Legion {
     this.bearer=u
     delete v.fallen
     delete v.carried
+    this.carrier=undefined
     v.captain=u.slot
     v.raised=this.now
     if(v.previous.at(-1)===name)v.previous.pop()
@@ -211,7 +216,7 @@ export class Legion {
     this.swear(u)
     this.spark(u,heir?'heir':'rise',v.first)
     // Inheriting the standard readies the horn, but never clears its cooldown.
-    if(heir)this.b.teams[0].horn=100
+    if(heir)this.b.game.asCaptain(u.captain??0,()=>{this.b.teams[0].horn=100})
   }
   lost(u:Infantry){
     const v=this.view
@@ -226,19 +231,24 @@ export class Legion {
     this.bearer=undefined
   }
   private succession(){
-    const v=this.view!,flag=v.fallen!,h=this.hero,age=this.now-flag.at
+    const v=this.view!,flag=v.fallen!,age=this.now-flag.at
+    const h=this.carrier??this.b.game.nearestHero(0,flag)
     // Catch a player who dashes through the standard before the handoff.
     // Walk the standard out of a rout yourself, or leave it for a nearby
     // survivor. No hero teleport and no remote replacement at the barracks.
-    if(h.hp && !h.back && dist2(h,flag)<65**2)v.carried=true
-    if(v.carried){
-      if(h.hp && !h.back)Object.assign(flag,at(h))
-      else v.carried=false
+    if(h.hp && !h.back && (this.carrier || dist2(h,flag)<65**2)){
+      this.carrier=h
+      v.carried=true
+      Object.assign(flag,at(h))
+    }else if(this.carrier){
+      this.carrier=undefined
+      delete v.carried
     }
     if(age<48 || !v.carried && age<216)return
     const heir=this.candidate(this.nearby(flag,v.carried?210:155))
     if(!heir)return
     delete v.carried
+    this.carrier=undefined
     this.promote(heir,true)
   }
 
@@ -246,6 +256,7 @@ export class Legion {
     const v=this.view!
     for(const t of this.towns){
       if(t.owner!==0 || t.danger || dist2(u,t)>206**2)continue
+      if(this.b.realms && this.b.realms.owner(t)!==u.captain)continue
       const known=this.schools.get(t.id)??new Set<Drill>()
       const next=v.drills.find(d=>!known.has(d))
       if(!next)continue
@@ -253,7 +264,7 @@ export class Legion {
       this.schools.set(t.id,known)
       if(!v.towns.includes(t.id))v.towns.push(t.id)
       this.spark(t,'teach',next,t.id)
-      for(const pupil of this.nearby(t,218))this.enlist(pupil,t)
+      for(const pupil of this.nearby(t,218))if(!this.b.realms || pupil.captain===u.captain)this.enlist(pupil,t)
     }
   }
   // A trained rank digs in against a second impact. A giant planted beside
@@ -311,6 +322,7 @@ export class Legion {
   horn(){
     const c=this.bearer,v=this.view
     if(!c?.hp || c.captive || !v || dist2(c,this.hero)>500**2)return
+    if(this.b.game.partner && c.captain!==this.b.game.seatId)return
     v.sounded=this.now
     if(v.previous.length){
       this.pulse={...at(c),captain:c,serial:c.serial,at:this.now,hit:new Set()}
@@ -354,8 +366,13 @@ export class Legion {
     }
     for(const m of b.creatures)strike(m)
     b.game.army.nearby(w,r,strike,1)
-    const enemy=b.game.heroes[1]
-    if(enemy.hp && !w.hit.has(enemy) && dist2(w,enemy)<r*r && !b.blocked(w,enemy,0)){
+    const rival = enemyKingdom(b, w.captain)
+    if (rival !== undefined) b.game.army.nearby(w, r, u => {
+      if (u.captain === rival) strike(u)
+    }, 0)
+    for (const enemy of b.game.fighters) {
+      if (!enemy.side && b.game.ownerOf(enemy) !== rival) continue
+      if (!enemy.hp || w.hit.has(enemy) || dist2(w,enemy)>=r*r || b.blocked(w,enemy,0)) continue
       w.hit.add(enemy)
       b.game.hitHero(enemy,w,70,15,'special')
     }

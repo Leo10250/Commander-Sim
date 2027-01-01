@@ -3,11 +3,11 @@ import { brush, embankments, roadbed, undergrowth } from './roadbed'
 import { hasLandscape } from '../game/landscape'
 import { FIELD, MID, TILT } from '../game/model'
 import { BANK, CROSSINGS, PIERS, crossingWidth, atlas, inWoods } from '../game/atlas'
-import { oval, rect, type Brush } from './art'
+import { oval, rect, type FillBrush } from './art'
 
 // Painted into the static ground texture once. Every road, lip of water and
 // bridge is derived from the same world coordinates as the simulation.
-export function landscape(g: Brush, X: (n: number) => number, Y: (n: number) => number, r: () => number) {
+export function landscape(g: FillBrush, X: (n: number) => number, Y: (n: number) => number, r: () => number) {
   const { sites, biome } = atlas
   const snow = biome === 'taiga', sand = biome === 'badlands'
   const verge = sand ? '#b3734a' : snow ? '#87abab' : '#aac968'
@@ -160,7 +160,7 @@ export function roads(road:(points:number[][],width:number)=>void) {
   for (const path of atlas.trails) road(path.points.map(p=>[p.x,p.y]), path.radius)
 }
 
-function forests(g: Brush, X: (n: number) => number, Y: (n: number) => number, r: () => number) {
+function forests(g: FillBrush, X: (n: number) => number, Y: (n: number) => number, r: () => number) {
   const plants: { x: number; y: number; kind: Region }[] = []
   for (const grove of atlas.groves) {
     const n = Math.ceil((grove.rx*grove.ry) / 1070)

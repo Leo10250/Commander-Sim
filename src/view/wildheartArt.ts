@@ -4,156 +4,20 @@ import type { WildheartView } from '../game/wildheart'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import { say } from './insight'
 import { enemyHealth } from './enemyHealth'
-import { dragonPose } from './dragonPose'
+import { dragonPose, wingMuzzle } from './dragonPose'
+import { dragon, sail, type Dot } from './greatDragon'
 import { mountedFire } from './dragonFX'
+import { dangerRim } from './groundRing'
 import { emberArmor } from './diasporaArt'
 import { hoard, saddle, temperName } from './dragonNest'
+import { localSeat, partnerSeat, playerColor } from './playerColors'
 
 const ink = '#21162e', gold = '#ffbc3d', ivory = '#fff2b4'
 const colors = {
   k: ink, w: ivory, y: gold, f: '#ff7627', o: '#ef3a27',
   d: '#482042', s: '#801c40', m: '#c83237', l: '#ff6f26', t: '#ffc145',
 }
-const blue = { ...colors, d: '#292c63', s: '#344192', m: '#2578b4', l: '#28d9d8', t: '#beffdc' }
-const honey = { ...blue, s: '#824055', m: '#db7c35', l: '#ffcf62', t: '#fff9ce' }
-const poses = new Map<number, HTMLCanvasElement>()
-type Dot = [number, number]
-
-// Rasterize the wing sails and their scalloped edges in sprite pixels.
-// Only the joints move. The ribs and membranes stay connected in flight.
-function sail(g: Brush, color: string, points: Dot[]) {
-  const ys = points.map(q => q[1])
-  const bottom = Math.max(...ys)
-  for (let y = Math.min(...ys); y <= bottom; y++) {
-    const edges: number[] = []
-    for (let i = 0; i < points.length; i++) {
-      const [x1, y1] = points[i], [x2, y2] = points[(i + 1) % points.length]
-      if ((y1 <= y) !== (y2 <= y)) edges.push(Math.round(x1 + (x2 - x1) * (y - y1) / (y2 - y1)))
-    }
-    edges.sort((a, b) => a - b)
-    for (let i = 1; i < edges.length; i += 2) rect(g, color, edges[i - 1], y, 1 + edges[i] - edges[i - 1], 1)
-  }
-}
-
-export function dragon(friendly: boolean, frame: number, open: boolean, fallen=false, newborn=false) {
-  const slot = fallen ? 48 : frame + (open ? 12 : 0) + (newborn ? 49 : friendly ? 24 : 0)
-  const ready = poses.get(slot)
-  if (ready) return ready
-  const g = canvas(110, 90), c = newborn ? honey : friendly ? blue : colors
-  const a = frame * Math.PI / 6, flap = (1 - Math.cos(a)) / 2
-  const stroke = (color: string, p: Dot, q: Dot, w: number) => {
-    const count = Math.max(1, Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]))
-    for (let i = 0; i <= count; i++) rect(g, color, p[0] + (q[0] - p[0]) * i / count - w / 2,
-      p[1] + (q[1] - p[1]) * i / count - w / 2, w, w)
-  }
-  function wing(far: boolean) {
-    const root: Dot = far ? [56, 53] : [52, 54]
-    const fold = fallen ? 39 : Math.round(flap * (far ? 24 : 33))
-    const wrist: Dot = far ? [72, 13 + fold] : [46, 10 + fold]
-    const tips: Dot[] = far ? [[88, 9 + fold], [86, 29 + fold], [77, 45 + fold], [70, 53 + fold], root]
-      : [[17, 6 + fold], [3, 24 + fold], [10, 42 + fold], [25, 53 + fold], root]
-    for (let i = 1; i < tips.length; i++) {
-      const p = tips[i - 1], q = tips[i]
-      const notch: Dot = [Math.round((p[0] + q[0] + wrist[0]) / 3), Math.round((p[1] + q[1] + wrist[1]) / 3)]
-      const glow: Dot = [Math.round((notch[0] + wrist[0]) / 2), Math.round((notch[1] + wrist[1]) / 2)]
-      sail(g, far ? c.s : c.m, [wrist, p, notch, q])
-      sail(g, far ? c.m : c.l, [wrist, p, glow, q])
-      stroke(ink, p, notch, 1)
-      stroke(ink, notch, q, 1)
-    }
-    tips.forEach((p, i) => {
-      const w = i === 0 || i === 4 ? 5 : 3
-      stroke(ink, wrist, p, w)
-      stroke(far ? c.d : c.s, wrist, p, w - 2)
-      if (w > 3) stroke(far ? c.m : c.t, [wrist[0], wrist[1] - 1], [p[0], p[1] - 1], 1)
-    })
-    oval(g, ink, wrist[0], wrist[1], 4, 4)
-    oval(g, c.m, wrist[0], wrist[1], 3, 3)
-    stamp(g, ['...kk','..kwk','.kwyk','kwyk.','kyk..'], wrist[0], wrist[1] - 7, c)
-  }
-  function leg(x: number, y: number, far: boolean) {
-    const tilt = Math.round(Math.sin(a + (far ? Math.PI : 0)) * 2)
-    const hip: Dot = [x, y], elbow: Dot = [x - 4, y + 7]
-    const toe: Dot = fallen ? [x + (x>50?8:-12), y+10] : [x + 4 + tilt, y + 12]
-    for (const edge of [true, false]) {
-      const color = edge ? ink : far ? c.d : c.s
-      stroke(color, hip, elbow, edge ? 7 : 5)
-      stroke(color, elbow, toe, edge ? 6 : 4)
-    }
-    stamp(g, ['kkkkkkkk','kmmmlmlk','kdykykyk','.kwkwkwk','..k.k.k.'], toe[0] - 2, toe[1] - 2, c)
-  }
-  wing(true)
-  leg(46, 55, true)
-  leg(62, 53, true)
-  // The tapered tail draws an S through the space below the left wing.
-  const tail = (t: number): Dot => [Math.round(43 - t * 37),
-    Math.round(56 + 12 * Math.sin(t * 3.5) + 4 * t * Math.cos(t * 4 - a))]
-  for (const edge of [true, false]) for (let i = 0; i <= 40; i++) {
-    const [x, y] = tail(i / 40), r = 7 - Math.round(i * .15)
-    oval(g, edge ? ink : c.s, x, y, r + +edge, r + +edge)
-    if (!edge) rect(g, c.l, x - 1, y - r + 1, 2, 1)
-  }
-  const [tx, ty] = tail(1)
-  stamp(g, ['...k.k.', '..kykkk', '.kywyfk', 'kfywyok', 'koyyokk', '.kook..', '..kk...'], tx - 4, ty - 6, c)
-  oval(g, ink, 50, 55, 18, 11)
-  oval(g, c.s, 50, 55, 17, 10)
-  oval(g, c.m, 51, 51, 15, 6)
-  oval(g, gold, 54, 60, 11, 4)
-  for (let x = 45; x < 65; x += 4) rect(g, '#b55526', x, 59, 1, 5)
-  const neck = (i: number): Dot => [57 + Math.round(17 * i / 23),
-    55 - Math.round((fallen?-5:17) * i / 23 + 4 * Math.sin(i / 8))]
-  for (const edge of [true, false]) for (let i = 0; i < 24; i++) {
-    const [x, y] = neck(i)
-    oval(g, edge ? ink : c.m, x, y, edge ? 9 : 8, edge ? 8 : 7)
-    if (!edge) {
-      oval(g, i % 5 === 0 ? c.o : gold, x + 5, y + 3, 2, 3)
-      rect(g, c.l, x - 5, y - 3, 3, 2)
-    }
-  }
-  for (let i = 3; i < 24; i += 6) {
-    const [x, y] = neck(i)
-    stamp(g, ['kkk....', 'kyykkk.', '.klffkk','..ksmmk'], x - 11, y - 8, c)
-  }
-  leg(39, 56, false)
-  leg(59, 56, false)
-  wing(false)
-  if (fallen) g.translate(0,22)
-  // Jaw drops and exposes the fire in the throat on the attack frame.
-  const chin = open ? 47 : 43
-  stamp(g, ['kkkddddddddddddkk', 'kkksmmmmmmmmyyyyk','..kkffffyyyyyyyk.', '....kkkkkkkkkkk..'], 77, chin, c)
-  if (open) {
-    oval(g, '#f34b18', 86, 44, 9, 3)
-    oval(g, '#fff06b', 88, 45, 8, 2)
-  }
-  stamp(g, [
-    'k.............kk......................',
-    'kkk..........kkwk.....................',
-    '.kwwkk......kkywk.....................',
-    '..kywwkkk..kyywk........kk............',
-    '...kyyywwkkkywfkkk.....kmk............',
-    '....kffyyykyfkkmmkkkkkkllk............',
-    '.....kkfffkkmmlttlllmmmlk.............',
-    '..kkkkkksmmlttlmmlttlmmlk.............',
-    '...kmlttmmlmmmmmmmlttllmk.............',
-    '....kkmmmmsmsdddmmmmlllmk..kk.........',
-    '.....kksmsmmdkkkddmmmmlmmkkmk.........',
-    '...kkksmsllmdkwyykkkmmmllllmkkkkk.....',
-    '....kkssmmlmskkyyydkmmmmmmltltllkk....',
-    '.....kddssmmmsdkkkkdssmmmmmlkkmmmk....',
-    '..kkkmsdddssmlmsssssmlssmmmmddssmk....',
-    '...kkssmlmssdmmllmlsssdssmmmmmmsdk....',
-    '....kkssmmmssmmmmmmssdkkkkkkkkkkk.....',
-    '......kkdssmmssssddkkkwk....kwk.......',
-    '........kddssddkkk...kk.....kk........',
-    '...........kkkk.......................',
-  ], 66, 26, c)
-  if (fallen) {
-    rect(g,c.s,78,37,9,4)
-    rect(g,ink,78,39,8,1)
-  }
-  poses.set(slot, g.canvas)
-  return g.canvas
-}
+export { dragon }
 
 let crag: HTMLCanvasElement | undefined
 function nest() {
@@ -314,20 +178,16 @@ function firstFlight(g: Brush, from: Vec, to: Vec, hero: Vec, z: number, age: nu
 function fire(g: Brush, from: Vec, to: Vec, age: number, radius: number, z: number, reduced: boolean) {
   const phase = age / 30
   if (phase < 0) {
-    // The bright ring closes in on the exact moment the flame lands.
-    g.fillStyle = '#f0262d36'
-    g.strokeStyle = ink
-    g.lineWidth = 5
-    g.beginPath(); g.ellipse(to.x, to.y, radius, radius * TILT, 0, 0, Math.PI * 2); g.fill(); g.stroke()
-    g.strokeStyle = '#fff19a'; g.lineWidth = 2; g.stroke()
-    g.strokeStyle = '#ff4a31'; g.lineWidth = 4
-    const ring = radius * Math.max(.06, Math.min(1, -age / 48))
-    g.beginPath(); g.ellipse(to.x, to.y, ring, ring * TILT, 0, 0, Math.PI * 2); g.stroke()
+    g.save()
+    g.translate(to.x, to.y)
+    g.scale(1, TILT)
+    dangerRim(g, radius, 1, 1 + age / 48, -age / 60, true)
+    g.restore()
     return
   }
   if (phase >= 1) return
   g.save()
-  g.globalAlpha = Math.min(.86, 1.35 - phase * 1.35)
+  g.globalAlpha = Math.min(.72, 1.35 - phase * 1.35)
   const t = reduced ? 0 : Math.floor(age / 3)
   for (let layer = 0; layer < 3; layer++) {
     g.fillStyle = ['#e23119', '#ff8e19', '#fff9a1'][layer]
@@ -338,8 +198,8 @@ function fire(g: Brush, from: Vec, to: Vec, age: number, radius: number, z: numb
       g.fillRect(Math.round(x - d), Math.round(y - d * .8 - Math.sin(Math.PI * f) * z * 11), d * 2, d * 1.6)
     }
     // Step each tongue of flame up from a hot base to a windblown tip.
-    for (let i = 0; i < 73; i++) {
-      const a = i * 2.399, r = radius * Math.sqrt(i / 73) * (.72 + phase * .28)
+    for (let i = 0; i < 27; i++) {
+      const a = i * 2.399, r = radius * (.72 + (i % 4) * .05 + phase * .13)
       const x = to.x + Math.cos(a) * r, y = to.y + Math.sin(a) * r * TILT
       const steps = 5 + Math.floor(3 * Math.sin(t * .67 + i * 3)) - layer
       for(let k=0;k<steps;k++){
@@ -359,7 +219,12 @@ function fire(g: Brush, from: Vec, to: Vec, age: number, radius: number, z: numb
 export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: number, reduced: boolean, visualTick=f.tick) {
   const v: WildheartView | undefined = f.basin?.journey?.dragon
   if (!v) return
-  const time = reduced ? 0 : f.tick, h = f.heroes[0], hero = screen(h)
+  const time = reduced ? 0 : visualTick, h = f.heroes[0], hero = screen(h)
+  const otherRider = v.partnerMounted || v.partnerOwned
+  const rider = otherRider ? f.partner : h
+  // In a shared realm the unmounted dragon belongs to the host.
+  const seat = !f.partner ? undefined : otherRider ? partnerSeat(f)
+    : v.mounted || f.basin?.journey?.realms ? localSeat(f) : 0
   // Feather just the overlapping pixels without cutting into unrelated
   // effects, markers or the fog below. Keep the rest of the sprite opaque.
   function aroundHero(layer: Brush, center: Vec, paint: (target: Brush) => void) {
@@ -441,9 +306,10 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
       target.rotate(flight.tilt)
       target.scale(flip * scale, scale)
       const open = flight.open || age >= -14 && age < 26
-      target.drawImage(dragon(friendly, flight.down?6:pose, open), -52, -72)
-      if(friendly && !young && f.basin?.journey?.diaspora?.armored)emberArmor(target,reduced?0:f.tick)
-      if(friendly && !young)saddle(target,time,v!.temper,flight.mounted,flight.scale,open)
+      target.drawImage(dragon(friendly, flight.down?6:pose, open,false,false,seat), -52, -72)
+      if(friendly && !young && f.basin?.journey?.diaspora?.armored)emberArmor(target,time)
+      if(friendly && !young)saddle(target,time,v!.temper,flight.mounted,flight.scale,open,seat,
+        seat===undefined?undefined:rider?.look)
       if(flight.down) {
         for(let i=0;i<3;i++){
           const t=time*.15+i*2*Math.PI/3
@@ -461,7 +327,7 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
       aroundHero(wingLayer ??= canvas(256, 256), { x: p.x, y: p.y - lift - 35 * scale }, body)
     else body(g)
     if (attack) {
-      const from = { x: p.x + flip * scale * 44, y: p.y - lift - 28 * scale }, to = screen(attack)
+      const from = wingMuzzle(p,flip,z,flight), to = screen(attack)
       const spray = (target: Brush) => fire(target, from, to, age, attack.radius * z, z, reduced)
       if (age < 0) spray(g)
       else aroundHero(fireLayer ??= canvas(768, 768), { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, spray)
@@ -471,19 +337,19 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
       label.y = hero.y - 70 * z
     if(flight.mounted){
       if(v!.jet){
-        const to=screen(v!.jet)
+        const to=screen(v!.jet), jaw=wingMuzzle(p,flip,z,flight)
         g.save()
         g.translate(p.x,p.y);g.scale(z,z)
-        mountedFire(g,{x:flip*43*flight.scale,y:-flight.height-28*flight.scale},
-          {x:(to.x-p.x)/z,y:(to.y-p.y)/z},time,reduced)
+        mountedFire(g,{x:(jaw.x-p.x)/z,y:(jaw.y-p.y)/z},
+          {x:(to.x-p.x)/z,y:(to.y-p.y)/z},time,reduced,v!.jet.at,actor,f.basin!.journey!.skyCues)
         g.restore()
       }
       return
     }
-    const name=friendly?say('Ember','烬翼')+(v!.temper?' · '+temperName(v!.temper):''):
+    const name=friendly?(v!.partnerOwned?say('Other kingdom · Ember','另一王国 · 烬翼'):say('Ember','烬翼'))+(v!.temper?' · '+temperName(v!.temper):''):
       flight.down?say('Vesper · Grounded','维斯帕 · 坠地'):say('Vesper','维斯帕')
     if(!emerging)badge(label,name,
-      friendly || v!.warden ? '#77f9ee' : '#ffb46e', friendly ? hp : undefined)
+      friendly && seat!==undefined ? playerColor(seat).ink : friendly || v!.warden ? '#77f9ee' : '#ffb46e', friendly ? hp : undefined)
     if (!friendly && hp !== undefined) enemyHealth(g, label.x, label.y + 6, 60, hp)
   }
   const mother = f.basin!.creatures.find(m => m.id === v.mother)
@@ -506,9 +372,11 @@ export function wildheartArt(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: num
     const primed = carried && !reduced ? clamp((v.heat-.76)/.24,0,1) : 0
     const knock = primed * Math.sin(time*.61) ** 8
     const size = z * (2 - .81*take + .43*primed + .13*knock)
-    const p = screen(carried && take<1 && dist2(h,v.nest)<180**2?v.nest:v.egg)
-    const x = p.x+(hero.x+30*z-p.x)*take
-    const y = p.y+(hero.y-p.y)*take-z*(35-15*take+Math.sin(time/11)*3+Math.sin(take*Math.PI)*46+10*primed+3*knock)
+    const keeper = v.partnerOwned && f.partner ? f.partner : h
+    const carrier = keeper === h ? hero : screen(keeper)
+    const p = screen(carried && take<1 && dist2(keeper,v.nest)<180**2?v.nest:v.egg)
+    const x = p.x+(carrier.x+30*z-p.x)*take
+    const y = p.y+(carrier.y-p.y)*take-z*(35-15*take+Math.sin(time/11)*3+Math.sin(take*Math.PI)*46+10*primed+3*knock)
     const glow = g.createRadialGradient(x, y, 1, x, y, 28 * size)
     glow.addColorStop(0, '#ffd214ce')
     if(primed>.65)glow.addColorStop(.41,'#9dffeb85')

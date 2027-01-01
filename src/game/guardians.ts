@@ -59,8 +59,7 @@ export class Guardians {
       if(u.kind==='healer'){this.rested.delete(u);this.blossom.delete(u)}
       if(u.hp<TYPES[u.kind].hp || u.kind==='healer')this.cover(u)
     }
-    const h=this.b.game.heroes[0]
-    if(h.hp && dist2(h,c)<238**2)this.shelter(h,0)
+    for(const h of this.b.game.fighters)if(!h.side && h.hp && dist2(h,c)<238**2)this.shelter(h,0)
   }
   private shelter(u:Body,s:Owner){
     this.shelters.set(u,{until:this.now+98,life:id(u)})
@@ -72,12 +71,12 @@ export class Guardians {
     if(!u.hp || j.sky.held(u) || j.war.held(u) || b.fight.locked(u))return false
     if('id' in u)return u.militia?.friendly ? this.stand.friends.includes(u) : b.wild.free(u)
     return !u.duty && !u.recovering && b.game.army.chops[u.side]?.slot!==u.slot &&
-      (!u.group || b.teams[u.side].squads[u.group-1]?.mission!=='return')
+      (!u.group || (b.realms?.teamFor(u) ?? b.teams[u.side]).squads[u.group-1]?.mission!=='return')
   }
 
   private hostiles(p:Vec,s:Owner,r:number,fn:(v:Body)=>void){
     const b=this.b,g=b.game
-    for(const h of g.heroes)if(h.side!==s && h.hp && dist2(p,h)<=r*r)fn(h)
+    for(const h of g.fighters)if(h.side!==s && h.hp && dist2(p,h)<=r*r)fn(h)
     g.army.nearby(p,r,u=>{if(u.hp && u.side!==s)fn(u)})
     for(const m of b.creatures){
       if(!m.hp || dist2(p,m)>r*r || (s===-1 && m.kind==='guard'))continue
@@ -104,7 +103,7 @@ export class Guardians {
     // worse place to be. Try both flanks before attempting a short pull.
     const b=this.b, danger:Body[]=[]
     this.hostiles(u,s,280,v=>danger.push(v))
-    const home='id' in medic ? b.frontier!.towns[medic.militia!.town] : b.game.heroes[medic.side]
+    const home='id' in medic ? b.frontier!.towns[medic.militia!.town] : b.game.armyLeader(medic.side,medic)
     let best=-Infinity,end:Vec|undefined
     for(let i=0;i<12;i++){
       const a=Math.PI*i/6,p=point(u,a,128)
@@ -200,7 +199,7 @@ export class Guardians {
     if(s!==-1)b.game.army.nearby(m,190,consider,s)
     if(!patient){
       if(town && s===0){
-        const h=b.game.heroes[0]
+        const h=b.game.nearestHero(0,m)
         if(h.hp && h.hp<maxHealth(h)*.7 && dist2(m,h)<155**2 && (this.rested.get(h)??0)<=now){
           this.shelter(h,s)
           healHero(h,54)

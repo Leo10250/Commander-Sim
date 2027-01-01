@@ -2,7 +2,7 @@ import type { Basin } from './basin'
 import type { Kind } from './content'
 import type { Culture, FrontierTown } from './frontier'
 import { specialty, volunteer } from './frontierRule'
-import { baseLimit } from './muster'
+import { rosterLimit } from './muster'
 
 // Each settlement fields a recognizable mix, with places for the schools
 // the player established. Exceptionally powerful units still need a teacher.
@@ -42,7 +42,8 @@ export class TownDrill {
 
   batch(t: FrontierTown) {
     const team = this.b.teams[0], m = team.muster!, bar = this.barracks(t)
-    const free = baseLimit(team.era) - m.entered
+    const realms = this.b.realms
+    const free = realms ? realms.limit - realms.population() : rosterLimit(team.era,m) - m.entered
     // Leave room for the early party, a personal hire and the coronation.
     // Liberating the same town twice never restarts its first class.
     const places = this.j.founded ? free + Math.min(m.eligible, this.b.game.army.reserves[0]) :
@@ -54,7 +55,7 @@ export class TownDrill {
   paused(t: FrontierTown): 'danger'|'full'|'population'|'defense'|undefined {
     const o = this.j.opening!
     if (!o.construction.held(t) || t.danger) return 'danger'
-    if (!this.j.founded && (o.result !== 'saved' || !o.pledgedVolunteers.has(t.id))) return 'defense'
+    if (!this.b.realms && !this.j.founded && (o.result !== 'saved' || !o.pledgedVolunteers.has(t.id))) return 'defense'
     if (t.population <= this.households) return 'population'
     if (!this.batch(t)) return 'full'
   }
@@ -64,12 +65,18 @@ export class TownDrill {
     let issued = 0
     for (let i = 0; i < count; i++) {
       // Keep the original wild company's real departure clock and roster.
-      const first = i === 0 && j.founded && t.wild >= 0 && b.wilderness[t.wild].claim === -1 &&
+      const first = !b.realms && i === 0 && j.founded && t.wild >= 0 && b.wilderness[t.wild].claim === -1 &&
         b.wild.frontier.depart(b, t.wild)
-      const u = first || volunteer(b, t, 0, true)
+      const u = b.realms ? b.realms.recruit({x:t.x + 48 - i*24, y:t.y+65}, 'shield') :
+        first || volunteer(b, t, 0, true)
       if (!u) break
+      // Town volunteers alternate between the two household armies.
+      if (b.game.partner && !b.realms) u.captain = school.trained % 2 ? 1 : 0
       const forge=j.pass?.forge
-      if(!first&&forge?.town===t.id&&school.trained%2===0){
+      // Shared companies already alternate by parity. Train in pairs so
+      // both captains get heavy infantry and regular recruits.
+      const heavy=b.game.partner&&!b.realms ? school.trained%4<2 : school.trained%2===0
+      if(!first&&forge?.town===t.id&&heavy){
         b.train(u,'armored')
         forge.trained++
       }else if (!first && !(j.founded && j.guilds.enlist(u,t))) {
@@ -99,6 +106,7 @@ export class TownDrill {
   // siege and a blocked square only ever holds one completed class.
   advance() {
     for (const t of this.b.frontier!.towns) {
+      if (this.b.realms && !this.b.realms.held(t)) continue
       const school = this.schools.get(t.id) ?? {progress:0, trained:0, retry:0}
       if (!this.j.opening!.construction.held(t)) {
         school.progress = 0

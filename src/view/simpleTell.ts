@@ -35,20 +35,6 @@ function footprint(length: number, round: boolean) {
   return path
 }
 
-function stripes(g: Brush, path: Path2D, length: number, pixel: number) {
-  g.save()
-  g.clip(path)
-  g.beginPath()
-  for (let x = -length-r; x < 3*r; x += 14*pixel) {
-    g.moveTo(x,-r)
-    g.lineTo(x-2*r,r)
-  }
-  g.strokeStyle = '#ff965736'
-  g.lineWidth = 3*pixel
-  g.stroke()
-  g.restore()
-}
-
 // Keep the attack chevron inside the lane, away from the dodge marker.
 function bearing(g: Brush, x: number, pixel: number, color: string) {
   g.save()
@@ -81,16 +67,15 @@ export function simpleTell(g: Brush, z: Zone, allied: boolean, primary: boolean,
 
   // Silhouette alone separates the teams. Friendly ground stays transparent.
   if (allied) g.setLineDash([11*pixel, 8*pixel])
-  else {
-    g.fillStyle = primary ? '#d90d2e52' : live ? '#ed422640' : '#e1143029'
+  else if (live || primary) {
+    g.fillStyle = live ? '#ed422614' : '#d90d2e0d'
     g.fill(path)
-    if (live || primary) stripes(g, path, length, pixel)
   }
   g.lineJoin = 'miter'
-  g.lineWidth = (allied ? 5 : primary ? 8 : 5)*pixel
+  g.lineWidth = (primary ? 6 : 4)*pixel
   g.strokeStyle = allied ? '#102859' : ink
   g.stroke(path)
-  g.lineWidth = (allied ? 2.8 : primary ? 5 : 2.6)*pixel
+  g.lineWidth = (primary ? 3.6 : 2.2)*pixel
   g.strokeStyle = allied ? '#89e8ff' : hot ? '#ff8950' : coral
   g.stroke(path)
 
@@ -99,7 +84,7 @@ export function simpleTell(g: Brush, z: Zone, allied: boolean, primary: boolean,
     // perimeter is known. One clockwise highlight closes at impact.
     const perimeter = round ? 6*r + 2*Math.max(r,length) : 4*r + 2*length
     g.setLineDash([perimeter*age, perimeter])
-    g.lineWidth = 3*pixel
+    g.lineWidth = 2*pixel
     g.strokeStyle = hot ? flash : gold
     g.stroke(path)
   }

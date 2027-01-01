@@ -67,6 +67,7 @@ export function reasonText(f:Frame,r:Reason){
     case 'peace':return say(duration(n)+' without an attack','平安度过了 '+duration(n))
     case 'wounded':return say(count(n,'defender')+' wounded at once','同时有 '+n+' 名守军受伤')
     case 'captain':return say('Captain appointed','任命了队长')
+    case 'supplies':return say('Backed by a delivery from a commander','领主交付物资，居民优先建设')
     case 'service':return say('Worked here together','在这里一起当值')
   }
 }
@@ -92,6 +93,7 @@ export function localQuote(f:Frame,p:Pick<LocalWork,'kind'|'reason'|'done'>){
         say('The fields have been quiet.','田里好一阵子没打仗了。')
       case 'wounded':return say('I saw '+count(n,'defender')+' hurt at once.','我见过 '+n+' 名守军同时受伤。')
       case 'captain':return say('The captain came to teach us.','队长来教我们了。')
+      case 'supplies':return say('We could start once the supplies arrived.','上次送来的物资让我们顺利开了工。')
       case 'service':return say('We worked here together.','我们在这里一起当值。')
     }
   }

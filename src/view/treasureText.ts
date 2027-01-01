@@ -48,6 +48,6 @@ export function description(id:Find,h:Fighter) {
   const copy=road[id]
   const effect=copy?say(...copy):usual
   if(!(id in weapons))return effect
-  const tap=bladeBonus(id as Blade,false,true), hold=bladeBonus(id as Blade,true,true)
+  const tap=bladeBonus(id as Blade,false,true,h.growth), hold=bladeBonus(id as Blade,true,true,h.growth)
   return effect+say(` Tap +${tap} magic · Hold +${hold}`,` 法伤 轻击 +${tap} · 蓄力 +${hold}`)
 }

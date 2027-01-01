@@ -1,5 +1,6 @@
 import type { Infantry } from './army'
 import { wingHit } from './aerie'
+import { captainFocus } from './breach'
 import type { Basin } from './basin'
 import { TYPES, type Mob, type Owner } from './content'
 import type { SkyCue } from './dragonFlight'
@@ -76,7 +77,7 @@ export class IronLine {
     const add=(v:Target)=>{
       if(v.hp && dist2(center,v)<=r*r)targets.push(v)
     }
-    for(const s of SIDES)if(s!==side)add(b.game.heroes[s])
+    for(const h of b.game.fighters)if(h.side!==side)add(h)
     b.game.army.nearby(center,r,add,side===-1?undefined:foe(side))
     for(const m of b.creatures) {
       // Town defenders respect other garrisons. Old Mountain becomes
@@ -258,11 +259,17 @@ export class IronLine {
     // The hero's own raised shield is the signal. Detached squads keep
     // their orders and can still countercharge on a different front.
     const h=this.b.game.heroes[0]
-    const steering=key==='0/0' && h.order==='follow' && h.hp>0 && h.slot<0 && !h.back && h.act==='block'
+    const escort=key==='0/0'||key==='0/0/guest'
+    const steering=escort && h.order==='follow' && h.hp>0 && h.slot<0 && !h.back && h.act==='block'
     if(!targets.length && !steering)return
-    targets.sort((a,b)=>dist2(here,a)-dist2(here,b))
-    const exposed=targets.find(t=>t.kind==='drake' && !this.flying(t) && dist2(t,here)<219**2)
-    const enemy=exposed??targets.find(t=>!this.flying(t))??targets[0]
+    const call=escort && !steering && h.order!=='hold' && dist2(h,here)<=400**2 ? captainFocus(this.b,h) : undefined
+    const preferred=call && targets.find(t=>t===call)
+    // A line can swing at a body, but only the individual weapons can
+    // batter a wall. Keep an already announced charge on its original lane.
+    if(call && !preferred && !this.companies.get(key)?.push)return
+    targets.sort((a,b)=>Number(b===preferred)-Number(a===preferred)||dist2(here,a)-dist2(here,b))
+    const exposed=!preferred ? targets.find(t=>t.kind==='drake' && !this.flying(t) && dist2(t,here)<219**2) : undefined
+    const enemy=preferred??exposed??targets.find(t=>!this.flying(t))??targets[0]
     const now=this.now,dist=enemy?Math.sqrt(dist2(here,enemy)):Infinity
     const toward=steering?h.dir:facing(here,enemy)
     let line=this.companies.get(key)
@@ -314,7 +321,7 @@ export class IronLine {
       }
     }
     const bows=files.filter(s=>s.rank==='bow')
-    if(bows.length && targets.length)this.volley(bows,targets,line,side)
+    if(bows.length && targets.length)this.volley(bows,preferred?[preferred]:targets,line,side)
     // Advance by walking the whole rank, then brace in place. During a
     // rush the direction and endpoint stay fixed even if the prey turns.
     const drive=line.push, rush=drive && now>=drive.at+28
@@ -385,10 +392,17 @@ export class IronLine {
   }
 
   private companiesOf(side:Side){
-    const b=this.b,hero=b.game.heroes[side],team=b.teams[side]
+    const b=this.b,hero=b.game.armyLeader(side),team=b.teams[side]
     const groups=new Map<number,File[]>()
     for(const u of b.units(side)){
       if(!u.hp)continue
+      if(!side&&b.game.partner&&u.captain!==b.game.seatId)continue
+      // A formation's automatic countercharge can carry the entire rank
+      // hundreds of units past an explicit Hold, or off the road home.
+      if(!side&&b.game.partner&&!u.group){
+        const banners=b.journey!.banners!
+        if(banners.target(u)||(banners.tactics.directive(u)??hero.order)==='hold')continue
+      }
       const rank=rankOf(u)
       if(!rank || !this.able(u))continue
       const squad=u.group ? team.squads[u.group-1] : null
@@ -405,7 +419,7 @@ export class IronLine {
       const formation=files.filter(({body,rank})=>dist2(leader,body)<231**2 && ++counts[rank]<=6)
       const order=id?team.squads[id-1]:null
       const anchor=order??(hero.order==='charge'?leader:hero.post??hero)
-      this.battle(side+'/'+id,formation,side,anchor,order?296:hero.order==='hold'?260:386)
+      this.battle(side+'/'+id+(b.game.visitingPartner?'/guest':''),formation,side,anchor,order?296:hero.order==='hold'?260:386)
     }
   }
 
@@ -413,6 +427,7 @@ export class IronLine {
     this.walls.length=0
     this.steps.clear()
     for(const s of SIDES)this.companiesOf(s)
+    if(this.b.game.partner)this.b.game.withPartner(()=>this.companiesOf(0))
     for(const town of this.b.frontier!.towns){
       if(town.culture!=='forge')continue
       const defenders=this.stand.guards(town.id).filter(m=>this.able(m))
@@ -427,6 +442,9 @@ export class IronLine {
     this.resolveShots()
   }
 
+  engaged(u:Infantry){
+    return this.steps.has(u)||this.arrows.some(q=>q.archer===u&&q.serial===u.serial)
+  }
   move(u:Infantry){
     const order=this.steps.get(u)
     if(!order || !this.able(u))return false

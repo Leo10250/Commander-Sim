@@ -3,6 +3,7 @@ import { travels,type MountainPass,type PassChoice,type TravelLog } from '../gam
 import { dist2,type Frame } from '../game/model'
 import { dayNumber } from '../game/campaignTime'
 import { townName,townRank } from './frontierText'
+import { escortOffer } from './convoyText'
 import { roadDetails } from './mountainRoadText'
 import { workName } from './settlementText'
 import { hallName } from './stewardText'
@@ -178,6 +179,16 @@ function commandCard(f:Frame,s:MountainPass){
     '<div class="pass-ranks">'+orders+'</div>',
     choice('resume','Tab',say('Resume','继续'))+choice('news','L',p.peace?say('Trade & home','贸易与家园'):say('Letters & relief','家书与援军'),home))
 }
+function escorts(f:Frame){
+  const officers=f.basin!.journey!.convoyOfficers??[]
+  const button=(id:string,key:string,label:string)=>
+    '<button data-pass="protect/'+id+'" aria-pressed="'+(id==='none')+'">'+label+' <kbd>'+key+'</kbd></button>'
+  return '<div class="convoy-choice" role="group" aria-label="'+say('Escort','护航')+'"><b>'+say('Escort','护航')+'</b>'+
+    button('none','X',say('None','不派人'))+button('ride','R',say('Myself','亲自护航'))+
+    officers.map(({slot,serial,name,count},i)=>button(slot+'/'+serial,'ASDGHJK'[i]??'',name+' · '+count+say(' troops',' 人'))).join('')+
+    '</div><small>'+say('With an escort you return home to meet the wagon. Raiders can take 1 Sunsteel.',
+    '选护航后返回王国接车。遇劫可能损失 1 份日钢。')+' '+escortOffer()+'</small>'
+}
 export function passCard(f:Frame,s:MountainPass){
   if(s.panel==='prepare')return depart(f,s)
   if(s.road&&s.expedition){
@@ -189,10 +200,11 @@ export function passCard(f:Frame,s:MountainPass){
       const intro=canInvite?say('“We can spare one pair of hands. Who would you welcome in '+town+'?”','“我们能派一个人去帮忙。你希望谁在'+town+'定居？”'):
         road.trips>=2?say('“See the lights in those new windows? We used to board them up when the riders came.”','“看见新窗里的灯火了吗？以前狼骑兵来时，我们都得把窗户钉死。”'):
         road.trips?say('“I bought my first loaf here today. The baker wants to build a house beside the square.”','“我今天在这里买了第一块面包。面包师想在广场旁盖间房子。”'):
-        say('“Follow the blue pennant. You can watch the wagon come down the road at home, too.”','“认准蓝色的旗子。你回到王国也能看到商车下山。”')
+        say('“Look for the flag on the wagon. You can watch it come down the road at home, too.”','“认准车上的旗子。回到王国也能看到商车下山。”')
       return card(say('Liv · Frosthaven market','莉芙 · 霜港市集'),'<p>'+intro+'</p>'+
-        '<div class="pass-insight">'+icon('hold')+'<span>'+say('Each wagon delivers 1 Sunsteel to '+town+' or earns 1 coin if full. It brings back spare local goods or builders. No escort needed.',
-        '商车每次为'+town+'送去 1 份日钢，库存已满则获得 1 金币。返程带回多余特产或工匠，无需护送。')+'</span></div>'+
+        '<div class="pass-insight">'+icon('hold')+'<span>'+say('Each wagon delivers 1 Sunsteel to '+town+' or earns 1 coin if full. It brings back spare local goods or builders.',
+        '商车每次为'+town+'送去 1 份日钢，库存已满则获得 1 金币。返程带回多余特产或工匠。')+'</span></div>'+
+        (canInvite&&!f.partner?escorts(f):'')+
         (canInvite?'<p>'+say('Invite one permanent resident. They work every 3 peaceful minutes while the town has storage space.','只能邀请一人永久定居。和平时每 3 分钟生产一次，仓满则暂停。')+'</p>'+
           '<div class="pass-options">'+
           choice('runa','1',say('Invite Runa · Smith','邀请 Runa · 铁匠'),say('+1 Sunsteel for weapons and armor','日钢 +1 · 打造武器和盔甲'))+
@@ -330,7 +342,9 @@ export function passCard(f:Frame,s:MountainPass){
         choice('finish','F',say('Back to the kingdom','返回王国')))
   }
   const p=s.expedition!,won=p.outcome==='won'
-  return card(won?say('The Last Forgemaster falls','最后的铸造大师倒下了'):say('The expedition fell back','远征失利'),
+  const title=won?say('The Last Forgemaster falls','最后的铸造大师倒下了'):
+    !p.hero.hp?'<span class="pass-fall">'+t('youDied')+'</span>':say('The expedition fell back','远征失利')
+  return card(title,
     (won?'<div class="pass-insight">'+icon('hold')+'<span><b>'+say('Forgeheart · Yours to keep','熔炉之心 · 永久获得')+
       '</b><br>'+say('Your next strike releases a shockwave. Time a perfect guard with K to charge it again.','下一击释放冲击波。按 K 完美格挡可再次充能。')+'</span></div>'+
       '<p>'+(p.village?say('Tova, the smith you freed in Frosthaven, offers to build an ancient forge in your kingdom.','你在霜港村救出的铁匠托瓦愿在你的王国建造远古锻炉。'):

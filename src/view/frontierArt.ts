@@ -1,13 +1,25 @@
 import type { Culture, FrontierTown } from '../game/frontier'
+import type { JourneyView } from '../game/journey'
+import { atlas } from '../game/atlas'
 import { MID, TILT } from '../game/model'
 import { layout } from '../game/rampart'
 import { canvas, colors, darks, guardEmblem, lights, oval, random, rect, stamp, type Brush } from './art'
 import { bannerPosts, oathGate, oathHouse, oathShade, type Oath } from './oathArt'
+import { playerColor, townSeat } from './playerColors'
+import { drapery, flagEmblem, kingdomBanner, playerPennant } from './townFlags'
 import { arms } from './royalArms'
 
 type Lot = [x: number, y: number, rank: number]
 type Detail = [kind: 'smoke' | 'mill' | 'wheel' | 'fire' | 'lamp' | 'embers' | 'work' | 'blossom' | 'hammer' | 'sluice', x: number, y: number]
 type TownArt = { ground: HTMLCanvasElement; details: Detail[] }
+type Dye = ReturnType<typeof playerColor>
+type Banner = NonNullable<ReturnType<typeof townBanner>>
+
+export function townBanner(t: FrontierTown, j?: JourneyView) {
+  const seat = townSeat(t, j)
+  const banner = kingdomBanner(j, seat)
+  if (banner) return { ...banner, rival: j?.realms?.mode === 'war' && j.realms.captain !== seat }
+}
 
 // All coordinates are on the projected town sheet, two screen units per
 // pixel. New homes extend these lanes instead of replacing the old cluster.
@@ -185,11 +197,11 @@ function blossom(g: Brush, x:number,y:number, details: Detail[]) {
   details.push(['blossom',x,y-20])
 }
 
-function orchardYards(g: Brush, level:number, details:Detail[]) {
+function orchardYards(g: Brush, level:number, details:Detail[], expanded:boolean) {
   // The orchard stays in production when the streets spread to the south.
   barley(g,-101,45,level>=2?6:4)
   if(level>1)barley(g,37,-84,6)
-  if(level>=3)barley(g,-12,84,8)
+  if(level>=3&&!expanded)barley(g,-12,84,8)
   fence(g,-107,-60,4,1)
   for(const side of both){
     const x=side<0?-104:88
@@ -211,7 +223,7 @@ function orchardYards(g: Brush, level:number, details:Detail[]) {
     rect(g,ink,33,40,5,4)
     rect(g,gold,34,41,3,2)
   }
-  if(level>2)blossom(g,18,87,details)
+  if(level>2&&!expanded)blossom(g,18,87,details)
 }
 
 function ironworks(g: Brush, level:number, details:Detail[]) {
@@ -588,13 +600,21 @@ function market(g: Brush, x: number, y: number, culture: Culture) {
   }
 }
 
-function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath) {
+function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath, dye?: Dye) {
   const {culture,rank:level} = t
   const g = canvas(576, 512), details: Detail[] = []
+  if (dye) {
+    const trim = drapery(dye.seat)
+    g.palette = { [colors[owner]]: trim.base, [darks[owner]]: trim.dark, [lights[owner]]: trim.light }
+  }
   g.translate(288, 256)
   g.scale(2, 2)
   const orchard = culture === 'orchard', forge = culture === 'forge', orc = culture === 'orc'
-  const houses: Lot[] = (orchard ? village : forge ? foundry : camps).filter(([, , rank]) => rank <= level)
+  // In the full town the actual workshops and outer streets replace
+  // the extra painted cottages. Leave the council and garrison visible.
+  const expanded=atlas.expandedTowns&&t.site>=0&&level>=2
+  const houses: Lot[] = (orchard ? village : forge ? foundry : camps).filter(([x,y,rank]) =>
+    rank<=level&&(!expanded||Math.abs(x)>=32&&Math.abs(x)<=68&&y<60))
   ground(g, t, houses)
   const mature = level >= 3
   const district = (x: number, y: number, paint: () => void) => {
@@ -632,7 +652,7 @@ function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath)
     })
     if (mature) houses.push([-33, -50, 3], [33, -50, 3])
   } else if (orchard) {
-    orchardYards(g,level,details)
+    orchardYards(g,level,details,expanded)
     if (level > 0) {
       district(-26,-45,() => windmill(g))
       details.push(['mill', -26,-72])
@@ -643,9 +663,9 @@ function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath)
     details.push(['smoke', -69,-88], ['wheel', -61,-56])
   }
   if (oath) {
-    district(orchard ? 13 : 0, -42, () => oathHouse(g, oath, mature, true))
+    if(!expanded||!mature)district(orchard ? 13 : 0, -42, () => oathHouse(g, oath, mature, true))
     for (const side of both) {
-      const x = side * (level > 2 ? 118 : level > 0 ? 96 : 66)
+      const x = side * (expanded ? 104 : level > 2 ? 118 : level > 0 ? 96 : 66)
       oathGate(g, oath, x, 24)
       if (oath === 'healer') details.push(['blossom', x, -4])
       if (oath === 'fireDrake') details.push(['embers', x, 1])
@@ -689,13 +709,17 @@ function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath)
   return { ground: g.canvas, details }
 }
 
-function townArt(t: FrontierTown, tick: number, reduced: boolean, oath?: Oath, owner = t.owner) {
+function townArt(t: FrontierTown, tick: number, reduced: boolean, oath?: Oath, owner = t.owner, dye?: Dye) {
   const building = !!t.built && tick - t.built < 126 && !reduced
-  if (t.culture !== 'orc' && t.culture !== 'raider') owner = -1
-  const key = t.culture + t.rank + (building ? 'frame' : '') + '/' + owner + (t.site>=0&&t.x>MID.x?'east':'') + (oath ?? '')
+  if (t.culture !== 'orc' && t.culture !== 'raider') {
+    owner = -1
+    dye = undefined
+  }
+  const key = t.culture + t.rank + (building ? 'frame' : '') + '/' + owner + (t.site>=0&&t.x>MID.x?'east':'') +
+    (atlas.expandedTowns&&t.site>=0?'city':'') + (oath ?? '') + (dye?.base ?? '')
   let art = cache.get(key)
   if (!art) {
-    art = skyline(t, building, owner, oath)
+    art = skyline(t, building, owner, oath, dye)
     cache.set(key, art)
   }
   return art
@@ -703,8 +727,14 @@ function townArt(t: FrontierTown, tick: number, reduced: boolean, oath?: Oath, o
 
 const takingColors = (t: FrontierTown, tick: number, reduced: boolean) =>
   !reduced && (t.culture === 'orc' || t.culture === 'raider') && t.owner >= 0 && t.changed && tick - t.changed < 42
-export function frontierArt(t: FrontierTown, tick: number, reduced: boolean, oath?: Oath) {
-  return (takingColors(t, tick, reduced) ? townArt(t, tick, reduced, undefined, -1) : townArt(t, tick, reduced, oath)).ground
+export function frontierArt(t: FrontierTown, tick: number, reduced: boolean, oath?: Oath, banner?: Banner) {
+  return (takingColors(t, tick, reduced) ? townArt(t, tick, reduced, undefined, -1) : townArt(t, tick, reduced, oath, t.owner, banner?.dye)).ground
+}
+
+// A stored town has no last-seen player seat. The live ownership lists
+// cannot be used to reconstruct its standard through the fog.
+export function townMemory(t: FrontierTown) {
+  return townArt(t, 0, true, undefined, -1).ground
 }
 
 function rotor(g: Brush, mill: boolean, time: number) {
@@ -741,12 +771,9 @@ const sigils = {
   raider: ['..##...', '.##....', '##.....', '##.....', '##.....', '###...#', '.#####.', '..###..'],
   orc: ['.#####.', '#######', '#######', '#..#..#', '#######', '.##.##.', '..###..', '..#.#..'],
 }
-function standard(g: Brush, t: FrontierTown, time: number, raised: number, oath?: Oath) {
+function standard(g: Brush, t: FrontierTown, time: number, raised: number, oath?: Oath, banner?: Banner) {
   const s = t.owner
-  const light = oath ? arms[oath][1] : t.orcs ? '#b3ff47' : s === -1 ? '#f9dd98' : lights[s]
-  const cloth = oath ? arms[oath][0] : t.orcs ? '#3d2257' : s === -1 ? '#986036' : colors[s]
-  const shade = oath ? oathShade[oath] : t.orcs ? '#20172f' : s === -1 ? '#6f4432' : darks[s]
-  const h = 32 + t.rank * 2, y = -h + Math.round(13 * (1 - raised))
+  const h = (banner ? 40 : 32) + t.rank * 2, y = -h + Math.round(13 * (1 - raised))
   oval(g, shadow, 0, 2, 10, 4)
   rect(g, ink, -5, -4, 11, 7)
   rect(g, oak, -4, -3, 9, 4)
@@ -758,6 +785,22 @@ function standard(g: Brush, t: FrontierTown, time: number, raised: number, oath?
     rect(g, ink, -r - 1, -h - 9 + i, r * 2 + 3, 1)
     rect(g, i < 3 ? sun : gold, -r, -h - 9 + i, 2 * r + 1, 1)
   }
+  if (banner) {
+    const length = banner.design ? 38 : Math.ceil((31 + t.rank) * (.66 + .34 * raised))
+    playerPennant(g, 2, y, banner.dye.seat, length, banner.design ? 22 : 20, time, banner.shared, banner.design)
+    if (banner.rival) {
+      // Crossed swords mark a hostile player without changing their colours.
+      rect(g, ink, -6, -h - 22, 13, 13)
+      for (const side of both) {
+        line(g, sun, -4 * side, -h - 20, 3 * side, -h - 13, 2)
+        line(g, gold, side, -h - 11, 5 * side, -h - 15)
+      }
+    }
+    return
+  }
+  const light = oath ? arms[oath][1] : t.orcs ? '#b3ff47' : s === -1 ? '#f9dd98' : lights[s]
+  const cloth = oath ? arms[oath][0] : t.orcs ? '#3d2257' : s === -1 ? '#986036' : colors[s]
+  const shade = oath ? oathShade[oath] : t.orcs ? '#20172f' : s === -1 ? '#6f4432' : darks[s]
   const length = Math.ceil((23 + t.rank) * (.39 + .61 * raised))
   const crest = oath ? arms[oath][2] : sigils[t.orcs ? 'orc' : t.culture]
   for (let i = 0; i < length; i++) {
@@ -782,11 +825,15 @@ function standard(g: Brush, t: FrontierTown, time: number, raised: number, oath?
   }
 }
 
-// Keep the guard's colours around the crest after the coronation.
-const hangings = new Map<number|Oath, HTMLCanvasElement>()
-function hanging(s: number,oath?:Oath) {
+// Towers carry a hanging version of the chosen device.
+const hangings = new Map<string, HTMLCanvasElement>()
+function hanging(s: number, oath?: Oath, dye?: Dye, emblem?: number) {
+  const key = (dye?.base ?? colors[s]) + (emblem ?? oath ?? '')
+  const cached = hangings.get(key)
+  if (cached) return cached
   const g = canvas(23, 36)
-  const cloth = colors[s], shade = darks[s]
+  const trim = dye && drapery(dye.seat)
+  const cloth = trim?.base ?? colors[s], shade = trim?.dark ?? darks[s]
   rect(g, ink, 0, 2, 23, 4)
   rect(g, gold, 1, 3, 21, 2)
   rect(g, sun, 1, 3, 21, 1)
@@ -801,9 +848,11 @@ function hanging(s: number,oath?:Oath) {
   }
   for (const x of [4, 10, 16]) {
     rect(g, ink, x, 0, 3, 7)
-    rect(g, lights[s], x + 1, 1, 1, 5)
+    rect(g, trim?.light ?? lights[s], x + 1, 1, 1, 5)
   }
-  if(oath){
+  if (emblem !== undefined) {
+    flagEmblem(g, emblem, 11, 16)
+  } else if (oath) {
     rect(g,ink,5,9,13,14)
     rect(g,gold,6,10,11,12)
     rect(g,arms[oath][0],7,11,9,10)
@@ -812,7 +861,7 @@ function hanging(s: number,oath?:Oath) {
     g.translate(5, 10)
     guardEmblem(g, cloth, shade)
   }
-  hangings.set(oath??s, g.canvas)
+  hangings.set(key, g.canvas)
   return g.canvas
 }
 
@@ -825,13 +874,14 @@ function pole(g: Brush, x: number, top: number, base: number) {
     { k: ink, w: sun, g: gold })
 }
 
-function regalia(g: Brush, t: FrontierTown, age: number, oath?: Oath) {
+function regalia(g: Brush, t: FrontierTown, age: number, oath?: Oath, banner?: Banner) {
   const s = t.owner
   if (s === -1) return
-  // Dye the processional carpet and market awnings. Keep the guard's
-  // blue shields so allegiance is readable even on an Ember roofline.
-  const cloth = oath ? arms[oath][0] : colors[s], shade = oath ? oathShade[oath] : darks[s]
-  const image = hangings.get(oath??s) ?? hanging(s,oath)
+  // Keep the town's traditional crest inside the owner's colours.
+  const dye = banner?.dye
+  const trim = dye && drapery(dye.seat)
+  const cloth = trim ? trim.base : oath ? arms[oath][0] : colors[s]
+  const shade = trim ? trim.dark : oath ? oathShade[oath] : darks[s]
   const unfurl = (delay: number) => 1 - (1 - Math.min(1, Math.max(0, (age - delay) / 29))) ** 2
   const runner = Math.round([30, 44, 51, 55, 62][t.rank] * unfurl(4))
   // The carpet unrolls from the new standard down the south road.
@@ -850,6 +900,7 @@ function regalia(g: Brush, t: FrontierTown, age: number, oath?: Oath) {
   }
   const {x,y} = bannerPosts(t.rank)
   for (const side of both) {
+    const image = hanging(s, oath, banner?.shared && side > 0 ? playerColor(1) : dye, banner?.design?.emblem)
     const u = x * side, h = Math.round(36 * unfurl(12))
     if (h) {
       if (t.rank < 4) pole(g, u, y, t.rank >= 2 ? -22 : -10)
@@ -883,7 +934,7 @@ function regalia(g: Brush, t: FrontierTown, age: number, oath?: Oath) {
   // of bits of gold over the market. No looping particles once settled.
   if (age >= 132) return
   g.save()
-  const confetti = [sun, cloth, gold, lights[s]]
+  const confetti = [sun, cloth, gold, dye?.light ?? lights[s]]
   for (const side of both) for (let i = 0; i < 52; i++) {
     const plaza = i >= 20
     const p = (age - (plaza ? 29 : 8) - i % 7 * 2) / (plaza ? 90 : 72)
@@ -1023,9 +1074,9 @@ function tripHammer(g:Brush,time:number) {
 
 // Animated parts are separate from the expensive town sheets. A still
 // frame works for fog memory and for players using reduced motion.
-export function frontierFlags(g: Brush, t: FrontierTown, tick: number, reduced: boolean, oath?: Oath) {
+export function frontierFlags(g: Brush, t: FrontierTown, tick: number, reduced: boolean, oath?: Oath, banner?: Banner) {
   const time = reduced ? 0 : tick / 60 + t.id * 1.37
-  const art = townArt(t, tick, reduced, oath)
+  const art = townArt(t, tick, reduced, oath, t.owner, banner?.dye)
   g.save()
   // A wave of light travels out of the square. The canvas and carved
   // shields behind it take the new colours, even after the army leaves.
@@ -1073,7 +1124,7 @@ export function frontierFlags(g: Brush, t: FrontierTown, tick: number, reduced: 
       }
     }
     if (kind === 'lamp' || kind === 'fire' || kind === 'embers') {
-      const color = t.culture === 'orc' ? t.owner === -1 ? '#8dff50' : lights[t.owner] : '#ff8324'
+      const color = t.culture === 'orc' ? t.owner === -1 ? '#8dff50' : banner?.dye.light ?? lights[t.owner] : '#ff8324'
       oval(g, color + '38', 0, -2, 9, 8)
       if (kind === 'lamp') {
         rect(g, ink, -3, -6, 7, 7)
@@ -1097,10 +1148,10 @@ export function frontierFlags(g: Brush, t: FrontierTown, tick: number, reduced: 
     g.restore()
   }
   const age = t.changed && !reduced ? Math.max(0, tick - t.changed) : Infinity
-  regalia(g, t, age, oath)
+  regalia(g, t, age, oath, banner)
   quarter(g, t, tick, time, reduced)
   if (t.scorched) ashes(g, time)
   if (t.orcs) stakes(g)
-  standard(g, t, time, Math.min(1, age / 34), oath)
+  standard(g, t, time, Math.min(1, age / 34), oath, banner)
   g.restore()
 }

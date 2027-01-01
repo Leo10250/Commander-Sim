@@ -12,6 +12,7 @@ import {
   SOLDIER_HP,
   TILT,
   clamp,
+  dist2,
   foe,
   guardRadius,
   isWinding,
@@ -46,11 +47,13 @@ import { gather, weaponArc } from './weaponArc'
 import { colors, lights, type Brush } from './art'
 import { chargeTrail, cleaveArc, commanderPointer, commanderRing, line } from './fieldMarks'
 import { flag } from './terrain'
+import { localSeat, playerColor } from './playerColors'
+import { kingdomBanner } from './townFlags'
 
 const ink = '#101b32',
   gold = '#ffe570'
 const tau = Math.PI * 2
-type Active = Effect & { start: number; weapon?: Weapon; crown?: boolean }
+type Active = Effect & { start: number; weapon?: Weapon; crown?: boolean; quietReturn?: boolean }
 function caption(moment:NonNullable<Effect['moment']>) {
   switch (moment) {
     // Their names and the next action already appear in the road journal.
@@ -70,6 +73,7 @@ export class Effects {
   private g: Brush
   private items: Active[] = []
   private fxTick = -1
+  private localLife = -1
   private releases = new ReleaseLayer()
   private artifacts = new ArtifactDelivery()
   private shakeUntil = 0
@@ -80,7 +84,7 @@ export class Effects {
   }
   clear() {
     this.items = []
-    this.fxTick = -1
+    this.fxTick = this.localLife = -1
     this.releases.clear()
     this.shakeUntil = 0
   }
@@ -90,6 +94,11 @@ export class Effects {
     // the join tick, whose old releases we deliberately skip.
     const live = this.releases.accept(f, now)
     this.artifacts.accept(f,self,live)
+    // A respawn gets a location in the HUD. Keep its ring, and leave the
+    // ordinary caption on an emergency recall (which keeps the same life).
+    const local = f.heroes[self]
+    const revived = this.localLife >= 0 && local.life !== this.localLife && local.hp > 0 && !local.back
+    this.localLife = local.life
     const duplicate = f.tick === this.fxTick
     this.fxTick = f.tick
     if (!live) {
@@ -98,12 +107,18 @@ export class Effects {
       return
     }
     if (duplicate) return
+    // Co-op captains share blue effects. Omit at most one caption, even if
+    // the other captain recalls from beside this landing in the same tick.
+    const landing = revived ? f.fx
+      .filter(e => e.kind === 'return' && e.side === self && (!f.partner || dist2(e, local) < dist2(e, f.partner)))
+      .sort((a, b) => dist2(a, local) - dist2(b, local))[0] : undefined
     if(f.contacts?.some(c=>c.force==='heavy'||c.force==='shield'))this.shakeUntil=now+90
     for (const e of f.fx) {
       if ((e.kind === 'hit' && e.side === self) || (e.kind === 'parry' && !e.moment) || (e.kind === 'heavy' && !f.soloGrowth))
         this.shakeUntil = now + 105
       const hero=f.heroes[e.side]
-      this.items.push({ ...e, start: now, weapon: !hero.back ? hero.weapon : undefined, crown:!!f.basin?.teams[e.side].crown })
+      this.items.push({ ...e, start: now, quietReturn: e === landing,
+        weapon: !hero.back ? hero.weapon : undefined, crown:!!f.basin?.teams[e.side].crown })
     }
   }
   shake(now: number) {
@@ -174,8 +189,8 @@ export class Effects {
       g.restore()
       return
     }
-    g.translate(e.x, e.y * TILT - 7)
     const u = clamp(ms / 265, 0, 1)
+    g.translate(e.x, e.y * TILT - 7)
     g.globalAlpha = 1 - u
     if (e.kind === 'light' || e.kind === 'heavy' || e.kind === 'bash' || e.kind === 'chop') {
       const move = e.kind === 'chop' ? AXE : MOVES[e.kind]
@@ -269,6 +284,7 @@ export class Effects {
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, w, h)
     backdrop?.()
+    const captain=f.partner ? playerColor(localSeat(f)) : undefined
     const trial=f.basin?.onslaught
     const guided=trial&&trial.mode!=='full'
     const focus=trial?.focus||trial?.mode==='simple'
@@ -302,9 +318,10 @@ export class Effects {
       for (const s of SIDES) {
         if(!s && f.basin?.journey?.founded===false)continue
         const camp = CAMPS[s]
+        const banner = s === 0 ? kingdomBanner(f.basin?.journey,0) : undefined
         g.save()
         g.translate(camp.x, camp.y * TILT)
-        g.strokeStyle = f.exposed[s] ? '#ffb23f' : lights[s]
+        g.strokeStyle = f.exposed[s] ? '#ffb23f' : banner?.dye.light ?? lights[s]
         g.lineWidth = 2 / scale
         g.setLineDash([9, 8])
         g.beginPath()
@@ -314,14 +331,16 @@ export class Effects {
         const era=f.basin?.teams[s].era??0
         // Fly the banner from the wing once the central spire rises.
         const staff = era >= 2 ? (s ? -33 : 33) : 0
-        flag(g, staff, -[52,63,55,66][era], s, reduced ? 0 : now / 1000, 20,era)
+        flag(g, staff, -[52,63,55,66][era], s, reduced ? 0 : now / 1000, 20,era,
+          banner?.dye,banner?.shared,banner?.design)
         g.restore()
       }
     if (f.size)
       for (const s of SIDES) {
         const leader = heroes[s],
           post = leader.post
-        const reach = post || (f.growth && leader.order === 'follow') ? guardRadius(f.growth ? f.count[s] : f.size) : 114
+        const reach =
+          post || (f.growth && leader.order === 'follow') ? guardRadius(f.growth ? f.count[s] : f.size) : 114
         const elapsed = (f.tick - leader.orderTick) / 60
         if (post) {
           g.save()
@@ -329,14 +348,15 @@ export class Effects {
           const mine = s === me
           g.beginPath()
           g.ellipse(0, 0, reach, reach * TILT, 0, 0, tau)
-          g.fillStyle = mine ? '#ffe5700e' : '#fd553008'
+          const allyColor = lights[s]
+          g.fillStyle = mine ? (captain?.base ?? gold)+'0e' : '#fd553008'
           g.fill()
           g.setLineDash([16, 9])
           g.strokeStyle = '#1e281d96'
           g.lineWidth = 5 / scale
           g.stroke()
           g.lineWidth = 2.6 / scale
-          g.strokeStyle = mine ? '#fff097' : lights[s]
+          g.strokeStyle = mine ? captain?.light ?? '#fff097' : allyColor
           g.stroke()
           g.setLineDash([])
           // The flag stays planted in world space until the next order.
@@ -344,11 +364,11 @@ export class Effects {
           g.ellipse(0, 0, 12, 6, 0, 0, tau)
           g.fillStyle = '#152238bd'
           g.fill()
-          g.strokeStyle = mine ? gold : lights[s]
+          g.strokeStyle = mine ? captain?.base ?? gold : allyColor
           g.lineWidth = 2
           g.stroke()
           g.scale(1.2, 1.2)
-          flag(g, 0, 0, s, reduced ? 0 : now / 1000, 44)
+          flag(g, 0, 0, s, reduced ? 0 : now / 1000, 44, 2, mine ? captain : undefined)
           g.restore()
         }
         if (s === me && leader.orderTick && elapsed < 0.65 && !reduced) {
@@ -356,7 +376,7 @@ export class Effects {
           const radius = 24 + (reach - 24) * Math.sqrt(elapsed / 0.65)
           g.save()
           g.globalAlpha = 1 - elapsed / 0.65
-          g.strokeStyle = '#fff190'
+          g.strokeStyle = captain?.light ?? '#fff190'
           g.lineWidth = 4 / scale
           g.beginPath()
           g.ellipse(center.x, center.y * TILT, radius, radius * TILT, 0, 0, tau)
@@ -374,7 +394,7 @@ export class Effects {
       if (!spent) targeting(g, actor, f.basin.zones, scale)
     }
     if(f.basin&&!inset)orderCue(g,f,me,heroes[me],scale,reduced)
-    const reaction=escapeCue(f,me)
+    const reaction = escapeCue(f, me)
     const landing=guided&&reaction?.ready&&!inset?trial.landing:undefined
     if(focus&&!reaction?.zone)hostileWarnings(g,f,me,scale,reduced)
     const axe = f.chops[foe(me)]
@@ -407,7 +427,7 @@ export class Effects {
     for (const e of this.items) {
       const ms = now - e.start
       if (ms < 275 || (e.kind === 'cleave' && ms < 410) || e.kind === 'horn' || e.kind === 'return' || e.kind === 'parry')
-        this.effect(e, ms, reduced, scale, f.basin ? me : undefined)
+        this.effect(e, ms, reduced, scale, f.basin ? me : undefined )
     }
     if(f.basin&&(!focus||reaction?.zone))hostileWarnings(g,f,me,scale,reduced,reaction?.zone)
     for (const side of [foe(me), me]) {
@@ -423,14 +443,16 @@ export class Effects {
       g.fillStyle = spotlight?'#000':'#000c'
       g.fill()
       g.globalCompositeOperation = 'source-over'
-      commanderRing(g,scale,me === side ? (reaction&&!guided?'#ff795b':'#ffe958') : '#ff5945')
+      commanderRing(g,scale,me === side ? captain?.base ?? (reaction&&!guided?'#ff795b':'#ffe958') : '#ff5945')
       g.restore()
     }
     this.releases.draw(g, me, scale, now, reduced)
     g.restore()
     for (const s of [foe(me), me]) {
       const hero = heroes[s]
-      if (hero.hp <= 0) continue
+      if (hero.hp <= 0) {
+        continue
+      }
       // The chevron would cover the passenger's face inside the beam.
       if (s === 0 && f.basin?.journey?.harvest?.flight !== undefined) continue
       // Keep the player's chevron and opposing health bar above the new
@@ -449,14 +471,14 @@ export class Effects {
           if(healingHere(f,me))healingBadge(g,x+13*scale+11,badgeY)
         }
         if(!inset)this.releases.badge(g,hero,{scale,ox,oy,width:w,height:h,sidebar},now)
-        if(reaction&&!inset&&!guided)drawCue(g,reaction,x,oy+hero.y*TILT*scale+Math.min(119,48+scale*42,h*.28))
+        if(reaction&&!inset&&!guided)drawCue(g,reaction,x,oy+hero.y*TILT*scale,Math.min(119,48+scale*42,h*.28),w,h,masks)
         const yy = y - (reduced ? 3 : 4 + 2 * Math.sin(now * 0.005))
         // The upward gold arrows take the place of the downward pointer.
         if(landing&&landing.x===f.heroes[me].x&&landing.y<f.heroes[me].y){
           if(s===0&&f.basin?.journey)oathBadge(g,f,x,yy,reduced)
           continue
         }
-        commanderPointer(g,x,yy)
+        commanderPointer(g,x,yy,captain)
         if (s === 0 && !inset && f.basin?.journey) oathBadge(g, f, x, yy, reduced)
       } else {
         const life = hero.hp / (hero.kind ? TYPES[hero.kind].hp : hero.back ? SOLDIER_HP : maxHealth(hero))
@@ -467,7 +489,7 @@ export class Effects {
           g.fillStyle = colors[s]
           g.fillRect(x - 22, y - 10, 44 * life, 5)
         }
-        if (x < 16 || x > w - 16 || y < 36 || y > h - 12) {
+        if ((x < 16 || x > w - 16 || y < 36 || y > h - 12)) {
           const dx = x - w / 2,
             dy = y - h / 2
           const m = Math.min((w / 2 - 27) / Math.abs(dx), (h / 2 - 94) / Math.abs(dy))
@@ -507,7 +529,7 @@ export class Effects {
       const e = this.items[i]
       const damage = e.kind === 'hit'
       if(focus&&damage)continue
-      if (!damage && !notices.includes(e.kind)) continue
+      if (!damage && (e.quietReturn || !notices.includes(e.kind))) continue
       const age = clamp((now - e.start) / 800, 0, 1)
       const label = damage ? '−' + e.amount : e.moment ? caption(e.moment) : text(e.kind)
       if (!label) continue
@@ -536,7 +558,7 @@ export class Effects {
       const sign=end&&end.y>hero.y?-1:1
       const cue=reaction.ready&&!end?
         {...reaction,ready:false,name:reaction.name+say(' · No clear roll',' · 暂无安全落点')}:reaction
-      drawCue(g,cue,x,y+sign*Math.min(119,48+scale*42,h*.28),keys)
+      drawCue(g,cue,x,y,sign*Math.min(119,48+scale*42,h*.28),w,h,masks,keys)
     }
   }
 }

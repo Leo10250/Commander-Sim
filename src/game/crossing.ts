@@ -1,10 +1,11 @@
 import { BANK, CROSSINGS, crossingWidth } from './atlas'
-import { MID, FIELD, dist2, facing, type Vec, type Fighter, type Strike } from './model'
+import { MID, FIELD, dist2, facing, type Side, type Vec, type Fighter, type Strike } from './model'
 import { healHero, maxHealth } from './vitals'
-import { fell, raiseLandscape, obstaclesNear, type Clearing } from './landscape'
+import { fell, raiseLandscape, obstaclesNear, type Clearing, type Landmark } from './landscape'
 import { approachDistance, roadPoint, trunk, placeWagon } from './kingsRoad'
 import {passingFamily,RoadRescue} from './roadRescue'
 import {BellHouses,type BellHouse} from './bellHouse'
+import { strikeResource } from './estates'
 import type { Basin } from './basin'
 import { TYPES, type Mob, type BasinView } from './content'
 import type { FrontierWagon, FrontierTown } from './frontier'
@@ -60,7 +61,7 @@ export class Crossing {
   private relief:RoadRescue
   private signalled=-Infinity
   private scoutAt=0
-  private stranded?:{cart:FrontierWagon;crossedAt?:number;serial?:number}
+  private stranded?:{cart:FrontierWagon;crossedAt?:number;serial?:number;captain?:Side}
   readonly bells:BellHouses
   constructor(private b:Basin){
     this.relief=new RoadRescue(b)
@@ -105,16 +106,18 @@ export class Crossing {
     }
     raiseLandscape(v.clearings)
   }
-  act(){
+  act(intent?:string):'bridge'|'fuse'|'mending'|'timber'|undefined{
     const v=this.view,h=this.hero,y=winch(h,this.b)
-    if(!y||v.fuse)return
+    if(!y)return 'bridge'
+    if(v.fuse)return 'fuse'
     const gap=this.j.walking.breaches.find(p=>p.y===y)
+    if(intent!==undefined && intent!=='crossing:'+y+(gap?':repair':':cut'))return 'bridge'
     if(gap){
-      if((gap.until??gap.at+480)-this.now<=105)return
+      if((gap.until??gap.at+480)-this.now<=105)return 'mending'
       const builder=this.b.units(0).some(u=>u.hp&&u.kind==='builder'&&dist2(u,post(y))<238**2)
       if(!v.timber&&!builder){
         this.note('wood',y)
-        return
+        return 'timber'
       }
       if(!builder)v.timber=false
       gap.until=this.now+105
@@ -124,13 +127,26 @@ export class Crossing {
     }
     v.fuse={y,at:this.now}
   }
-  chop(p:Vec,dir:number,smash=false){
-    for(const o of obstaclesNear(p,smash?55:97)){
-      if(o.kind!=='tree'||(!smash&&Math.cos(facing(p,o)-dir)<.37)||!fell(o.id))continue
+  collect(o:Landmark,dir:number,smash=false){
+    if(o.kind==='tree'){
+      if(!fell(o.id))return false
       this.view.felled.push({id:o.id,at:this.now,dir})
-      if(!smash)this.view.timber=true
       this.b.game.emit('cleave',0,o,dir)
-      if(!smash)break
+      if(!smash)this.view.timber=true
+    }
+    if(!smash)strikeResource(this.b,o.kind,o.id,o)
+    return true
+  }
+  chop(p:Vec,dir:number,smash=false){
+    const near=obstaclesNear(p,smash?55:97)
+    for(const o of near){
+      if(o.kind!=='tree'||(!smash&&Math.cos(facing(p,o)-dir)<.37))continue
+      this.collect(o,dir,smash)
+      if(!smash)return
+    }
+    if(!smash){
+      const rock=near.find(o=>o.kind==='rock'&&Math.cos(facing(p,o)-dir)>=.37)
+      if(rock)this.collect(rock,dir)
     }
   }
   strike(h:Fighter,move:Strike){
@@ -270,23 +286,28 @@ export class Crossing {
     }
   }
   private recover(){
-    const v=this.view,p=v.cargo,h=this.hero,waiting=this.stranded
+    const v=this.view,p=v.cargo,waiting=this.stranded,game=this.b.game
     if(!p||!waiting)return
     const {cart,crossedAt}=waiting,troops=this.b.units(0)
     const near=(a:Vec)=>dist2(a,p)<72**2&&!this.b.fight.blocked(a,p,0)
     if(p.carrier===undefined){
-      const bearer=h.hp&&!h.back&&h.slot===-1&&near(h)?h:
-        troops.find(u=>u.group&&u.hp&&!u.captive&&!u.recovering&&near(u))
+      const hero=game.fighters.filter(h=>!h.side&&h.hp&&!h.back&&h.slot===-1&&near(h))
+        .sort((a,b)=>dist2(a,p)-dist2(b,p)).at(0)
+      const bearer=hero??troops.find(u=>u.group&&u.hp&&!u.captive&&!u.recovering&&near(u))
       if(!bearer)return
       p.carrier=bearer.slot
+      waiting.captain='life' in bearer?game.ownerOf(bearer):bearer.captain??0
       waiting.serial='life' in bearer?bearer.life:bearer.serial
     }
-    // Follow this life, never its replacement in the same army slot.
+    // Both heroes use slot -1 and can even have the same life number.
+    const h=game.captain(waiting.captain??0)
     const slot=p.carrier,u=troops[slot],bearer=h.slot===slot?h:u
     const serial=slot===-1?h.life:u?.serial
-    if(serial!==waiting.serial||!bearer?.hp||u?.captive||u?.recovering){
+    const lost=slot===-1?h.back:u&&game.partner&&(u.captain??0)!==waiting.captain
+    if(lost||serial!==waiting.serial||!bearer?.hp||u?.captive||u?.recovering){
       delete p.carrier
       delete waiting.serial
+      delete waiting.captain
       p.at=this.now
       ground(this.b,p)
       return
@@ -355,8 +376,12 @@ export class Crossing {
           if(this.dispute)this.j.patrol.quiverRestored(raid.y)
         }
         if(crossedAt!==undefined)this.market(crossedAt,cart)
-        if(dist2(this.hero,thief)<600**2||b.game.army.closest(0,thief,400)){
-          b.earn(this.hero,load,'beast')
+        const hero=b.game.nearestHero(0,thief),close=dist2(hero,thief)<600**2
+        const guard=close?undefined:b.game.army.closest(0,thief,400)
+        if(close||guard){
+          const attacker=b.wild.lastAttacker(thief)
+          const captain=attacker!==undefined?b.game.captain(attacker):guard?b.game.armyLeader(0,guard):hero
+          b.earn(captain,load,'beast')
           this.j.stand.emit('pledge',thief,thief,cart,0,58,18,90,0)
         }
       }
@@ -392,7 +417,7 @@ export class Crossing {
           if(dest!=='escaped'){
             dest.prosperity+=5*this.booty.load
             const cart=this.booty.cart
-            if(cart.requested && cart.cargo)this.j.report({kind:'shipment',town:cart.to,from:cart.from,cargo:cart.cargo,state:'lost'})
+            if(cart.requested && cart.cargo)b.game.asCaptain(cart.requestedBy??0,()=>this.j.report({kind:'shipment',town:cart.to,from:cart.from,cargo:cart.cargo!,state:'lost'}))
             this.j.nations.stolen(cart,dest,m.id)
             if(this.dispute)this.j.travelers.loot(dest)
           }

@@ -3,6 +3,7 @@
 export const foundingDeeds = ['orcHunter', 'healer', 'wolfRider', 'fireDrake'] as const
 export type Tradition = typeof foundingDeeds[number] | 'pike'
 export type Founding = {
+  flag?: import('./flagDesign').FlagDesign
   deeds: Partial<Record<Tradition, {at:number;town?:number}>>
   progress: number
   blocked?: 'danger' | 'occupied' | 'road'

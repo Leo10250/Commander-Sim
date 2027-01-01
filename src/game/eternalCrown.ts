@@ -5,6 +5,7 @@ import { TYPES, type Mob } from './content'
 import { dist2, type Fighter, type Vec } from './model'
 import { healHero, maxHealth, maxStamina } from './vitals'
 import { ground } from './raids'
+import { adventureReturn } from './revival'
 import type { Unliving } from './unliving'
 
 type Stage=0|1|2|3|4|5
@@ -22,9 +23,19 @@ function beast(g:Grave){
 }
 const reach=[0,260,315,400,440,540]
 const choir=[0,1,4,7,11,16]
+export const crownGoals=[0,1,5,12,20] as const
 export function eligibleGrave(g:Grave,h:Vec,s:Stage,mercy:boolean){
   return s>0 && dist2(g,h)<=reach[s]**2 && (mercy || (!beast(g) || s>=4) && (!g.name || s>=3))
 }
+
+// The preview and manual cast must agree about named graves and the rank limit.
+export function riteTargets(graves:readonly Grave[],h:Vec,s:Stage,mercy:boolean){
+  return graves.filter(g=>eligibleGrave(g,h,s,mercy))
+    .sort((a,b)=>Number(!!b.name)-Number(!!a.name) || Number(beast(b))-Number(beast(a)) ||
+      dist2(h,a)-dist2(h,b)).slice(0,choir[s])
+}
+export const riteCooldown=(stage:Stage)=>stage>=4?300:130
+export const riteHealing=(count:number)=>({hero:36*count,troop:15*count,undead:32*count})
 
 // Both paths spend the *same* bodies the enemy can steal. The town that
 // taught you mercy can shelter the very knights you raised on another road.
@@ -32,21 +43,23 @@ export class EternalCrown {
   readonly view:CrownView={stage:0,since:0,raised:0,freed:0,cooldown:0,nextLife:0}
   private struck=new WeakSet<Infantry|Mob>()
   private sworn=new Set<number>()
+  private firstRite=true
   constructor(private b:Basin,private dead:Unliving){}
   private get now(){return this.b.game.tick}
   private get hero(){return this.b.game.heroes[0]}
 
-  take(p:Vec){
+  take(p:Vec,origin:'king'|'bound'|'free'='king'){
     if(this.view.stage)return
+    this.dead.view.discovered=true
     this.dead.emit('bind',p,this.hero,0,60,54,true)
     this.grow()
     this.listen()
-    if(this.b.journey?.opening)this.b.journey.report({kind:'crown'})
+    if(this.b.journey?.opening)this.b.journey.report({kind:'crown',origin})
   }
 
   conquer(bell:Bell){
     if(!held(bell))return
-    this.take(bell)
+    this.take(bell,bell.state==='free'?'free':'bound')
     const v=this.view,free=bell.state==='free'
     v.sanctuary=bell.id
     if(!this.sworn.has(bell.id)){
@@ -62,12 +75,17 @@ export class EternalCrown {
     this.grow()
   }
 
+  // A flag can change hands on the lethal tick, before the next town update.
+  private holds(b:Bell){
+    return held(b) && (b.captain===undefined||b.captain===this.b.game.seatId) &&
+      (b.town<0 || !this.b.realms || this.b.realms.held(this.b.frontier!.towns[b.town])) &&
+      (b.town<0 || this.b.frontier!.towns[b.town].owner===0) &&
+      (b.wild===undefined || b.wild<0 || this.b.wilderness[b.wild].owner===0)
+  }
+
   private home(){
     const v=this.view,bells=this.dead.view.bells
-    // A flag can change hands on the lethal tick, before the next town update.
-    const safe=(b:Bell)=>held(b) && (b.town<0 || this.b.frontier!.towns[b.town].owner===0) &&
-      (b.wild===undefined || b.wild<0 || this.b.wilderness[b.wild].owner===0)
-    const bell=bells.find(b=>b.id===v.sanctuary && safe(b)) ?? bells.find(safe)
+    const bell=bells.find(b=>b.id===v.sanctuary && this.holds(b)) ?? bells.find(b=>this.holds(b))
     v.sanctuary=bell?.id
     return bell
   }
@@ -75,7 +93,7 @@ export class EternalCrown {
   private grow(){
     const v=this.view,n=v.raised+v.freed
     // Whisperer, Gravekeeper, Soulbinder, Deathlord, Immortal Sovereign.
-    const next=n>=20 && this.home()?5:n>=12?4:n>=5?3:n?2:1
+    const next=n>=crownGoals[4] && this.home()?5:n>=crownGoals[3]?4:n>=crownGoals[2]?3:n>=crownGoals[1]?2:1
     if(next<=v.stage)return
     v.stage=next
     v.since=this.now
@@ -110,7 +128,7 @@ export class EternalCrown {
   }
 
   private finishRite(){
-    this.view.cooldown=this.now+(this.view.stage>=4?300:130)
+    this.view.cooldown=this.now+riteCooldown(this.view.stage)
     this.grow()
     this.listen()
   }
@@ -128,11 +146,9 @@ export class EternalCrown {
   private invoke(mercy:boolean,assist?:{graves:Grave[];limit:number}){
     const h=this.hero,v=this.view,s=v.stage
     if(!this.ready)return false
-    const graves=(assist?.graves??this.dead.view.graves).filter(g=>eligibleGrave(g,h,s,mercy) &&
-      (!assist || g.claimed===undefined))
+    const graves=assist?assist.graves.filter(g=>eligibleGrave(g,h,s,mercy) && g.claimed===undefined):
+      riteTargets(this.dead.view.graves,h,s,mercy)
     const limit=Math.min(choir[s],assist?.limit??Infinity)
-    if(!assist)graves.sort((a,b)=>Number(!!b.name)-Number(!!a.name) || Number(beast(b))-Number(beast(a)) ||
-      dist2(h,a)-dist2(h,b))
     let count=0,knighted=false
     for(const grave of graves){
       if(mercy){
@@ -160,6 +176,10 @@ export class EternalCrown {
       v.raised+=count
       this.dead.emit('call',h,h,0,45,reach[s],true)
     }
+    if(count && this.firstRite){
+      this.firstRite=false
+      this.b.journey?.report({kind:'firstRite',mercy,assisted:!!assist,count})
+    }
     if(s>=4 && !assist){
       const dir=h.dir
       v.wall={x:h.x+84*Math.cos(dir),y:h.y+84*Math.sin(dir),dir,until:this.now+240}
@@ -173,15 +193,18 @@ export class EternalCrown {
   // to protect. A mixed company can recover together under the same ward.
   private sanctify(count:number){
     const b=this.b,h=this.hero,s=this.view.stage,r=reach[s]
-    healHero(h,36*count)
+    const heal=riteHealing(count)
+    healHero(h,heal.hero)
     b.fight.warn('ward',0,h,h,r,4,0)
     this.dead.emit('ward',h,h,0,84,r,true)
     b.game.army.nearby(h,r,u=>{
-      u.hp=Math.min(TYPES[u.kind].hp,u.hp+15*count)
+      if(b.realms&&!b.realms.mine(u))return
+      u.hp=Math.min(TYPES[u.kind].hp,u.hp+heal.troop)
       if(s>=2)b.journey!.grove.cover(u)
     },0)
     for(const a of this.dead.view.allies){
-      if(a.hp && dist2(h,a)<=r*r)a.hp=Math.min(a.max,a.hp+32*count)
+      if(b.realms&&a.undead.captain!==b.game.seatId)continue
+      if(a.hp && dist2(h,a)<=r*r)a.hp=Math.min(a.max,a.hp+heal.undead)
     }
     if(s<3)return
     for(const m of this.dead.hostiles){
@@ -234,7 +257,10 @@ export class EternalCrown {
     if(h.side || h.hp>0 || h.slot>=0 || v.stage<5 || this.now<v.nextLife)return false
     const bell=this.home()
     if(!bell)return false
-    const from=point(h),to=ground(this.b,{x:bell.x,y:bell.y+72})
+    const others=this.dead.view.bells.filter(b=>b!==bell && this.holds(b))
+    const to=adventureReturn(this.b,h,[bell,...others])
+    if(!to)return false
+    const from=point(h)
     this.dead.emit('return',from,to,0,78,142,true)
     Object.assign(h,to)
     h.invuln=3

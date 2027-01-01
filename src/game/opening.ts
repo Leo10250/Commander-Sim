@@ -1,3 +1,6 @@
+import { advanceQueue, type BuildQueue } from './buildQueue'
+import { advanceFarms } from './estates'
+import type { Estate } from './estateRules'
 import type { Basin } from './basin'
 import type { Kind } from './content'
 import type { HordeView } from './horde'
@@ -9,6 +12,8 @@ export type { Project, ProjectKind, TownOffer } from './townWorks'
 type Raid = HordeView['packs'][number] & { at: number }
 type Outcome = Extract<RoadEvent, {kind:'defense'}>['result']
 export type OpeningView = {
+  queue?: BuildQueue
+  estate?: Estate
   trialLead?: 'walking'|'gods'|'blades'
   town: number
   rest?: number
@@ -26,7 +31,9 @@ export type OpeningView = {
 export const volunteers = { tower: 'archer', barracks: 'shield', infirmary: 'healer' } as const
 
 export class Opening implements OpeningView {
+  declare queue?: BuildQueue
   trialLead?: OpeningView['trialLead']
+  estate?: Estate
   town = -1
   readonly construction: TownWorks
   get project(): Project | undefined { return this.works[0] }
@@ -49,14 +56,14 @@ export class Opening implements OpeningView {
   get ready() {
     const t = this.seat, h = this.b.game.heroes[0]
     const j=this.b.journey!
-    return !this.project && t?.owner === 0 && !t.danger && h.hp > 0 && !h.back &&
+    return !this.project && t?.owner === 0 && (!this.b.realms||this.b.realms.held(t)) && !t.danger && h.hp > 0 && !h.back &&
       !j.dragon.mounted && !j.walking.aboard && j.harvest.flight===undefined &&
       h.slot === -1 && dist2(t, h) < 215 ** 2
   }
   get view(): OpeningView {
     const { town, ready, project, raid, result, outcome, ended, reward } = this
     const rest = nearestRefuge(this.b, this.b.game.heroes[0])?.id
-    return { town, rest, ready, project, works:this.works, offers:this.offers, raid, result, outcome, ended, reward, trialLead:this.trialLead }
+    return { queue:this.queue, estate:this.estate, town, rest, ready, project, works:this.works, offers:this.offers, raid, result, outcome, ended, reward, trialLead:this.trialLead }
   }
   build(kind: ProjectKind, town?: number) {
     // The field shortcut requires proximity. Town orders target a specific
@@ -83,6 +90,7 @@ export class Opening implements OpeningView {
   }
 
   advance() {
+    if(this.estate)advanceFarms(this.b,this.estate)
     const p = this.project
     if (!p) {
       this.town = this.b.journey!.seat
@@ -90,6 +98,7 @@ export class Opening implements OpeningView {
     }
     const t = this.seat
     this.contribution += this.construction.advance()
+    if(this.queue)advanceQueue(this.b,this.queue)
     if (p.paused !== undefined) {
       if (!this.result) {
         this.result = 'lost'

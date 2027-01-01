@@ -1,6 +1,7 @@
 import type { Basin } from './basin'
 import type { MountainPass } from './mountainPass'
 import { packForPass, supplyBlocked } from './armySupport'
+import { passTraining } from './passGear'
 import { makePassTroop, type PassBattle } from './passBattle'
 import { PASS_ROAD, SITES, type PassSupport } from './passRegion'
 import { TYPES, machine } from './content'
@@ -89,7 +90,7 @@ function arrive(b:Basin,s:MountainPass,c:PassSupport){
     const u=b.units(0)[q.slot]
     if(!u.hp||u.serial!==q.serial||s.lineup!.some(r=>r.slot===u.slot))return false
     s.lineup!.push({slot:u.slot,serial:u.serial,kind:u.kind,town:c.town,field:false,guard:true})
-    p.troops.push(makePassTroop({slot:u.slot,kind:u.kind,hp:u.hp,max:Math.max(u.hp,TYPES[u.kind].hp)}, {x:q.x,y:q.y}))
+    p.troops.push(makePassTroop({slot:u.slot,kind:u.kind,hp:u.hp,max:Math.max(u.hp,TYPES[u.kind].hp),...passTraining(b,u)}, {x:q.x,y:q.y}))
     return true
   })
   p.effects.push({kind:'heal',x:c.x,y:c.y,to:{x:c.x,y:c.y},at:p.tick,until:p.tick+54,radius:140,enemy:false})

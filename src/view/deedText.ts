@@ -4,6 +4,9 @@ import { say } from '../i18n'
 
 export function deedName(source: DeedSource) {
   switch(source) {
+    case 'quest': return say('Quest complete','完成任务')
+    case 'battle': return say('Four foes defeated','击败 4 名敌人')
+    case 'cache': return say('Treasure found','开启宝箱')
     case 'roadRescue': return say('Road rescue','救援旅人')
     case 'tradeRun': return say('Trade route protected','护送商队')
     case 'stronghold': return say('Stronghold cleared','清剿据点')

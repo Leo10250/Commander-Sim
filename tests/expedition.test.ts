@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { field } from './fixture'
-import { CAMPS, SIDES, dist2, foe, neutral, type Side } from '../src/game/model'
+import { CAMPS, SIDES, TILT, dist2, foe, homeSign, neutral, type Side } from '../src/game/model'
 import { activity } from '../src/game/activity'
-import { economicPoint, makeSites, online } from '../src/game/map'
-import { TYPES, type Site, type Assignment } from '../src/game/content'
+import { economicPoint, makeSites, online, SITE_RADIUS } from '../src/game/map'
+import { ECONOMY, TYPES, type Site, type Assignment } from '../src/game/content'
 import { validBasin } from '../src/game/validate'
 import { Memory } from '../src/game/memory'
 import { cleanInput, packSeats, unpack } from '../src/game/wire'
@@ -12,31 +12,40 @@ import { legalPayload } from '../src/game/delivery'
 import { destination, reviewGoal, sendSquad } from '../src/game/squads'
 
 const at = (p: { x: number; y: number }) => ({ x: p.x, y: p.y })
-const screen = (p: { x: number; y: number }) => ({ ox: 80 - p.x, oy: 0, z: 1, width: 160, height: 2000 })
+const screen = (p: { x: number; y: number }) => ({ ox: 80 - p.x, oy: 80 - p.y * TILT, z: 1, width: 160, height: 160 })
+const wagonSeed = 92 // Both camps have a wagon at 8 + side, on opposite banks.
+const marketSeed = 3
 
-test('intro always offers a mirrored wagon pair without changing the battlefield or ordinary seed variety', () => {
+test('intro preserves existing wagons and adds one per side to wagonless maps without moving any site', () => {
+  const counts = new Set<number>()
   for (let seed = 0; seed < 240; seed++) {
     const a = makeSites(seed)
     const b = makeSites(seed, true)
-    const pair = b.filter((v) => v.name === 'wagon')
-    assert.equal(pair.length, 2)
-    assert.equal(pair[0].x + pair[1].x, 3320)
-    assert.equal(pair[0].y, pair[1].y)
+    const count = a.filter((p) => p.name === 'wagon').length
+    counts.add(count)
     assert.deepEqual(b.map(at), a.map(at))
     assert.equal(b.length, 10)
-    if (a.some((v) => v.name === 'wagon')) assert.deepEqual(a, b)
+    if (count) assert.deepEqual(a, b)
+    else {
+      assert.deepEqual(b.slice(0, 6), a.slice(0, 6))
+      for (const s of SIDES) {
+        const pair = [6 + s, 8 + s]
+        assert.equal(pair.filter((i) => b[i].name === 'wagon').length, 1)
+        for (const i of pair) {
+          if (b[i].name === 'wagon') assert.ok(['mine', 'smithy', 'den'].includes(a[i].name))
+          else assert.deepEqual(b[i], a[i])
+        }
+      }
+    }
   }
-  assert.equal(
-    makeSites(0).some((p) => p.name === 'wagon'),
-    false,
-  )
+  assert.deepEqual(counts, new Set([0, 1, 2]))
 })
 
 for (const s of SIDES) {
   test(
     'one family, actual living beneficiaries, owner-independent receipt and private preview · ' + s,
     () => {
-      const { b, game } = field(40, {}, undefined, 127)
+      const { b, game } = field(40, {}, undefined, wagonSeed)
       const t = b.teams[s],
         e = foe(s),
         i = 8 + s,
@@ -87,6 +96,9 @@ for (const s of SIDES) {
       m.record(after[e], e, screen(CAMPS[e]))
       assert(!m.known.has('wagon'))
       m.record(after[e], e, screen(p))
+      assert(!m.known.has('wagon'))
+      Object.assign(game.heroes[e], at(p))
+      m.record(unpack(packSeats(game)[e]), e, screen(p))
       assert(m.known.has('wagon'))
       const own = new Memory()
       own.record(after[s], s, screen(CAMPS[s]))
@@ -110,7 +122,7 @@ for (const s of SIDES) {
   )
 
   test('disputed last frame, party capture with no riders, occupation and market fallback · ' + s, () => {
-    const { game, b, tick } = field(40, {}, undefined, 127)
+    const { game, b, tick } = field(40, {}, undefined, wagonSeed)
     b.creatures = []
     const t = b.teams[s],
       i = 8 + s,
@@ -135,7 +147,7 @@ for (const s of SIDES) {
     assert.equal(p.rescue?.fought, false)
     assert.equal(t.renown, 3)
     assert(dist2(h, p) > 500 ** 2)
-    const market = field(40, {}, undefined, 0)
+    const market = field(40, {}, undefined, marketSeed)
     const v = market.b.teams[s]
     market.b.land['occupy'](s + 4, s)
     assert(!v.household)
@@ -162,10 +174,10 @@ function paid(s: Side, withRecovery = true) {
   b.creatures = []
   const t = b.teams[s],
     site = b.sites[s],
-    post = economicPoint(site, s, false, 0)
+    post = economicPoint(site, ECONOMY.indexOf('training'), false, s)
   site.owner = s
   t.rally = s
-  const barracks = b.land.add(s, s, 'barracks', post, true)
+  const training = b.land.add(s, s, 'training', post, true)
   if (!withRecovery) {
     // Historical staging policy, same buildings, contact, wave and fighters.
     b.waveDestination = (side, v = b.rallyPoint(side)) =>
@@ -191,13 +203,13 @@ function paid(s: Side, withRecovery = true) {
       positions: lost.filter((u) => u.hp).map(at),
     }
   }
-  return { ...f, site, t, barracks, spend }
+  return { ...f, site, t, training, spend }
 }
 
 for (const s of SIDES) {
   test('safe village, sustained danger, rerouted wave, return, fresh alarm · ' + s, () => {
     for (const change of [false, true]) {
-      const { game, b, t, site, barracks, spend, tick } = paid(s, change)
+      const { game, b, t, site, training, spend, tick } = paid(s, change)
       tick(6)
       assert.equal(activity(site.evacuation, game.tick), 'productive')
       const e = game.heroes[foe(s)]
@@ -207,7 +219,7 @@ for (const s of SIDES) {
       assert.equal(b.waveDestination(s), undefined)
       tick(132)
       assert.equal(activity(site.evacuation, game.tick), 'disrupted')
-      assert(online(barracks))
+      assert(online(training))
       assert.equal(t.supply.active, 1)
       Object.assign(e, at(CAMPS[foe(s)]))
       tick(24)
@@ -224,7 +236,7 @@ for (const s of SIDES) {
         assert(first.positions.every((v) => dist2(v, CAMPS[s]) < 210 ** 2))
         const pair = packSeats(game).map(unpack)
         for (const seat of pair) assert.deepEqual(seat.basin!.teams[s].supply.detour, t.supply.detour)
-      } else assert.equal(first.positions.filter((v) => dist2(v, site) < 150 ** 2).length, 3)
+      } else assert.equal(first.positions.filter((v) => dist2(v, training) < 100 ** 2).length, 3)
       tick(now + 720 - game.tick)
       assert.equal(activity(site.evacuation, game.tick), 'returning')
       tick(178)
@@ -234,9 +246,9 @@ for (const s of SIDES) {
       assert.equal(b.waveDestination(s), site)
       assert.equal(spend(2).cost, 2)
       assert.equal(t.supply.forward, 2)
-      b.land.hit(barracks, 1, foe(s))
+      b.land.hit(training, 1, foe(s))
       assert.equal(activity(site.evacuation, game.tick), 'evacuating')
-      assert(online(barracks))
+      assert(online(training))
       b.land['occupy'](s, foe(s))
       assert.equal(t.rally, -1)
       assert.equal(site.evacuation, undefined)
@@ -305,7 +317,7 @@ for (const s of SIDES) {
 }
 
 test('forged or inconsistent receipts and deadlines fail frame validation', () => {
-  const { b, game } = field(40, {}, undefined, 127)
+  const { b, game } = field(40, {}, undefined, wagonSeed)
   b.land['occupy'](8, 0)
   const frame = packSeats(game).map(unpack)[0]
   const view = frame.basin!
@@ -365,7 +377,7 @@ test('forged or inconsistent receipts and deadlines fail frame validation', () =
 for (const s of SIDES)
   for (const mode of ['hold', 'evade', 'interrupt', 'kill', 'changed body', 'replacement', 'parry', 'locked']) {
     test('wagon guard warns one body, then ' + mode + ' · ' + s, () => {
-      const { game, b, tick } = field(40, {}, undefined, 127)
+      const { game, b, tick } = field(40, {}, undefined, wagonSeed)
       const i = 8 + s,
         site = b.sites[i],
         h = game.heroes[s],
@@ -428,7 +440,7 @@ for (const side of SIDES) {
         f.tick(6)
         Object.assign(hostile, at(f.site))
         f.tick(180)
-        Object.assign(hostile, { x: f.site.x + (side ? dx : -dx), y: f.site.y - 56 })
+        Object.assign(hostile, { x: f.site.x - homeSign(side) * dx, y: f.site.y - 56 })
         f.tick(12)
         const { cost, admitted } = f.spend(4)
         assert.equal(cost, 4)
@@ -449,7 +461,7 @@ for (const side of SIDES) {
     t.rally = side
     b.creatures = []
     tick(12)
-    Object.assign(mob, { x: p.x + (side ? -158 : 158), y: p.y })
+    Object.assign(mob, { x: p.x + homeSign(side) * 158, y: p.y })
     b.creatures = [mob]
     assert(b.supply.clear(side, p))
     for (const u of b.units(side).slice(0, 4)) {
@@ -466,17 +478,34 @@ for (const side of SIDES) {
     assert.equal(t.supply.detour?.recovery, false)
   })
 }
-for (const seed of [1, 3]) {
+for (const seed of [81, 202]) {
   test('practice can send a detachment against sentries but respects an opposing force · ' + seed, () => {
     for (const rival of ['empty', 'hero', 'soldiers']) {
-      const { b, hero, rival: commander, tick, game, left, red } = field(40, {}, undefined, seed)
-      const i = b.sites.findIndex((p) => p.name === 'wagon' && p.x > 1660)
+      const { b, hero, rival: commander, tick, game, left, right, red } = field(40, {}, undefined, seed)
+      const i = b.sites.findIndex((p) => p.name === 'wagon')
       const cart = b.sites[i]
+      assert(cart && !b.survey[1].live(cart))
+      game.tick = 23 * 60
+      tick(12)
+      // Let the commander issue its opening works and recon orders. Only
+      // the scout sees the wagon, outside the guards' capture ring.
+      for (let n = 0; n < 5 && !red.squads[1]?.scout; n++) {
+        const prep = neutral()
+        b.practice.order(prep)
+        assert.notEqual(prep.dispatch && prep.dispatch !== true && prep.dispatch.review?.site, i)
+        b.command(commander, prep, 0)
+        if (!red.squads[1]?.scout) tick(24)
+      }
+      assert(red.squads[1]?.scout)
+      const scout = right.find((u) => u.group === 2)!
+      Object.assign(scout, { x: cart.x, y: cart.y + 245 })
       if (rival === 'hero') Object.assign(hero, at(cart))
       if (rival === 'soldiers') for (const u of left.slice(0, 6)) Object.assign(u, at(cart))
-      game.tick = 23 * 60
-      tick(6)
+      tick(24)
+      assert(b.survey[1].live(cart))
       assert(cart.guarded && cart.contested)
+      assert.equal(dist2(hero, cart) < SITE_RADIUS ** 2, rival === 'hero')
+      assert.deepEqual(cart.inside, [rival === 'soldiers' ? 6 : 0, 0])
       const cmd = neutral()
       b.practice.order(cmd)
       if (rival !== 'empty') {
@@ -486,10 +515,11 @@ for (const seed of [1, 3]) {
       assert(cmd.dispatch && cmd.dispatch !== true)
       assert.equal(cmd.dispatch.review?.site, i)
       assert.equal(cmd.dispatch.review?.mission, 'capture')
+      assert.equal(cmd.dispatch.share, 15)
       assert(legalPayload(cmd, cleanInput(cmd), 1))
       b.command(commander, cmd, 0)
-      assert.equal(red.squads[0]?.left, 6)
-      tick(18 * 60)
+      assert.equal(red.squads[0]?.left, 4)
+      for (let seconds = 0; seconds < 40 && !cart.rescue; seconds++) tick(60)
       assert.equal(cart.rescue?.side, 1)
       assert.equal(cart.rescue?.riders.length, 2)
       assert.equal(cart.rescue?.fought, false)
@@ -503,7 +533,7 @@ test('practice breaks off expansion for an alarm at an owned village without rea
   site.owner = 1
   red.rally = 1
   Object.assign(hero, at(site))
-  Object.assign(rival, at(b.sites[5]))
+  Object.assign(rival, at(CAMPS[1]))
   tick(12)
   assert.equal(red.signals.risk, -1)
   assert(site.evacuation && !site.evacuation.clear)

@@ -37,7 +37,7 @@ const arrow=[
 
 // The hoist is fixed to the carriage rail. Only the fly end ripples, so
 // the chest and status device retain their silhouettes even at low zoom.
-function weave(g:Brush,wave:number){
+function weave(g:Brush,wave:number,reversed:boolean){
   const {edge,silk,fold}=cloth.offer
   rect(g,ink,-1,-4,3,33)
   rect(g,gold,0,-3,1,31)
@@ -56,20 +56,23 @@ function weave(g:Brush,wave:number){
     rect(g,fold,x,y+16,1,2)
   }
   stamp(g,chest,4,5,palette)
+  // Mirror just the question mark back when the cloth flies to the left.
+  if(reversed){g.translate(38+question[0].length,0);g.scale(-1,1)}
   stamp(g,question,19,6+Math.round(wave*.4),palette)
 }
 
 // Paint at native resolution before scaling to avoid seams between threads.
 const cells=new Map<number,HTMLCanvasElement>()
 export function offerFlag(g:Brush,t:number){
-  const wave=Math.round(2*Math.sin(t*.095))
-  let flag=cells.get(wave)
+  const wave=Math.round(2*Math.sin(t*.095)),reversed=g.getTransform().a<0
+  const key=wave+(reversed?5:0)
+  let flag=cells.get(key)
   if(!flag){
     const tile=canvas(38,34)
     tile.translate(2,5)
-    weave(tile,wave)
+    weave(tile,wave,reversed)
     flag=tile.canvas
-    cells.set(wave,flag)
+    cells.set(key,flag)
   }
   g.drawImage(flag,-2,-5)
 }
@@ -80,13 +83,13 @@ export const hitchLift=(dir:number)=>clamp(-Math.sin(dir)/.85,-1,1)
 
 // The banner is drawn above ground effects, at a fixed pixel size. Only
 // the pointer tracks the wagon's exact x when the ribbon meets the edge.
-export function cargoAnchor(cue:EscortCue,p:Vec,hero:Vec,z:number){
+export function cargoAnchor(cue:EscortCue,p:Vec,hero:Vec,z:number,playerFlag=false){
   if(p.x<48||p.x>innerWidth-48||p.y<18||p.y>innerHeight-12)return
   const cart=cue.target
   let height=40,feet=7
   if('tier' in cart){
     const lift=hitchLift(cart.dir)
-    height=Math.max(cart.tier>=2?51:37,lift*(cart.tier===3?122:76))
+    height=Math.max(playerFlag?80:cart.tier>=2?51:37,lift*(cart.tier===3?122:76))
     feet=Math.max(feet,-lift*(cart.tier===3?58:44))
   }
   // Leave room for the health strips of thieves grappling at the hitch.

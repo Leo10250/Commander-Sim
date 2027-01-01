@@ -1,4 +1,5 @@
 import type { Basin } from './basin'
+import { enemyHeroes, enemyKingdom, enemyTroops, kingdomOf, rivalBuilding } from './kingdomCombat'
 import { LEGEND_COOLDOWN, TYPES, type Legacy, type Legend } from './content'
 import { CRY_DURATION, CRY_RADIUS, ECHO_DELAY, SIEGE_DELAY } from './combinations'
 import { contact, WALL_FACE } from './rampart'
@@ -22,6 +23,7 @@ function warCry(b: Basin, s: Side, first: boolean) {
   const h = b.game.heroes[s]
   if (!h.hp || h.back) return
   for (const u of b.units(s)) {
+    if (b.realms && !s && !b.realms.mine(u)) continue
     if (!u.hp || u.recovering || u.duty || dist2(u, h) > CRY_RADIUS ** 2) continue
     u.inspiredUntil = Math.max(u.inspiredUntil ?? 0, b.game.tick + 30)
     if (u.wait > 0 && !b.fight.locked(u)) u.wait = first ? Math.min(u.wait, 0.12) : Math.max(0, u.wait - 0.24)
@@ -31,7 +33,8 @@ function warCry(b: Basin, s: Side, first: boolean) {
 // Keep the promised sanctuary even when artillery has filled every zone slot.
 // Using the existing ward check also protects bitten troops before they turn.
 export function dawnShield(b: Basin, side: Side, at: Vec) {
-  const l = b.teams[side].legend
+  const captain = kingdomOf(b, at)
+  const l = (captain === undefined ? b.teams[side] : b.realms!.team(captain)).legend
   return (
     !!l &&
     l.id === 'phoenix' &&
@@ -44,10 +47,9 @@ export function dawnShield(b: Basin, side: Side, at: Vec) {
 // Choose a real hostile position once. Troops can leave the storm or be
 // pulled into it after release. No aim packet or subsequent tracking is needed.
 function stormCenter(b: Basin, s: Side) {
-  const h = b.game.heroes[s],
-    enemy = foe(s)
+  const h = b.game.heroes[s]
   const radius = LEGEND_RADIUS.storm
-  const targets = [...b.units(enemy), b.game.heroes[enemy], ...b.creatures].filter(
+  const targets = [...enemyTroops(b, h), ...enemyHeroes(b, h), ...b.creatures].filter(
     (v) => v.hp > 0 && dist2(v, h) <= (330 + radius) ** 2,
   )
   let best = 0,
@@ -69,19 +71,18 @@ function stormCenter(b: Basin, s: Side) {
 // stays fixed even if the commander moves, dies or takes over a soldier.
 function strike(b: Basin, s: Side, l: Legacy, barrage = false) {
   const enemy = foe(s),
-    defender = b.game.heroes[enemy],
     caster = b.game.heroes[s]
   const power = DAMAGE[barrage ? 'barrage' : l.id]
   const origin = { x: l.x, y: l.y, side: s }
   const inside = (v: Vec) => dist2(l, v) <= LEGEND_RADIUS[l.id] ** 2
   let drained = 0
-  if (defender.hp && inside(defender)) {
+  for (const defender of enemyHeroes(b, caster)) if (defender.hp && inside(defender)) {
     const before = defender.hp
     b.game.hitHero(defender, origin, power.hero, !barrage && l.id === 'phoenix' ? 26 : 0, 'special')
     drained += before - defender.hp
     if (!defender.hp && !defender.back) b.gain(s)
   }
-  for (const u of b.units(enemy)) {
+  for (const u of enemyTroops(b, caster)) {
     if (!u.hp || !inside(u)) continue
     const before = u.hp
     if (b.fight.hurt(u, power.soldier, origin)) {
@@ -102,10 +103,11 @@ function strike(b: Basin, s: Side, l: Legacy, barrage = false) {
   if (barrage) {
     // Resolve a delayed shell on the original marked ground. Hit walls at
     // their nearest segment and leave camp vulnerability to the siege rules.
+    const rival = enemyKingdom(b, caster)
     for (const post of b.buildings) {
-      if (!post.hp || post.vacant || post.owner !== enemy) continue
+      if (!post.hp || post.vacant || (post.owner !== enemy && !rivalBuilding(b, post, rival))) continue
       const half = post.span === undefined ? buildingRadius(post.kind) : WALL_FACE
-      if (dist2(l, contact(post, l)) <= (LEGEND_RADIUS[l.id] + half) ** 2) b.land.hit(post, 185, s, origin)
+      if (dist2(l, contact(post, l)) <= (LEGEND_RADIUS[l.id] + half) ** 2) b.land.hit(post, 185, s, origin, rival)
     }
   }
   return Math.floor(drained)
@@ -127,6 +129,7 @@ function pulse(b: Basin, s: Side, l: Legacy, first: boolean) {
   // health from enemies to restore any friendly fighter.
   for (const u of b.units(s)) {
     if (budget < 1) break
+    if (b.realms && !s && !b.realms.mine(u)) continue
     if (!u.hp || u.hp >= TYPES[u.kind].hp || dist2(u, l) > range) continue
     const gain = Math.min(TYPES[u.kind].hp - u.hp, Math.floor(budget), dawn ? (first ? 22 : 5) : 7)
     u.hp += gain
@@ -156,24 +159,31 @@ export function castLegend(b: Basin, s: Side): boolean {
 }
 
 export function tickLegend(b: Basin) {
+  for (const s of SIDES) tickSide(b, s)
+  const guestCast = b.realms?.team(1).legend?.cast
+  // War Cry outlasts even the longest spell. Skip switching the entire
+  // kingdom back in once the guest has no lingering effects.
+  if (guestCast && b.game.tick - guestCast < CRY_DURATION)
+    b.game.asCaptain(1, () => tickSide(b, 0))
+}
+
+function tickSide(b: Basin, s: Side) {
   // The controller can cast on odd frames. Basin updates on even frames, so
   // round elapsed time down to a complete 30 Hz simulation step.
-  for (const s of SIDES) {
-    const l = b.teams[s].legend
-    if (!l?.cast) continue
-    const elapsed = (b.game.tick - l.cast) & ~1
-    if (elapsed <= 0) continue
-    if (l.family === 'industry' && elapsed === SIEGE_DELAY) {
-      b.game.emit('siege', s, l)
-      strike(b, s, l, true)
-    }
-    if (l.family === 'arcane' && elapsed === ECHO_DELAY) {
-      b.game.emit('siege', s, l)
-      pulse(b, s, l, true)
-    }
-    if (l.family === 'savage' && elapsed < CRY_DURATION && elapsed % 30 === 0) warCry(b, s, false)
-    if (l.id === 'frost') continue
-    const interval = l.id === 'phoenix' ? 60 : 30
-    if (elapsed <= 60 * LEGEND_DURATION[l.id] && elapsed % interval === 0) pulse(b, s, l, false)
+  const l = b.teams[s].legend
+  if (!l?.cast) return
+  const elapsed = (b.game.tick - l.cast) & ~1
+  if (elapsed <= 0) return
+  if (l.family === 'industry' && elapsed === SIEGE_DELAY) {
+    b.game.emit('siege', s, l)
+    strike(b, s, l, true)
   }
+  if (l.family === 'arcane' && elapsed === ECHO_DELAY) {
+    b.game.emit('siege', s, l)
+    pulse(b, s, l, true)
+  }
+  if (l.family === 'savage' && elapsed < CRY_DURATION && elapsed % 30 === 0) warCry(b, s, false)
+  if (l.id === 'frost') return
+  const interval = l.id === 'phoenix' ? 60 : 30
+  if (elapsed <= 60 * LEGEND_DURATION[l.id] && elapsed % interval === 0) pulse(b, s, l, false)
 }

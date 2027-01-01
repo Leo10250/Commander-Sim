@@ -1,7 +1,7 @@
 import { HERO_HP, type Fighter } from './model'
 
 export const healthCap = (mastery: number) => 320 + 40 * mastery
-export const staminaCap = (mastery: number) => mastery >= 2 ? 125 : 100
+export const staminaCap = (mastery: number) => 100 + 25 * Math.floor((mastery + 1) / 3)
 
 export const maxHealth = (h: Fighter) => h.growth === undefined ? HERO_HP : healthCap(h.growth)
 export const maxStamina = (h: Fighter) => h.growth === undefined || h.slot >= 0 ? 100 : staminaCap(h.growth)

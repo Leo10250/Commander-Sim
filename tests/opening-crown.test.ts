@@ -4,6 +4,8 @@ import { Battle } from '../src/game/battle'
 import { chroniclePrompt } from '../src/game/chronicle'
 import { defaultPlan } from '../src/game/content'
 import type { Kin } from '../src/game/diaspora'
+import { baseLimit } from '../src/game/muster'
+import { maxHealth } from '../src/game/vitals'
 import { pack, unpackSolo } from '../src/game/wire'
 import { fieldActions } from '../src/view/fieldActions'
 
@@ -23,6 +25,7 @@ test('A battlefield restores the horn once and leaves the dead for a separate, e
   for (let i = 0; i < 5; i++) dead.remember(h, 'pike')
   j.chronicle.advance()
   const history = j.chronicle.view
+  b.teams[0].horn=0
   assert.equal(chroniclePrompt(history, h, !!j.opening), 'salvage')
   assert.ok(actions().some(a => a.id === 'history:salvage'))
   assert.ok(!actions().some(a => a.id.startsWith('rite:')))
@@ -154,4 +157,100 @@ test('Allied callers choose a reachable grave and spend the same cooldown as the
   assert.deepEqual(graves, [named])
   assert.equal(c.view.raised, 1)
   assert.ok(c.view.cooldown > g.tick)
+})
+
+test('Even the only available rite previews a named loss and can be declined without spending it',()=>{
+  const {g,h,c,dead,graves}=road()
+  c.take(h)
+  const captain=dead.remember(h,'pike',{name:'Rowan',side:0})
+  const offers=()=>fieldActions(unpackSolo(pack(g))).filter(a=>a.message?.type==='rite')
+  const [only,...others]=offers()
+  assert.equal(others.length,0)
+  assert.equal(only.id,'rite:crown:true')
+  assert.equal(only.confirm,only.label)
+  assert.match(only.context!,/Rowan.*III/)
+  assert.match(only.context!,/Esc/)
+  assert.deepEqual(graves,[captain])
+  const recruit=dead.remember(h,'pike')
+  const [raise,release]=offers()
+  assert.equal(raise.id,'rite:crown:false')
+  assert.equal(release.id,'rite:crown:true')
+  assert.doesNotMatch(raise.context!,/Rowan/)
+  assert.match(release.context!,/Rowan/)
+  assert.equal(c.view.cooldown,0)
+  assert.ok(dead.rite(false,'crown'))
+  assert.equal(dead.view.allies[0].undead.memory?.id,recruit.id)
+  assert.deepEqual(graves,[captain])
+  assert.equal(offers().length,0)
+})
+
+test('Bell previews show both rewards, keep the target and cost nothing until one is chosen',()=>{
+  for(const free of [true,false]){
+    const {g,b,h,c,dead,allies,j}=road()
+    const town=b.frontier!.towns[1],bell=dead.parish.bell(town,town.id)
+    bell.state='black'
+    bell.known=true
+    Object.assign(h,{x:town.x,y:town.y})
+    const before=town.population
+    const frame=unpackSolo(pack(g))
+    const choices=fieldActions(frame).filter(a=>a.message?.type==='rite')
+    assert.equal(choices.length,2)
+    for(const [i,a] of choices.entries()){
+      assert.deepEqual(a.message,{type:'rite',round:g.round,expect:bell.id,mercy:!!i})
+      assert.equal(a.confirm,a.label)
+      assert.match(a.context!,/Esc/)
+      assert.match(a.detail!,i?/\+5/:/\+1/)
+    }
+    const team=frame.basin!.teams[0]
+    team.muster!.entered=baseLimit(team.era)
+    const freed=()=>fieldActions(frame).find(a=>a.id==='rite:'+bell.id+':true')!
+    assert.match(freed().detail!,/Roster full|已满/)
+    frame.basin!.journey!.afterlife!.bells.find(q=>q.id===bell.id)!.town=-1
+    assert.doesNotMatch(freed().detail!,/Population|人口/)
+    assert.equal(c.view.stage,0)
+    assert.equal(town.population,before)
+    assert.ok(dead.rite(free,bell.id))
+    assert.equal(dead.rite(!free,bell.id),false)
+    assert.equal(town.population,before+(free?5:1))
+    assert.equal(allies.length,free?0:4)
+    assert.equal(c.view.freed+c.view.raised,3)
+    assert.ok(j.schools.includes(free?'warder':'graveKnight'))
+  }
+})
+
+test('Full horn hides and preserves a one-time refill, and a partial refill shows the R effect',()=>{
+  const {g,h,j,b,dead}=road()
+  for(let i=0;i<5;i++)dead.remember(h,'pike')
+  j.chronicle.advance()
+  const salvage=()=>fieldActions(unpackSolo(pack(g))).find(a=>a.id==='history:salvage')!
+  b.teams[0].horn=100
+  assert.equal(salvage(),undefined)
+  assert.equal(j.chronicle.use(),false)
+  assert.equal(j.history.sites[0].searched,undefined)
+  b.teams[0].horn=32
+  assert.match(salvage().label,/Refill the horn|补满号角/)
+  assert.equal(salvage().confirm,undefined)
+  assert.match(salvage().detail!,/32% → 100%.*R.*6/)
+})
+
+test('The healing preview respects missing HP and the rank limit, then switches to wall-only orders',()=>{
+  const {g,h,c,dead,graves}=road()
+  c.take(h)
+  c.view.stage=2
+  h.hp=maxHealth(h)-7
+  for(let i=0;i<6;i++)dead.remember(h,'pike')
+  const offers=()=>fieldActions(unpackSolo(pack(g))).filter(a=>a.message?.type==='rite')
+  const release=offers()[1]
+  assert.match(release.detail!,/\+7.*\+60.*\+128/)
+  assert.match(release.context!,/4.*2\.2/)
+  assert.ok(dead.rite(true,'crown'))
+  assert.equal(h.hp,maxHealth(h))
+  assert.equal(graves.length,2)
+  graves.length=0
+  c.view.stage=4
+  g.tick=c.view.cooldown
+  const orders=offers()
+  assert.equal(orders.length,2)
+  assert.ok(orders.every(a=>a.remote && a.detail?.includes('4') && a.context?.includes('5')))
+  assert.ok(orders.every(a=>!a.context?.includes('+')))
 })

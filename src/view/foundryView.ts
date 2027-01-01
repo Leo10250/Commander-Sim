@@ -8,6 +8,8 @@ import { drawFoundry, drawGuardian } from './foundryArt'
 import { passGearFX } from './passGearArt'
 import { aura, companion, drawPass, effect, figure, warning } from './passArt'
 import type { Brush } from './art'
+import { localSeat, playerColor } from './playerColors'
+import { heroPin } from './mapPlayers'
 
 export const foundryName=()=>say('Beneath the Mountain','群山之下')
 export const keeper=()=>say('The Crucible Warden','熔炉守卫')
@@ -92,7 +94,7 @@ const names=()=>({
   entrance:say('Stairs · Army','阶梯 · 军队'),pump:say('Coolant pump','冷却水泵'),chain:say('Armor chain','护甲锁链'),
   gate:say('North gate','北门'),guardian:keeper(),lift:say('Lift','升降梯'),hub:say('Junction','岔路口')
 })
-export function mapFloor(g:Brush,r:PassBattle,width:number,x=0,y=0){
+export function mapFloor(g:Brush,f:Frame,r:PassBattle,width:number,x=0,y=0){
   const big=width>235,scale=width/3460
   const a=r.foundry!
   g.save()
@@ -127,11 +129,12 @@ export function mapFloor(g:Brush,r:PassBattle,width:number,x=0,y=0){
       g.fillText(labels[k],v.x*scale,v.y*scale-13)
     }
   }
-  for(const u of r.troops)if(u.hp)dot(u,'#5ffbea',big?4:2)
-  dot(r.hero,'white',big?6:4)
+  const own=playerColor(localSeat(f)).base
+  for(const u of r.troops)if(u.hp)dot(u,u.local?'#5ffbea':own,big?4:2)
+  heroPin(g,r.hero.x*scale,r.hero.y*scale,own,big?7:4)
   g.restore()
 }
-export function floorLabels(g:Brush,r:PassBattle,z:number,w:number,h:number,label:(g:Brush,x:number,y:number,line:string,ink:string)=>void){
+export function floorLabels(g:Brush,frame:Frame,r:PassBattle,z:number,w:number,h:number,label:(g:Brush,x:number,y:number,line:string,ink:string)=>void){
   const f=r.foundry!,labels=names()
   for(const k of ['entrance','gate','pump','chain','guardian','lift'] as const){
     if(k==='guardian'&&(r.boss.active||f.ember)||k==='gate'&&(f.pump||f.chain)||k==='lift'&&!f.ember)continue
@@ -141,7 +144,7 @@ export function floorLabels(g:Brush,r:PassBattle,z:number,w:number,h:number,labe
     label(g,Math.round(x),Math.round(y),labels[k]+(done?' ✓':''),done?'#8deed7':'#ffdc80')
   }
   const width=Math.min(168,w*.16,h*.22)
-  mapFloor(g,r,width,w-width-18,h-width*.885-54)
+  mapFloor(g,frame,r,width,w-width-18,h-width*.885-54)
 }
 
 // Render the actual paused or live battlefield, including the captain.
@@ -157,7 +160,7 @@ export function watchCamera(canvas:HTMLCanvasElement,s:MountainPass,f:Frame,redu
   g.save()
   g.scale(scale,scale)
   g.translate(-view.x,-view.y)
-  drawPass(g,p,view,reduced?0:p.tick/60,f.basin!.teams[0],undefined,true)
+  drawPass(g,p,view,reduced?0:p.tick/60,f.basin!.teams[0],undefined,true,f)
   if(u){
     g.beginPath()
     g.arc(u.x,u.y-10,29,0,Math.PI*2)

@@ -3,11 +3,12 @@ import type { Basin } from './basin'
 import type { Site, TeamView } from './content'
 import { generation, seniority } from './doctrine'
 import { SITE_RADIUS, keyVillage } from './map'
+import { siteYield } from './siteYield'
 import { dist2, type Side } from './model'
 
 export const riderLimit = (cohort: number) => Math.min(6, Math.ceil(cohort * 0.05))
 
-// A wagon is a public, one-use site. Only the candidate list is seat-private.
+// A wagon's rescue is public and happens only once. Candidates stay private.
 // The recipient survives occupation. Do not use a capture count or rescue
 // total as a receipt (the latter includes saves from the infected).
 export class Expeditions {
@@ -67,10 +68,20 @@ export class Expeditions {
       t = this.b.teams[s]
     if (!site.spent || site.rescue || site.owner !== s || (site.name !== 'wagon' && site.name !== 'smithy'))
       return
-    const { group, kind, nearby, veteran } = this.select(s, site, this.volunteers(s))
+    if (site.name === 'smithy' && (this.b.teams.some(team => team.siteYields?.[i]?.refit) ||
+        this.b.realms?.team(this.b.game.seatId ? 0 : 1).siteYields?.[i]?.refit)) return
+    const eligible = this.volunteers(s)
+    const { group, kind, nearby, veteran } = this.select(s, site, eligible)
     for (const u of group) this.b.train(u, kind)
     for (const team of this.b.teams) if (team.candidates) delete team.candidates[i]
-    if (site.name !== 'wagon') return
+    if (site.name === 'smithy') {
+      siteYield(t, i).refit = {
+        at: this.b.game.tick,
+        count: group.length,
+        already: !group.length && eligible.length && eligible.every(u => u.kind === 'shield') ? true : undefined,
+      }
+      return
+    }
     site.rescue = {
       side: s,
       at: this.b.game.tick,

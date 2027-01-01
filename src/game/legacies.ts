@@ -67,16 +67,18 @@ export class Legacies {
     const b = this.b,
       h = b.game.heroes[s],
       k = LEGEND_TROOP[id]
-    let total = 0,
+    let total = 0, ground = 0,
       current = 0
     for (const u of b.units(s)) {
+      if (!s && b.realms && !b.realms.mine(u)) continue
       if (!u.hp && !(h.hp && u.slot === h.slot)) continue
       total++
+      if (!TYPES[u.kind].air) ground++
       if (u.kind === k) current++
     }
     let missing = Math.round(total / 5) - current
     if (missing <= 0) return
-    if (TYPES[k].air) missing = Math.min(missing, b.onGround(s) - 1)
+    if (TYPES[k].air) missing = Math.min(missing, (!s && b.realms ? ground : b.onGround(s)) - 1)
     if (missing <= 0) return
     const pool = b
       .units(s)

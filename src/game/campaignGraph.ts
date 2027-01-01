@@ -1,3 +1,4 @@
+import type { LegacyLayout } from './campaignV1'
 import { Conquest } from './conquest'
 import { Empire } from './empire'
 import { Gatekeeper } from './giants'
@@ -57,7 +58,7 @@ export class CampaignGraph {
   private ids=new WeakMap<object,number>()
   private anchors=0
 
-  constructor(seed:object,targets?:object[]){
+  constructor(seed:object,targets?:object[],legacy?:LegacyLayout){
     const queue=targets??[]
     const add=(x:unknown)=>{
       if(reference(x)&&!this.ids.has(x)){
@@ -68,7 +69,10 @@ export class CampaignGraph {
     add(seed)
     for(const item of queue){
       if(item instanceof Map||item instanceof Set)item.forEach((v,k)=>{add(k);add(v)})
-      else if(!ArrayBuffer.isView(item))for(const k of fields(item))add(Reflect.get(item,k))
+      else if(!ArrayBuffer.isView(item))for(const k of fields(item)){
+        if(legacy)legacy.visit(item,k,add)
+        else add(Reflect.get(item,k))
+      }
     }
     this.anchors=queue.length
   }
@@ -126,9 +130,9 @@ export class CampaignGraph {
     return {anchors:this.anchors,rows}
   }
 
-  static restore<T extends object>(seed:T,data:Graph):T{
+  static restore<T extends object>(seed:T,data:Graph,legacy?:LegacyLayout):T{
     const anchors:object[]=[]
-    new CampaignGraph(seed,anchors)
+    new CampaignGraph(seed,anchors,legacy)
     if(anchors.length!==data.anchors||data.rows[0]?.[0]!==0)throw new Error('Incompatible campaign layout')
     const used=new Set<number>()
     const all=data.rows.map(([anchor,kind,values])=>{
@@ -139,7 +143,8 @@ export class CampaignGraph {
       return target
     })
     const decode=(v:Value)=>{
-      if(!Array.isArray(v))return v
+      if(v===null||typeof v==='boolean'||typeof v==='string'||Number.isFinite(v))return v
+      if(!Array.isArray(v)||v.length!==1)throw new Error('Invalid campaign value')
       const id=v[0]
       if(!Number.isInteger(id)||id< -special.length||id>=all.length)throw new Error('Invalid reference')
       return id<0?special[-id-1]:all[id]
@@ -161,18 +166,20 @@ export class CampaignGraph {
       }else{
         const keys=new Set<string>()
         for(let i=0;i<values.length;i+=2){
-          const key=values[i]
+          let key=values[i]
           if(typeof key!=='string'||key==='__proto__'||key==='prototype'||key==='constructor')
             throw new Error('Invalid property')
+          if(legacy)key=legacy.key(target,key)
           keys.add(key)
           const value=decode(values[i+1])
           if((!Object.hasOwn(target,key)||!Object.is(Reflect.get(target,key),value))&&!Reflect.set(target,key,value))
             throw new Error('Cannot restore campaign field')
         }
         // Absent optional flags are significant (e.g. a recalled captain).
-        for(const k of fields(target))if(!keys.has(k))Reflect.deleteProperty(target,k)
+        for(const k of fields(target))if(!keys.has(k)&&!legacy?.keep(target,k))Reflect.deleteProperty(target,k)
       }
     }
+    legacy?.finish()
     return seed
   }
 }

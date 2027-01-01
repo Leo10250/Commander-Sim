@@ -4,6 +4,8 @@ import { edgeOf } from '../game/rampart'
 import type { Family, Structure, Zone } from '../game/content'
 import { colors, lights, oval, rect, type Brush } from './art'
 import { npc } from './npcArt'
+import { postSeat } from './playerColors'
+import { drapery } from './townFlags'
 
 const ink = '#201b33',
   gold = '#ffbd46',
@@ -108,9 +110,11 @@ export function crown(
   progress: number,
   clock: number,
   quiet: boolean,
+  seat?: Side,
 ) {
-  const team = colors[side],
-    shine = lights[side]
+  const trim = seat === undefined ? undefined : drapery(seat)
+  const team = trim?.base ?? colors[side],
+    shine = trim?.light ?? lights[side]
   const box = (x: number, y: number, w: number, h: number, c: string) => rect(g, c, x, y, w, h)
   const wind = progress < releaseAt ? ease(progress / releaseAt) : 0
   const life = (progress - releaseAt) / (1 - releaseAt)
@@ -518,7 +522,7 @@ export function siegeArt(
   // Smooth the space between simulation snapshots. Bound interpolation to
   // two ticks so pausing or a delayed packet cannot show a future impact.
   const sub = quiet ? 0 : clamp((now - h.received) * 0.06, 0, 2)
-  for (const p of v.buildings) {
+  for (const [index,p] of v.buildings.entries()) {
     if (p.vacant || !armedPost(p)) continue
     const team = v.teams[p.owner],
       height = deck(p, team.era)
@@ -535,7 +539,7 @@ export function siegeArt(
     if (f.heroes.some((h) => h.hp && Math.abs(h.x - p.x) < 37 && Math.abs((h.y - p.y) * TILT + height) < 37))
       g.globalAlpha *= 0.4
     g.scale(mountScale, mountScale)
-    crown(g, p.owner, family, team.era, facing, a, quiet ? 0 : f.tick + sub, quiet)
+    crown(g, p.owner, family, team.era, facing, a, quiet ? 0 : f.tick + sub, quiet, f.partner ? postSeat(v,index) : undefined)
     g.restore()
     if (z) flight(g, path, family, a, quiet, p.owner===me)
   }

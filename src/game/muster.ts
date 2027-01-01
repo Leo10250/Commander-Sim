@@ -10,6 +10,10 @@ export const OPENING = 40
 export const FOUNDERS = 16
 export const FIRST_LIMIT = 250
 export const GROWTH_SLOTS = 300
+// Era III can already use 30 paid positions. Reserve them for the whole
+// campaign so no veteran can collide with a later first enlistment.
+export const CAMPAIGN_LIMIT = GROWTH_SLOTS - 30
+export const firstLimit = (m?: MusterView) => m?.expanded ? CAMPAIGN_LIMIT : FIRST_LIMIT
 export const FIRST_BATCH = 3
 export const FIRST_REDUCED = 2
 export const FIRST_PERIOD = 900
@@ -21,8 +25,15 @@ const standardLevy = { batch:FIRST_BATCH, reduced:FIRST_REDUCED, prepare:PREPARE
 export const campLevy = (campaign=false) => campaign ? campaignLevy : standardLevy
 const LIMITS = [OPENING, 80, 150, FIRST_LIMIT] as const
 export const baseLimit = (era: number): number => LIMITS[era]
+export function rosterLimit(era: number, m?: MusterView, separate = false) {
+  const limit = era === 3 ? firstLimit(m) : FIRST_LIMIT
+  if (separate) return Math.min(baseLimit(era), limit / 2)
+  return era === 3 ? limit : baseLimit(era)
+}
 
 export type MusterView = {
+  /** Only new campaigns use the shifted boundary. Existing saves keep all IDs. */
+  expanded?: true
   /** High-water mark of first lives, including the opening. */
   entered: number
   paid: number
@@ -55,7 +66,7 @@ export const initialMuster = (): MusterView => ({
 })
 
 export function musterDue(m: MusterView, tick: number, campaign=false) {
-  if (!m.opened || m.entered === FIRST_LIMIT) return 0
+  if (!m.opened || m.entered === firstLimit(m)) return 0
   const { period } = campLevy(campaign)
   return (period - ((tick - m.opened) % period)) / 60
 }
@@ -63,19 +74,19 @@ export function musterDue(m: MusterView, tick: number, campaign=false) {
 /** Called once per host tick, after current ownership and combat have settled.
  * A missed beat keeps its queue, never a debt of additional arrivals. */
 export function prepareBatch(m: MusterView, era: number, tick: number, campaign=false) {
-  if (m.entered === FIRST_LIMIT) return false
+  if (m.entered === firstLimit(m)) return false
   if (!m.opened) m.opened = tick
   const elapsed = tick - m.opened
   const { batch, prepare, period } = campLevy(campaign)
   if (!elapsed || elapsed % prepare) return false
-  if (m.staged < batch && m.entered + m.staged < baseLimit(era)) m.staged++
+  if (m.staged < batch && m.entered + m.staged < rosterLimit(era, m)) m.staged++
   return m.staged > 0 && elapsed % period === 0
 }
 
 /** Base slots that have never arrived belong exclusively to the first stream.
  * Losing training never evicts a living soldier, even a high-numbered one. */
-export const paidSlot = (slot: number, entered: number, bonus: number) =>
-  slot >= 0 && slot < GROWTH_SLOTS && (slot < entered || (slot >= FIRST_LIMIT && slot < FIRST_LIMIT + bonus))
+export const paidSlot = (slot: number, entered: number, bonus: number, m?: MusterView) =>
+  slot >= 0 && slot < GROWTH_SLOTS && (slot < entered || (slot >= firstLimit(m) && slot < firstLimit(m) + bonus))
 
 export class MusterOffice {
   private waveAt = [0, 0]
@@ -85,12 +96,12 @@ export class MusterOffice {
   // of reserves. A downed companion's slot stays theirs until they recover.
   wildRecruit(origin: Vec, kind: Kind, index: number) {
     const b = this.b, t = b.teams[0], m = t.muster!, roster = b.units(0)
-    const hero = b.game.heroes[0], cap = b.fieldLimit(0), base = baseLimit(t.era)
+    const hero = b.game.heroes[0], cap = b.fieldLimit(0), base = rosterLimit(t.era, m)
     const wounded = b.frontier?.view.fellowship?.filter(c => !roster[c.index].hp && c.index !== hero.slot).length ?? 0
     if (b.game.army.count(hero) + wounded >= cap) return
     const first = m.entered < base
     const u = first ? roster[m.entered] : roster.find(v =>
-      !v.hp && v.slot !== hero.slot && !b.companion(v) && paidSlot(v.slot, m.entered, cap - base))
+      !v.hp && v.slot !== hero.slot && !b.companion(v) && paidSlot(v.slot, m.entered, cap - base, m))
     if (!u || u.hp || (first && u.serial)) return
 
     // Start on alternating sides of the entrance and fan out around
@@ -112,6 +123,7 @@ export class MusterOffice {
         m.paid++
         b.arrive(u, 0, p)
       }
+      if (b.game.partner) u.captain = b.game.claimant(origin)
       b.train(u, kind)
       return u
     }
@@ -145,6 +157,7 @@ export class MusterOffice {
       m.entered++
       m.staged--
       this.b.enlist(unit, point)
+      if (!s && this.b.game.partner) unit.captain = unit.slot % 2 ? 1 : 0
       if(!s)this.b.journey?.banners?.post(unit,-1)
     }
     return points.length
@@ -156,14 +169,14 @@ export class MusterOffice {
   private vacancies(s: Side, m: MusterView, space: number, wave?: { waiting: Infantry[]; reserved: Vec[]; ready: number }) {
     const { tick, heroes } = this.b.game
     const t = this.b.teams[s]
-    const bonus = t.cap - baseLimit(t.era)
+    const bonus = t.cap - rosterLimit(t.era, m)
     let open = 0,
       ready = 0,
       recent = 0
     m.recoverAt = 0
     for (const u of this.b.units(s)) {
       if (u.hp || u.slot === heroes[s].slot) continue
-      if (!paidSlot(u.slot, m.entered, bonus)) {
+      if (!paidSlot(u.slot, m.entered, bonus, m)) {
         if (u.serial && (u.vacantUntil ?? 0) > tick) recent++
         continue
       }
@@ -209,6 +222,7 @@ export class MusterOffice {
         army.reserves[s]--
         m.paid++
         this.b.arrive(u, index, point)
+        if (!s && this.b.game.partner) u.captain ??= u.slot % 2 ? 1 : 0
         if(!s)this.b.journey?.banners?.post(u,-1)
       }
       sent = pads.length

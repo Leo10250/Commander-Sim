@@ -6,6 +6,7 @@ import { defaultPlan } from '../src/game/content'
 import { Button, dist2, neutral } from '../src/game/model'
 import { deployTrial, type ArmyTrial } from '../src/game/warTrial'
 import { pack, unpackSolo } from '../src/game/wire'
+import { trainingTarget } from '../src/game/workshop'
 
 function field(id?:ArmyTrial){
   const g=new Battle(40,1,{seed:351,growth:true,adventure:true,plans:[defaultPlan(),defaultPlan()]},true)
@@ -16,54 +17,33 @@ function field(id?:ArmyTrial){
   return {g,b,j,h,v,w,towns,step,horn}
 }
 
-test('Independent masters travel before discovery. An earned relic sends one new teacher',()=>{
+test('An earned relic does not send an instructor or reveal the rival garrison',()=>{
   const {v,j,step}=field()
-  const pilots=v.wagons.find(a=>a.craft==='alien')!
   assert.ok(v.houses.some(q=>q.unit==='skyaxe'&&!q.known))
-  step(160)
-  assert.ok(!j.discoveries.includes('army'))
-  assert.ok(v.houses.some(q=>q.town===pilots.to&&q.routes?.some(r=>r.wagon===pilots.id)))
-  j.forgotten.shrines.find(s=>s.kind==='storm')!.earned=160
+  j.forgotten.shrines.find(s=>s.kind==='storm')!.earned=1
   step(36)
-  assert.equal(v.wagons.filter(a=>a.craft==='storm').length,1)
+  assert.ok(!j.discoveries.includes('army'))
+  assert.equal('wagons' in v,false)
 })
 
-test('A rescue can change destination. A ruined cart never teaches a town',()=>{
-  const {v,w,j,h,towns,step}=field('road')
-  const cart=v.wagons.find(a=>a.known)!
-  w.act(false)
-  assert.equal(cart.hp,130)
+test('The road trial opens at a staffed forge with no escort command',()=>{
+  const {v,w}=field('road')
+  const q=v.houses.find(q=>q.unit==='ironwolf')!
+  assert.ok(q.known&&q.established)
   w.act(true)
-  assert.ok(cart.guided)
-  const t=towns.find(t=>t.site===0)!
-  Object.assign(h,{x:t.x,y:t.y})
-  w.act(true)
-  assert.equal(cart.to,t.id)
-  assert.ok(!cart.guided)
-  assert.ok(!w.house(t.id))
-  Object.assign(cart,{x:t.x+32,y:t.y})
-  step(26)
-  assert.ok(w.house(t.id)?.routes?.some(r=>r.wagon===cart.id))
-  assert.ok(!v.wagons.includes(cart))
-  const lost=w.send({x:h.x-228,y:h.y},'stone',t.id)!
-  lost.hp=1
-  j.unliving.spawn('ghoul',lost,0)
-  step(8)
-  assert.ok(!v.wagons.includes(lost))
-  assert.ok(!w.house(t.id)?.crafts.includes('stone'))
+  assert.equal(q.made,0)
+  assert.equal('wagons' in v,false)
 })
 
-test('The storm caravan changes the workshop while both Ironwolves keep their lives and skills',()=>{
-  const {v,w,b,step}=field('wolves')
+test('A direct training switch keeps both Ironwolves and the existing Thunder rider intact',()=>{
+  const {v,w,b}=field('wolves')
   const old=v.members.filter(k=>k.kind==='ironwolf')
   assert.equal(old.length,2)
+  assert.ok(v.members.some(k=>k.kind==='thunder'&&k.side===0))
   const q=w.house(old[0].town)!
-  w.act(false)
-  step(190)
+  w.act(false,trainingTarget(q,'thunder'))
   assert.equal(q.unit,'thunder')
-  assert.ok(!q.established&&q.taught?.includes('ironwolf'))
-  step(390)
-  assert.ok(q.established&&v.members.some(k=>k.side===0&&k.kind==='thunder'))
+  assert.ok(q.established&&q.taught?.includes('ironwolf'))
   for(const k of old){
     const u=b.units(0)[k.soldier!]
     assert.ok(u.hp&&u.serial===k.serial&&w.member(u)===k&&k.kind==='ironwolf')
@@ -130,12 +110,7 @@ test('Nearby specialists assist each other between horn calls. Twelve answer as 
   assert.ok(g.tick>strike.at+strike.wind&&count()<before)
 })
 
-test('The engineer can be diverted. Left alone, the real riders leave the garrison under one captain',()=>{
-  const first=field('witness')
-  first.w.act(true)
-  assert.ok(first.v.wagons.some(a=>a.craft==='machine'&&a.guided))
-  first.step(746)
-  assert.ok(!first.v.houses.some(q=>q.expedition))
+test('The real riders leave the garrison under one captain',()=>{
   const {w,v,step,towns,b,h}=field('witness')
   const q=v.houses.find(q=>q.unit==='skyaxe')!,t=towns[q.town]
   const rider=w.garrison(t)[0]
@@ -193,8 +168,6 @@ test('The seventh and eighth discoveries still reach the journal',()=>{
 
 test('A free forge produces an actual Warden before conquest. Only a challenge makes it hostile',()=>{
   const {b,w,v,j,h,towns,step}=field()
-  // In this world refugees teach the western forge wolf craft at tick
-  // 420, before its first stone guard leaves the workshop.
   const t=towns.find(t=>t.site===5)!
   w.receive(t,'stone')
   step(452)

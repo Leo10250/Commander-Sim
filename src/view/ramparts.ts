@@ -6,6 +6,8 @@ import { BANK } from '../game/atlas'
 import { FIELD, MID, TILT, clamp, type Frame, type Side, type Vec } from '../game/model'
 import { canvas, colors, lights, rect, random, type Brush } from './art'
 import { roads } from './basinTerrain'
+import { postSeat } from './playerColors'
+import { drapery, flagKey, kingdomBanner, playerPennant } from './townFlags'
 
 function wallPalette(age: number, family: Family | null) {
   if (family === 'arcane') return ['#201d40', '#3b306e', '#8d84c5', '#d6e6fa', '#68fff5']
@@ -39,6 +41,7 @@ function bake(
   lift: number,
   phase: Condition,
   legend?: Legend,
+  banner?: ReturnType<typeof kingdomBanner>,
 ) {
   const w = Math.ceil(Math.abs(edge.b.x - edge.a.x) / 4) + 21
   const h = Math.ceil((Math.abs(edge.b.y - edge.a.y) * TILT) / 4) + 51
@@ -46,6 +49,7 @@ function bake(
     r = random(89321 + edge.index)
   g.translate(w, h)
   const tint = legend && materials[legend]
+  const trim = banner && drapery(banner.dye.seat)
   const [ink, dark, mid, top, bright] = tint ? ['#20162e',tint.d,tint.m,tint.h,tint.a] : wallPalette(age, family)
   const height = [10, 14, 17, 20][age]
   const bone = family === 'savage',
@@ -140,7 +144,7 @@ function bake(
     if (edge.gate) {
       tile(x - 6, cap + 1, 12, 3, ink)
       tile(x - 6, cap + 1, 12, 1, bright)
-      if (i % 2 === 0) tile(x - 2, cap + 4, 4, 4, colors[s])
+      if (i % 2 === 0) tile(x - 2, cap + 4, 4, 4, trim?.base ?? colors[s])
     }
     if (cut) {
       tile(x, cap + 1, 2, 4, ink)
@@ -189,8 +193,8 @@ function bake(
       tile(x - 7, y - h - 3, 15, 3, top)
       tile(x - 5, y - h - 3, 11, 1, bright)
       tile(x - 4, y - h + 2, 9, h - 3, dark)
-      tile(x - 3, y - h + 2, 7, h - 5, colors[s])
-      gem(x, y - h + 6, 3, lights[s])
+      tile(x - 3, y - h + 2, 7, h - 5, trim?.base ?? colors[s])
+      gem(x, y - h + 6, 3, trim?.light ?? lights[s])
       if (rune) {
         gem(x, y - h - 7, 7, ink)
         gem(x, y - h - 7, 5, bright)
@@ -201,10 +205,17 @@ function bake(
         tile(x - 4, y - h - 5, 9, 2, bright)
       }
       if (edge.gate) {
-        tile(x, y - h - 16, 1, 14, ink)
-        tile(x + 1, y - h - 16, 11, 7, ink)
-        tile(x + 1, y - h - 15, 10, 5, colors[s])
-        tile(x + 1, y - h - 15, 8, 1, lights[s])
+        if (banner) {
+          tile(x - 1, y - h - 22, 3, 18, ink)
+          tile(x, y - h - 21, 1, 17, '#daab56')
+          tile(x - 1, y - h - 23, 3, 3, '#ffdf87')
+          playerPennant(g, x + 2, y - h - 19, banner.dye.seat, 16, 10, 0, banner.shared, banner.design)
+        } else {
+          tile(x, y - h - 16, 1, 14, ink)
+          tile(x + 1, y - h - 16, 11, 7, ink)
+          tile(x + 1, y - h - 15, 10, 5, colors[s])
+          tile(x + 1, y - h - 15, 8, 1, lights[s])
+        }
         tile(x - 5, y - h + 1, 11, 3, ally ? '#7dffc4' : '#ff9854')
       }
     }
@@ -278,7 +289,7 @@ export class Ramparts extends Container {
       sprite.position.set(Math.round(x), Math.round(y))
       sprite.scale.set(z * 2)
     }
-    const draw = (p: Structure, e: Section, condition: Condition) => {
+    const draw = (p: Structure, e: Section, condition: Condition, index: number) => {
       const x = ox + e.x * z,
         y = oy + e.y * TILT * z,
         range = (e.len * 0.5 + 62) * z
@@ -293,10 +304,12 @@ export class Ramparts extends Container {
           : 0
       const age = t.era
       const family = t.phase ? t.primary : null
-      const key = [p.site, p.owner, e.index, age, family, t.legend?.id, ally, lift, condition].join('/')
+      const banner = kingdomBanner(v!.journey,postSeat(v!,index))
+      const key = [p.site, p.owner, e.index, e.b.x-e.a.x, e.b.y-e.a.y, age, family, t.legend?.id, ally, lift, condition,
+        banner?.dye.seat, banner?.shared].join('/') + (e.gate ? flagKey(banner?.design) : '')
       let tex = this.art.get(key)
       if (!tex) {
-        tex = bake(e, age, family, p.owner, ally, lift, condition, t.legend?.id)
+        tex = bake(e, age, family, p.owner, ally, lift, condition, t.legend?.id, banner)
         this.art.set(key, tex)
       }
       place(tex, x, y, condition === 'scaffold' ? 0.83 : 1)
@@ -311,7 +324,7 @@ export class Ramparts extends Container {
     // and would otherwise hide its banner, badge and repair patch.
     if (v) {
       for (let pass = 0; pass < 2; pass++) {
-        for (const p of v.buildings) {
+        for (const [index,p] of v.buildings.entries()) {
           if (p.vacant || p.span === undefined || (p.kind === 'gate') !== (pass === 1)) continue
           const e = edgeOf(p)!
           const condition = state(p)
@@ -320,8 +333,8 @@ export class Ramparts extends Container {
             p.progress < 1 &&
             !v.buildings.some((a) => !a.vacant && a.span && a.site === p.site && a.owner === p.owner)
           ) {
-            for (const edge of layout(p.site, p.owner)!.edges) draw(p, edge, condition)
-          } else draw(p, e, condition)
+            for (const edge of layout(p.site, p.owner)!.edges) draw(p, edge, condition, index)
+          } else draw(p, e, condition, index)
         }
       }
     }

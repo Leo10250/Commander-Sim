@@ -168,7 +168,7 @@
   min-height: 0;
   min-width: 0;
   touch-action: none;
-  cursor: crosshair;
+  cursor: var(--field-pointer);
   display: block;
   outline: none;
 }
@@ -184,6 +184,12 @@
   padding: 6px 3px;
   color: #daebf6;
 }
+.chart-key > span:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  white-space: nowrap;
+}
 .chart-key b {
   display: inline-block;
   width: 12px;
@@ -191,17 +197,18 @@
   margin-left: 1em;
   flex-shrink: 0;
 }
-.chart-key b:first-child {
-  margin-left: 0;
-}
-.chart-key [data-side='0'] {
-  background: #70caff;
-}
-.chart-key [data-side='1'] {
-  background: #ff897a;
+.chart-key .partner {
+  transform: rotate(45deg);
+  width: 10px;
+  height: 10px;
 }
 .chart-key .mine {
   clip-path: polygon(0 0, 100% 0, 68% 50%, 100% 100%, 0 100%);
+}
+.chart-key.duo .mine {
+  clip-path: none;
+  border-radius: 50%;
+  border: 2px solid #fff;
 }
 .chart-key .theirs {
   clip-path: polygon(0 0, 100% 50%, 0 100%);

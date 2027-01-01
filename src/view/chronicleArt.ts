@@ -19,10 +19,10 @@ export function chronicleHint(f:Frame){
     q.kind==='rally'?say('The last muster · ','最后的集结 · ')+q.count:q.kind==='cache'?
       say('The thief’s trail','劫匪的足迹'):say('A fallen company','覆灭的军团'),
     q.kind==='cache'?say('Follow the glowing tracks','沿着发光的足迹前进'):say('Horn ready','号角已就绪')]
-  const action=chroniclePrompt(v,h,!!f.basin?.journey?.opening)
+  const action=chroniclePrompt(v,h,!!f.basin?.journey?.opening,f.basin!.teams[0].horn)
   if(action==='cache')return [say('Burned cart','焚毁的马车'),say('F   Search the wreck','F   搜寻遗物')]
   if(action==='rally')return [say('The last muster','最后的集结'),say('F   Raise the banner · Rally the dead','F   举起残旗，召回阵亡者')]
-  if(action==='salvage')return [say('Remains of war','战场遗迹'),say('F   Recover the war horn','F   找回号角')]
+  if(action==='salvage')return [say('Remains of war','战场遗迹'),say('F   Refill the horn','F   补满号角')]
   const story=v.heard[0]
   if(story&&!story.chapter&&f.tick-story.heard<305&&story.source!=='field'){
     const title=story.source==='refugees'?say('Refugees','难民'):story.source==='trade'?say('Merchant','商人'):

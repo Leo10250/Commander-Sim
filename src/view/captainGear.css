@@ -1,0 +1,8 @@
+#armory .kit-recipients {
+  display:flex;flex:1 0 100%;flex-wrap:wrap;gap:6px;max-height:10em;
+  overflow:auto;overscroll-behavior:contain;scrollbar-color:#526b88 #0b1a30
+}
+#armory .kit-recipients button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#armory .kit-recipients small {font-size:.87em;color:#d4e8f6}
+#armory .kit-loan {flex-shrink:0}
+#armory .kit-loan [data-kit^=take-] {border-color:#74ceb9;color:#98f2d7}

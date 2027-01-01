@@ -38,6 +38,35 @@ export function sameGoal(expected: GoalReview, actual: GoalReview) {
     expected.raised === actual.raised
   )
 }
+
+// In an alliance soldiers can guard the other player's square. Only its
+// owner may use services like a ferry. In war the square is an attack goal.
+export function friendlySite(v: BasinView, s: Side, site: number, requireOwner = false) {
+  if (v.sites[site].owner !== s) return false
+  if (s) return true
+  if ('game' in v) {
+    const b = v as Basin
+    if (!b.realms || (!requireOwner && b.game.kingdoms !== 'war')) return true
+    const town = b.frontier!.towns.find(t => t.site === site)
+    return !town || b.realms.held(town)
+  }
+  const realms = v.journey?.realms
+  return !realms || (!requireOwner && realms.mode !== 'war') ||
+    !realms.otherTowns.some(i => v.frontier!.towns[i].site === site)
+}
+
+export function friendlyPost(v: BasinView, s: Side, index: number) {
+  const post = v.buildings[index]
+  if (post.owner !== s) return false
+  if (s) return true
+  if ('game' in v) {
+    const b = v as Basin
+    return b.game.kingdoms !== 'war' || b.realms?.buildingOwner(post) !== foe(b.game.seatId)
+  }
+  const realms = v.journey?.realms
+  return realms?.mode !== 'war' || !realms.otherPosts.includes(index)
+}
+
 export function destination(
   v: BasinView,
   s: Side,
@@ -57,10 +86,10 @@ export function destination(
     target = { mission, site, post, x: p.x, y: p.y }
   }
   for (const [i, p] of v.sites.entries())
-    if (!known || known(p)) consider(p, p.owner === s ? 'guard' : p.owner < 0 ? 'capture' : 'attack', 97, i)
+    if (!known || known(p)) consider(p, friendlySite(v, s, i) ? 'guard' : p.owner < 0 ? 'capture' : 'attack', 97, i)
   for (const [i, p] of v.buildings.entries()) {
     if (!p.hp || p.vacant) continue
-    const defend = p.owner === s
+    const defend = friendlyPost(v, s, i)
     consider(
       contact(p, pointer),
       defend ? 'guard' : fortification(p.kind) ? 'siege' : producer(p.kind) ? 'raid' : 'attack',
@@ -86,7 +115,7 @@ export function destination(
 }
 
 export function reserved(b: Basin, u: Infantry) {
-  const t = b.teams[u.side]
+  const t = b.realms?.teamFor(u) ?? b.teams[u.side]
   return !!(
     (!u.side && b.journey?.banners?.stationed(u)) ||
     u.duty ||
@@ -227,10 +256,17 @@ export function center(units: readonly Vec[], fallback: Vec): Vec {
 export function living(u: Infantry, h: Fighter): Infantry | Fighter | undefined {
   return u.hp ? u : h.slot === u.slot && h.hp ? h : undefined
 }
+
+// In separate kingdoms each ruler can have a squad 1, 2 and 3. Membership
+// belongs to the active kingdom even though both companies use blue slots.
+export function inSquad(b: Basin, u: Infantry, id: number) {
+  return u.group === id && (u.side === 1 || !b.realms || b.realms.mine(u))
+}
+
 export function membersOf(b: Basin, s: Side, id: number) {
   const members: Vec[] = []
   for (const u of b.units(s)) {
-    if (u.group !== id) continue
+    if (!inSquad(b, u, id)) continue
     const member = living(u, b.game.heroes[s])
     if (member) members.push(member)
   }

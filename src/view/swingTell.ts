@@ -58,7 +58,7 @@ function sector(spec:Shape,move:Move,beat:number,stroke:string,echo:boolean){
     }
     if(edge<bevel+1.2)return ink
     if(move==='heavy'&&edge<bevel+3.1&&angle<.88)return on?stroke:'#ff6a34'
-    return echo?'#bf103565':'#d10d2b58'
+    return echo?'#bf103513':'#d10d2b10'
   }
   for(let y=-center;y<=center;y++){
     let last='',start=-center
@@ -98,7 +98,7 @@ function emblem(g:Brush,key:Mark,x:number,y:number,scale:number,flash:boolean,ec
 export function bladeLane(g:Brush,length:number,width:number,t:number,left:number,returnFire=false,mark:Mark='sword',duel=true){
   const flash=duel&&left<PARRY, steel=flash?gold:left<=.3?hot:'#ff9271'
   const progress=Math.round(length*clamp(t,0,1))
-  rect(g,flash?'#ff9e253d':'#e10c3433',0,-width,length,2*width)
+  rect(g,flash?'#ff9e2515':'#e10c3410',0,-width,length,2*width)
   for(const side of [-1,1]){
     const y=side*width
     rect(g,ink+'aa',0,y-1,length,3)
@@ -133,8 +133,8 @@ export function swingTell(g:Brush,spec:Shape,move:Move,progress:number,left:numb
   g.drawImage(sector(spec,move,Math.min(12,Math.floor(t*13)),stroke,echo),-span/2,-span/2,span,span)
   const key=move==='bash'?'shield':move==='axe'||weapon==='axes'?'axe':
     weapon==='hammer'||weapon==='spear'?weapon:'sword'
-  const d=r*(.64+(reduced?0:.06*t))
-  const sizeIcon=Math.min(move==='light'?1.4:2.2,r/33)
+  const d=r*(.78+(reduced?0:.035*t))
+  const sizeIcon=Math.min(move==='light'?1.2:1.55,r/44)
   if(move==='bash'){
     // The target is usually right on the centreline. Keep the two
     // shields upright and clear of the target through either facing.

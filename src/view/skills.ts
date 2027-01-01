@@ -13,6 +13,7 @@ import {
   type Strike,
 } from '../game/model'
 import {
+  dashStats,
   splashBuilding,
   splashHero,
   splashTroop,
@@ -29,9 +30,10 @@ import {
   type Skill,
 } from '../game/skillRules'
 import { fieldHealth, healAmount } from '../game/vitals'
+import { dashCost, hornAid, hornHeal, parryHeal } from '../game/talents'
 import { attackShape, bodyAction } from '../game/weapons'
 import { activeTechnique } from '../game/map'
-import { starfallCount, STARFALL_REACH } from '../game/wilderness'
+import { localStarfall, STARFALL_REACH } from '../game/wilderness'
 import type { TeamView } from '../game/content'
 import type { PassBattle } from '../game/passBattle'
 import { t } from '../i18n'
@@ -50,6 +52,7 @@ import {
   timeLeft,
 } from './combatCard'
 import { combatArt, combatIcon } from './combatIcons'
+import { weaponIcon } from './heroWeapon'
 import { itemIcon } from './treasureArt'
 import { artifactIcon } from './ancient'
 import { description, itemName } from './treasureText'
@@ -58,9 +61,10 @@ import { BashPicker, bashName, bashRange, type SubmitStyle } from './bashStyle'
 
 function warDrum(f:Frame, side:Side) {
   const q=f.basin?.frontier?.horde
-  return side===0 && !!q?.stolen && q.mountain!==undefined
+  return side===0 && !!q?.stolen && !f.basin?.journey?.partnerDrum && q.mountain!==undefined
 }
 
+const touch = globalThis.matchMedia?.('(pointer:coarse)')
 const buttons: [Skill, string][] = [
   ['attack', 'J'],
   ['block', 'K'],
@@ -89,6 +93,7 @@ function label(id: Skill, h: Fighter, team?: TeamView) {
       return say('Horn', '号角')
     case 'rush':
       if (!h.back && team?.asset && team.assetSlot<0) {
+        if (team.spoils && team.spoils.length>1) return say('Rush','突进')+' ×'+team.spoils.length
         if (team.research.loaded==='earthbreak')return say('Quake','地裂')
         if (team.asset==='relic')return say('Spell','法术')
         if (team.asset==='device')return say('Ward','结界')
@@ -127,7 +132,7 @@ export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView,
   const extra = id === 'attack' && !!team && !h.back && team.rageUntil > tick
   const strike = primed(id, h, tick, team)
   const charging = id === 'horn' && team && team.horn < 100
-  const tired = id === 'dash' && !echo && h.stamina < STAMINA.dash
+  const tired = id === 'dash' && !echo && h.stamina < dashCost(h)
   const inUse =
     !absent &&
     (id === 'attack'
@@ -179,9 +184,9 @@ export function skillState(id: Skill, h: Fighter, tick: number, team?: TeamView,
     corner = '×2'
   } else if (tired || cd) {
     state = cd ? 'cooling' : 'tired'
-    if (tired) reason = say('Need ', '需要 ') + STAMINA.dash + say(' stamina', ' 点体力')
+    if (tired) reason = say('Need ', '需要 ') + dashCost(h) + say(' stamina', ' 点体力')
     else reason = primary ? reloadText(h) : say('Cooldown ', '冷却中 ') + ct(cd) + t('sec')
-    badge = !cd ? 'ϟ' + STAMINA.dash : primary ? timeLeft(cd) : ct(cd)
+    badge = !cd ? 'ϟ' + dashCost(h) : primary ? timeLeft(cd) : ct(cd)
   } else if (primary && h.failure) {
     reason = failedAction(h)
   } else if (charging) {
@@ -282,7 +287,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
       if (body && h.kind && body.attack !== 'melee') return bodyCard(h.kind, body)
       const ranged = shot(h)
       const blade=!s && !h.back ? f.basin?.journey?.hoard.worn.weapon : undefined
-      const name = h.back && h.kind ? t(h.kind) : gear ? join(blade?itemName(blade):t(gear.weapon), rank) : say('Duel', '单挑')
+      const name = h.back && h.kind ? t(h.kind) : gear ? join(blade?itemName(blade):t(gear.weapon), rank) : t('duel')
       const first = join(
         name,
         free(),
@@ -348,6 +353,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
         join(
           say('Parry during the first ', '起手招架窗口 ') + secs(PARRY),
           '+' + STAMINA.parry + ' ' + t('stamina'),
+          !!parryHeal(h) && '+' + parryHeal(h) + say(' HP',' 生命'),
         ),
         join(
           say('Parry cooldown ', '招架冷却 ') + secs(cd),
@@ -370,12 +376,12 @@ export function describe(id: Skill, f: Frame, s: Side) {
         join(reach(DASH), secs(rule.dodgeTime), say('Invulnerable ', '无敌 ') + secs(rule.evade)),
         level ? join(
           say('On landing', '落地时') + ' ' + dashPerk(spin ? 3 : 1),
-          say('Radius ', '半径 ') + bashRange(spin ? rule.whirlwindReach : rule.slashReach),
-          dm(spin ? rule.whirlwindPower : rule.slashPower),
+          say('Radius ', '半径 ') + bashRange(dashStats(h,!!spin).reach),
+          dm(dashStats(h,!!spin).power),
           say('65% vs heroes', '对统帅造成 65% 伤害'),
         ) : '',
         team && !h.back && canEcho(team) ? say('Press Space again within 1s for a free dash.', '1 秒内再按空格，免费二段冲刺。') : '',
-        join(STAMINA.dash + ' ' + t('stamina'), say('Cooldown ', '冷却 ') + secs(cd)),
+        join(dashCost(h) + ' ' + t('stamina'), say('Cooldown ', '冷却 ') + secs(cd)),
         specialty === 'assassin' ? join(t(specialty), say('Shorter cooldown', '冷却缩短')) : '',
         !!team ? say('Pass infantry. Solid walls stop the dodge.', '可穿过步兵，无法穿过实体城墙。') : '',
         !h.back ? riposteHint(team) : '',
@@ -450,6 +456,10 @@ export function describe(id: Skill, f: Frame, s: Side) {
             : say('First target or end of reach', '落在首个命中目标或攻击最远点')
       return [
         loot && join(loot, aim),
+        team?.spoils && team.spoils.length>1
+          ? say('Next in line · ','后续突进 · ')+team.spoils.slice(1,4).map(item=>t(item)).join(' → ')+
+            (team.spoils.length>4?' +'+(team.spoils.length-4):'')
+          : '',
         join(recharge, rank),
         loot ? join(say('Plus', '同时施放'), t('rush'), info('rush')) : info('rush'),
         wind(h, 'rush', team),
@@ -469,7 +479,7 @@ export function describe(id: Skill, f: Frame, s: Side) {
       ]
     }
     case 'horn': {
-      const count = starfallCount(f.basin?.wilderness, s)
+      const count = localStarfall(f.basin, s)
       const order=currentOrder(f,s)
       return team
         ? [
@@ -490,10 +500,11 @@ export function describe(id: Skill, f: Frame, s: Side) {
               say('Army attack interval −', '全军攻击间隔缩短 ') + pct(1 - hornInterval(team)),
               say('Movement unchanged', '移速不变'),
             ),
-            specialty === 'warlord'
+            hornHeal(h) ? say('Restore ','自身恢复 ') + hornHeal(h) + say(' HP',' 生命') : '',
+            specialty === 'warlord' || hornAid(h)
               ? join(
-                  t(specialty),
-                  say('Active regulars +', '未休整普通兵恢复 +') + rule.hornHeal,
+                  specialty === 'warlord' && t(specialty),
+                  say('Active regulars +', '未休整普通兵恢复 +') + (hornAid(h) + (specialty === 'warlord' ? rule.hornHeal : 0)),
                   say('Radius ', '半径 ') + rule.hornRadius,
                 )
               : '',
@@ -546,7 +557,13 @@ export class SkillBar {
     this.me = me
     // Dynamic cooldown text must not replace a button under a held pointer.
     this.box.innerHTML =
-      '<header></header><div class="bash-picker" hidden></div><div class="skill-copy"></div>'
+      `<nav class="skill-browse" aria-label="${t('inspectSkills')}">
+        <button type="button" data-browse="ArrowLeft" aria-label="${say('Previous skill','上个技能')}">‹</button>
+        <button type="button" data-browse="Escape">${say('Close','关闭')}</button>
+        <button type="button" data-browse="ArrowRight" aria-label="${say('Next skill','下个技能')}">›</button>
+      </nav><header></header><div class="bash-picker" hidden></div><div class="skill-copy"></div>`
+    for (const button of this.box.querySelectorAll<HTMLButtonElement>('[data-browse]'))
+      button.onclick = () => this.key(button.dataset.browse!)
     this.header = this.box.querySelector('header')!
     this.copy = this.box.querySelector('.skill-copy')!
     this.picker = new BashPicker(
@@ -564,7 +581,8 @@ export class SkillBar {
     this.toggle = root.querySelector('[data-act=inspect]')!
     this.toggle.onclick = () => this.key('KeyI')
     this.items = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-skill]'), (el, i) => {
-      el.onpointerenter = () => {
+      el.onpointerenter = (event) => {
+        if (event.pointerType === 'touch') return
         this.hover = i
         this.show()
       }
@@ -573,6 +591,7 @@ export class SkillBar {
         this.show()
       }
       el.onfocus = () => {
+        if (touch?.matches && !el.matches(':focus-visible')) return
         this.focus = i
         this.show()
       }
@@ -665,7 +684,7 @@ export class SkillBar {
     const loaded = id === 'rush' && team?.asset && team.assetSlot < 0 && !h.back
     const order=id==='horn'&&currentOrder(f,this.me)
     const heading = order?order.name:id === 'horn' && warDrum(f,this.me) ? say('War drum', '战鼓')
-      : id === 'horn' && starfallCount(f.basin?.wilderness, this.me)
+      : id === 'horn' && localStarfall(f.basin, this.me)
       ? say('Starfall Horn', '陨星号角')
       : loaded
       ? t(team.research.loaded ?? team.asset!)
@@ -690,7 +709,7 @@ export class SkillBar {
       : id === 'bash' && team && !h.back
         ? say('I to compare Bash styles', '按 I 比较盾击招式')
         : say('I to pin and browse · Esc to close', '按 I 固定并切换 · Esc 关闭')
-    const pointer = id === 'attack' ? say(' / Left-click', ' / 鼠标左键') : ''
+    const pointer = id === 'attack' && !touch?.matches ? say(' / Left-click', ' / 鼠标左键') : ''
     const header = `<strong><kbd>${keyName(key)}</kbd>${pointer} ${heading}</strong><em>${status.reason}</em>${kit}`
     const copy = `${lines.map((line) => '<p>' + line + '</p>').join('')}${mastery}<footer>${help}</footer>`
     if (header !== this.header.dataset.key) {
@@ -718,7 +737,7 @@ export class SkillBar {
       const surge = id === 'attack' && !this.me && !h.back && h.slot < 0 &&
         (expedition ? !!expedition.siege?.charged : !!f.basin?.journey?.pass?.charged)
       if (id === 'attack') el.classList.toggle('forgeheart', surge)
-      const title = surge ? say('Surge', '震击') : order?order.name:drum ? say('Drum', '战鼓') : id === 'horn' && !expedition && starfallCount(f.basin?.wilderness, this.me)
+      const title = surge ? say('Surge', '震击') : order?order.name:drum ? say('Drum', '战鼓') : id === 'horn' && !expedition && localStarfall(f.basin, this.me)
         ? say('Starfall', '陨星号角') : label(id, h, team)
       if (el.dataset.state !== state.state) el.dataset.state = state.state
       if (el.getAttribute('aria-disabled') !== String(state.locked))
@@ -744,10 +763,11 @@ export class SkillBar {
       const symbol = drum ? 'drum' : combatIcon(id, h)
       const blade=id==='attack' && !this.me && !h.back ? f.basin?.journey?.hoard.worn.weapon : undefined
       const prize=id==='rush' && !h.back && team?.assetSlot===-1 ? team.asset : null
-      const key=prize ? team!.research.loaded??prize : blade??symbol
+      const growing=id==='attack'&&!h.back&&h.growth!==undefined&&h.weapon
+      const key=growing ? (blade??growing)+'/'+h.growth : prize ? team!.research.loaded??prize : blade??symbol
       if (art.dataset.icon !== key) {
         art.dataset.icon = key
-        art.innerHTML = prize ? artifactIcon(prize,team!.research.loaded) :
+        art.innerHTML = growing ? weaponIcon(growing,h.growth!,blade) : prize ? artifactIcon(prize,team!.research.loaded) :
           blade ? itemIcon(blade) : symbol==='drum' ? trailBadge(2) : combatArt(symbol)
       }
       if (badge.textContent !== state.badge) badge.textContent = state.badge

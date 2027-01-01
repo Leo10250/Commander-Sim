@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BANK, choices, economicPoint } from '../src/game/map'
-import { fieldClash } from './practiceStart'
+import { fieldClash, fieldClashSeed } from './practiceStart'
 import { cleanInput } from '../src/game/wire'
 import { field } from './fixture'
 import { pack, unpack } from '../src/game/wire'
@@ -126,7 +126,7 @@ test('production warnings favor endangered sites and clear on loss or recovery',
   assert.equal(blue.signals.risk, -1)
 })
 test('AI only issues legal commands and leads a new attack after returning with its army', () => {
-  const { game, b, rival, tick, red } = field()
+  const { game, b, rival, tick, red } = field(40, {}, undefined, fieldClashSeed)
   fieldClash(game)
   const send = game.input.bind(game)
   game.input = (side, cmd) => {

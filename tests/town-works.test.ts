@@ -5,6 +5,7 @@ import { defaultPlan } from '../src/game/content'
 import { dist2 } from '../src/game/model'
 import type { ProjectKind } from '../src/game/opening'
 import { stock } from '../src/game/wealth'
+import { trainingTarget } from '../src/game/workshop'
 import { healAmount, maxHealth } from '../src/game/vitals'
 import { pack, unpackSolo } from '../src/game/wire'
 
@@ -122,8 +123,8 @@ test('Requested freight spends only the selected load and enables a project on a
 
 test('A workshop can order its own material before a paid build is available. Arrival does not hire a soldier.', () => {
   const { b, j, w, t, advance, store, market } = town()
-  const q = j.guilds.receive(t, 'wolf')
-  q.established = 1
+  const q = j.guilds.house(t.id)!
+  j.guilds.act(false, trainingTarget(q,'ironwolf'))
   const source = w.towns[1], ships = market.view.stores[source.id]
   source.danger = false
   ships.stock.steel = 3
@@ -145,20 +146,20 @@ test('A workshop can order its own material before a paid build is available. Ar
   assert.ok(arrivals[0].kind==='shipment' && arrivals[0].role==='ironwolf')
 })
 
-test('A forge saves the first scrap delivery for the Forgewing it advertised', () => {
+test('The town keeps every scrap delivery until the selected Forgewing is actually hired', () => {
   const { j, t, store, market } = town()
-  t.culture = 'forge'
-  const q = j.guilds.receive(t, 'dragon', 'Suri')
-  q.established = 1
+  const q = j.guilds.house(t.id)!
+  j.guilds.act(false, trainingTarget(q,'ironwing'))
   q.made = 2
   delete store.stock.scrap
   assert.equal(market.deliver(t.id, 'scrap', 1), 'ironwing')
   assert.ok(market.canOutfit(t.id, 'ironwing'))
   assert.equal(q.crafts.includes('machine'), false)
   market.deliver(t.id, 'scrap', 1)
-  assert.ok(q.crafts.includes('machine'))
+  assert.equal(q.unit,'ironwing')
+  assert.equal(stock(store, 'scrap'), 2)
   assert.ok(market.outfit(t.id, 'ironwing'))
-  assert.equal(stock(store, 'scrap'), 0)
+  assert.equal(stock(store, 'scrap'), 1)
 })
 
 test('The supplier turns around with the original cargo if the buyer loses the square', () => {

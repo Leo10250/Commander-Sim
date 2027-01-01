@@ -5,9 +5,11 @@ import { canvas } from './art'
 // A low resolution, world-anchored ink wash. Draw it after both the sprites
 // and combat paint so names, shadows and selection rings cannot pierce it.
 const PAD=24, SCALE=3, W=(COLS+2*PAD)*SCALE, H=(ROWS+2*PAD)*SCALE
+const STRIDE=COLS+1
 export class Shroud {
   private brush=canvas(W,H)
   private previous?:Uint8Array
+  private dirty=new Uint8Array(STRIDE*(ROWS+1))
   private ink=this.brush.createImageData(W,H)
   constructor(){
     let seed=3131
@@ -24,14 +26,37 @@ export class Shroud {
     }
   }
   private update(grid:Uint8Array){
-    if(this.previous && grid.every((x,i)=>x===this.previous![i]))return
+    const previous=this.previous
+    if(grid===previous)return
     this.previous=grid
+    // Distant armies can change opposite corners of the map. Mark only
+    // the four tiles touching each cell, then upload their bounds once.
+    let left=-1, right=COLS, top=-1, bottom=ROWS
+    if(previous){
+      this.dirty.fill(0)
+      left=COLS
+      top=ROWS
+      right=bottom=-1
+      for(let i=0;i<grid.length;i++){
+        if(grid[i]===previous[i])continue
+        const x=i%COLS,y=Math.floor(i/COLS)
+        // Tile (-1,-1) is the first tile, just beyond the northwest edge.
+        const tile=y*STRIDE+x
+        this.dirty[tile]=this.dirty[tile+1]=this.dirty[tile+STRIDE]=this.dirty[tile+STRIDE+1]=1
+        left=Math.min(left,x-1)
+        right=Math.max(right,x)
+        top=Math.min(top,y-1)
+        bottom=Math.max(bottom,y)
+      }
+      if(right<0)return
+    }
     const opacity=(x:number,y:number)=>{
       const state=x<0||x>=COLS||y<0||y>=ROWS?0:grid[y*COLS+x]
       return state===2 ? 0 : state ? 158 : 255
     }
     // Round corners and feather the inner edge, keeping the deep fog opaque.
-    for(let y=-1;y<=ROWS;y++)for(let x=-1;x<=COLS;x++){
+    for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
+      if(previous&&!this.dirty[(y+1)*STRIDE+x+1])continue
       const tl=opacity(x,y),tr=opacity(x+1,y),bl=opacity(x,y+1),br=opacity(x+1,y+1)
       for(let j=0;j<SCALE;j++){
         const left=tl+(bl-tl)*j/SCALE, right=tr+(br-tr)*j/SCALE
@@ -39,7 +64,9 @@ export class Shroud {
         for(let i=0;i<SCALE;i++,k+=4)this.ink.data[k]=left+(right-left)*i/SCALE
       }
     }
-    this.brush.putImageData(this.ink,0,0)
+    if(!previous)this.brush.putImageData(this.ink,0,0)
+    else this.brush.putImageData(this.ink,0,0,(left+PAD)*SCALE+1,(top+PAD)*SCALE+1,
+      (right-left+1)*SCALE,(bottom-top+1)*SCALE)
   }
   draw(g:CanvasRenderingContext2D,f:Frame,s:Side,ox:number,oy:number,z:number,dpr:number){
     if(!f.basin || f.outcome!==null)return

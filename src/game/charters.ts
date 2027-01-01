@@ -28,7 +28,7 @@ export class Charters {
   closed(id:number){return this.view.embargo===id}
   private owned(id:number){
     const t=this.f.towns[id]
-    return !!t&&t.owner===0&&!t.orcs&&!this.j.unliving.occupied(t)
+    return !!t&&t.owner===0&&(!this.b.realms || this.b.realms.held(t))&&!t.orcs&&!this.j.unliving.occupied(t)
   }
   needs(id:number,g:Good){
     const gate=this.view.gate
@@ -46,16 +46,17 @@ export class Charters {
     this.courier={...point(t),from,to,kind:'trade',dir:0,load:0}
     placeWagon(this.courier,0)
   }
-  order(cmd:Decree,id:number){
+  order(cmd:Decree,id:number):import('./actionFeedback').ActionIssue|undefined {
     const v=this.view,t=this.f.towns[id]
-    if(!this.j.founded||!t)return
+    if(!this.j.founded)return 'kingdom'
+    if(!t)return 'control'
     if(cmd==='embargo'){
-      if(!this.b.survey[0].known(t)&&!this.owned(id))return
+      if(!this.b.survey[0].known(t)&&!this.owned(id))return 'scout'
       v.embargo=v.embargo===id?undefined:id
       if(this.closed(id)&&v.charter===id)delete v.charter
       return
     }
-    if(!this.owned(id))return
+    if(!this.owned(id))return 'control'
     if(cmd==='charter'){
       if(this.closed(id))delete v.embargo
       v.charter=v.charter===id?undefined:id
@@ -64,11 +65,16 @@ export class Charters {
       if(v.patrol?.town===id)delete v.patrol
       else v.patrol={...point(v.patrol??t),town:id,dir:0}
     }
-    if(cmd==='wonder'&&!v.gate)v.gate={town:id,ordered:this.now}
-    if(cmd==='sponsor'&&!v.expedition&&v.coins>=3){
+    if(cmd==='wonder'){
+      if(v.gate)return 'gate'
+      v.gate={town:id,ordered:this.now}
+    }
+    if(cmd==='sponsor'){
+      if(v.expedition)return 'courier'
+      if(v.coins<3)return 'fare'
       // Buy the most urgently needed cargo at a real source. Pay the
       // riders up front. A rival can still clear the warehouse first.
-      if(this.closed(id))return
+      if(this.closed(id))return 'embargo'
       const paths=new Map([[id,[id]]])
       for(const [u,path] of paths)for(const [a,d] of this.f.roads){
         if(a!==u&&d!==u)continue
@@ -81,7 +87,7 @@ export class Charters {
         .map(good=>({good,dest:q.town,bid:this.j.nations.want(id,good)+
           (this.needs(id,good)&&!stock(this.stores[id],good)?20:0)-Math.sqrt(dist2(t,this.f.towns[q.town]))/5200})))
       const pick=options.sort((a,c)=>c.bid-a.bid)[0]
-      if(!pick){v.event={at:this.now,town:id,kind:'failed'};return}
+      if(!pick){v.event={at:this.now,town:id,kind:'failed'};return 'tradeRoute'}
       this.route=paths.get(pick.dest)!
       this.leg(id,this.route[1])
       v.coins-=3

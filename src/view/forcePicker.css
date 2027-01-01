@@ -1,6 +1,7 @@
 #app #hud:not(.directing) #force-picker,
 #app #hud .banner-open #force-picker,
-#app #hud :is(#force-picker,#force-live,#force-options)[hidden] {display:none!important}
+#app #hud :is(#force-picker,#force-live,#force-options,[data-force=undead])[hidden] {display:none!important}
+.force-roles [data-force=undead] {grid-column:1/-1}
 #app #hud #force-live button[aria-pressed=true] :is(b,kbd) {
   color:#13223a;border:1px solid #fff2bb;background:#ffcf71
 }
@@ -17,9 +18,16 @@
 }
 #force-picker,#force-live {font-variant-numeric:tabular-nums;display:grid;gap:5px}
 #force-picker {padding-block:.25em 0}
+#app #hud #command-roster #force-picker [data-direct=muster] {
+  --color:#ffdd88;gap:.6em;white-space:normal;text-align:left;border-color:#9c8055
+}
+#app #hud #command-roster #force-picker [data-direct=muster][hidden] {display:none}
+#app #hud #command-roster #force-picker [data-direct=muster] small {
+  max-width:none;line-height:1.25;color:#d8e6f2
+}
 .force-heading {
   display:flex;justify-content:space-between;align-items:baseline;
-  color:#ffe298;font-weight:900;line-height:1.3
+  color:var(--command-ink,#ffe298);font-weight:900;line-height:1.3
 }
 .force-heading strong {font-size:.9em;color:#bcd7eb}
 .force-roles,.force-tactics {display:grid;gap:4px;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -72,7 +80,7 @@
 #app #hud #force-live button {
   gap:.4em;min-height:2.45em;font-size:clamp(12px,.96vw,15px);padding:.28em .5em
 }
-#app #hud #force-live [data-force-menu] {--color:#ffe297}
+#app #hud #force-live [data-force-menu] {--color:var(--command-ink,#ffe297)}
 #force-live [data-force-menu]::after {
   content:'';border:solid currentColor;border-width:2px 2px 0 0;
   margin:.24em .12em 0;width:.48em;height:.48em;transform:rotate(-45deg)
@@ -93,3 +101,7 @@
   #app #hud #force-live button {gap:3px;padding-inline:3px}
   #app #hud #force-picker button img,#app #hud #force-picker button .ico {width:1.4em;height:1.4em}
 }
+#force-picker .force-merit {color:#bdd4e8;font-size:.91em;line-height:1.3}
+#force-picker .force-merit summary {cursor:pointer;padding:.35em .2em;color:#ffdf9d}
+#force-picker .force-merit div {display:grid;gap:.12em;padding:.3em;border-top:1px solid #425c76}
+#force-picker .force-merit strong {text-wrap:balance;color:#ecf6ff;font-weight:600}

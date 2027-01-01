@@ -1,5 +1,4 @@
 #veil:has(.ford-brief) {
-  padding-block: max(72px,env(safe-area-inset-top)) 22px;
   background: radial-gradient(ellipse,#0d1e3e66,#01091cbb);
 }
 #veil .ford-brief {
