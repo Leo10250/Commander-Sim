@@ -20,12 +20,13 @@ import {foreignCaravan,raidTarget} from './caravanStatus'
 import {kingdomFlag,playerColor,wagonSeat} from './playerColors'
 import {wagonCloth} from './playerWagon'
 import {escortCue} from './escort'
+import {merchantEmbargo} from './highwayStatus'
 import {messengerBadge,raidPennant} from './raidArt'
 
 const ink='#231836',gold='#ffba39',light='#fff498',bronze='#b2522d',ivory='#fff6dc',ruby='#c92548'
 const jade='#039480',night='#253255',ice='#72fff9',wood='#713645',rose='#f87586'
-const palette=[jade,ruby,'#6553d2','#167ac1','#e77420']
-const traders:Job[]=['grocer','farmer','baker','porter','smith']
+const palette=[jade,ruby,'#6553d2','#167ac1','#e77420','#187d8c','#aa4934']
+const traders:Job[]=['grocer','farmer','baker','porter','smith','grocer','smith']
 const colors:Record<Culture,string>={orchard:'#ec6073',forge:'#3974ae',raider:'#bd214b',orc:'#699521'}
 const {sin,cos,PI}=Math
 const cityTitle=(p:Harbor)=>say(harborName[p.rank],['','浮码头','花灯埠','金穹商都','万旗之城'][p.rank])
@@ -87,6 +88,7 @@ export function princesHint(f:Frame){
     return [signed.name,say('Escort to ','护送至')+townName(f.basin!.frontier!.towns[signed.to])]
   }
   const w=patron(v,h)
+  if(w&&!signed&&merchantEmbargo(f,w))return [w.name,say('Trade suspended · Settle the dispute','禁商中 · 请先和解')]
   if(w&&!signed)return [rankName(w)+' '+w.name+' · '+goodName(w.good!),key+say('   Take escort contract','   接受护送委托')]
   if(p&&p.rank>=2&&f.tick-p.built<350)
     return [cityTitle(p),p.owner===0?say('Passage pays tribute','商旅纳贡'):say('The trading port grows','贸易港正在扩建')]
@@ -472,7 +474,7 @@ function coach(g:Brush,w:Merchant,t:number,frame:number,view:number,livery:Liver
 }
 
 function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean,defenders?:number){
-  const moving=!w.wait&&!w.stopped
+  const moving=!w.wait&&!w.stopped&&!w.storm
   const towns=f.basin!.frontier!.towns
   const travel=(wheelTravel(w)??Math.sqrt(dist2(w,towns[w.from])))/coachScale
   const {view,flip,stride,hx,hy}=teamPose(w.dir,travel,moving&&!quiet,w.tier===3)

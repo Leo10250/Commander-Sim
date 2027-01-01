@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { withEscorts } from './fieldParty'
 import { Battle } from '../src/game/battle'
 import { captainFocus, openBreach } from '../src/game/breach'
 import { defaultPlan, type Kind } from '../src/game/content'
@@ -11,6 +12,7 @@ function siege(expedition = false) {
     seed: 351, growth: true, adventure: true, opening: true, expedition: expedition || undefined,
     plans: [defaultPlan(), defaultPlan()],
   }, true)
+  if(expedition)withEscorts(g)
   const b = g.basin!, h = g.heroes[0], ring = layout(1, 1)!
   b.buildings.length = 0
   b.creatures = []

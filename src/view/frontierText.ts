@@ -5,6 +5,7 @@ import { MID } from '../game/model'
 import type { BasinView } from '../game/content'
 import { say, t, zh } from '../i18n'
 import { playerColor, siteSeat, townSeat } from './playerColors'
+import { civicColor, cityStatus } from './citySigns'
 
 export const ceremonyTicks=215
 
@@ -73,12 +74,13 @@ const names=[
   ['Willowmere','柳泊'],['Cragfell','石岭'],['Cinderfall','烬瀑'],
 ]
 export function townName(p:FrontierTown) {
+  if(p.city)return p.city.kind==='harbor'?say('Whitesail','白帆城'):say('Coppergate','铜关城')
   if(p.culture==='orchard')return t(p.site===0?'ashwick':'bramble')
   if(p.culture==='forge')return p.x<MID.x?say('Westforge','西炉城'):say('Eastforge','东炉城')
   return names[p.id][zh?1:0]
 }
 
-export const townRank=(p:FrontierTown)=>[
+export const townRank=(p:FrontierTown)=>p.city&&p.owner===-1?say('City-state','城邦'):[
   p.wild<0?say('Hamlet','聚落'):say('Camp','营地'),say('Village','村庄'),say('Town','城镇'),
   say('City','城市'),say('Citadel','要塞城')
 ][p.rank]
@@ -100,9 +102,11 @@ export function otherSiteColor(v:BasinView,site:number) {
   if(seat!==undefined)return playerColor(seat).base
 }
 export function townColor(p:FrontierTown,j?:JourneyView) {
+  if(p.city&&p.owner===-1)return civicColor(p,j)
   const seat=j?.company||j?.realms ? townSeat(p,j) : undefined
   return seat!==undefined?playerColor(seat).ink:p.orcs?'#ff9555':p.owner===-1?'#ffdb8a':p.owner===0?'#80ecff':'#ff947a'
 }
-export const townOwner=(p:FrontierTown,j?:JourneyView)=>p.orcs?say('Orc horde','兽人部落'):p.owner===-1?say('Independent','独立'):
+export const townOwner=(p:FrontierTown,j?:JourneyView)=>p.city&&p.owner===-1?cityStatus(p,j):
+  p.orcs?say('Orc horde','兽人部落'):p.owner===-1?say('Independent','独立'):
   otherTown(p,j)?j?.realms?.mode==='war'?say('Rival player','敌对玩家'):say('Partner kingdom','友方王国'):
   p.owner===0?(j?realmName(j):say('Your kingdom','你的王国')):j?.heart?crownName(j.heart.rival):say('Rival empire','敌方帝国')

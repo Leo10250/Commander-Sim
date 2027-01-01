@@ -20,7 +20,7 @@ import { captureNeeded, online, waypoint } from './map'
 import { FIELD, clamp, foe, type Fighter, type Frame, type Side, type Unit, type Vec } from './model'
 import { reviewedDistance } from './reviewPositions'
 import { passage, routeKey, type Passage } from './routes'
-import { center, destination, estimate, picks, remainingColumn, reserved, reviewGoal, rosterDistance } from './selection'
+import { center, commandsUnit, destination, estimate, picks, remainingColumn, reserved, reviewGoal, rosterDistance } from './selection'
 import { liveSight, visibility } from './vision'
 import { sealAt } from './stormRules'
 
@@ -209,14 +209,15 @@ function project<U extends Unit>(
 }
 
 // Preserve the real slot indices used by partyKey, crew locks and ferry plans.
-// Only hide another kingdom's soldiers in the tactical roster.
+// Even co-rulers have independent companies. Filter before ranking so a
+// nearby ally cannot take the slot and then be rejected at dispatch.
 function companyRoster<U extends Unit>(army: U[], owns: (u: U, slot: number) => boolean) {
   return army.map((u, i) => u.hp && !owns(u, i) ? { ...u, hp: 0, group: 0, guard: false } : u)
 }
 
 function roster(f: Frame, s: Side): Roster<Unit> {
   const journey = f.basin?.journey
-  const own = s === 0 && journey?.realms && new Set(journey.company)
+  const own = s === 0 && journey?.company && new Set(journey.company)
   return {
     v: f.basin!,
     tick: f.tick,
@@ -238,15 +239,15 @@ export function previewMission(f: Frame, s: Side, ...args: Options): MissionPrev
 function host(b: Basin, s: Side, at: number, ...args: Options) {
   const h = b.game.heroes[s],
     distance = reviewedDistance(b.game, s, at)
-  const realms = s === 0 ? b.realms : undefined
-  const army = realms ? companyRoster(b.units(s), u => realms.mine(u)) : b.units(s)
+  const personal = s === 0 && !!b.game.partner
+  const army = personal ? companyRoster(b.units(s), u => commandsUnit(b,u)) : b.units(s)
   const result = project<Infantry>(
     {
       v: b,
       tick: b.game.tick,
       s,
       h,
-      count: realms ? army.filter(u => u.hp).length : b.game.army.count(h),
+      count: personal ? army.filter(u => u.hp).length : b.game.army.count(h),
       army,
       enemies: b.units(foe(s)),
       visible: liveSight(b, s),

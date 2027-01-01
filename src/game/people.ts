@@ -81,7 +81,7 @@ export function recordRoad(b:Basin,e:Extract<import('./roadRecord').RoadEvent,{k
     if(!a)continue
     for(const q of a.requests){
       const r=q.road
-      if(q.arrived||!r||q.town!==e.town)continue
+      if(q.arrived||!r||q.town!==e.town||foreignResidence(b,b.frontier!.towns[q.town]))continue
       if(r.kind==='crew'&&e.kind==='supplyCrew'&&e.phase==='delivered'&&r.cargo===e.good||
          r.kind==='wagon'&&e.kind==='shipment'&&e.state==='delivered'&&r.cargo===e.cargo&&r.from===e.from||
          r.kind==='patrol'&&e.kind==='reinforce'&&e.state==='clear')q.arrived=true

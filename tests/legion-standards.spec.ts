@@ -34,6 +34,8 @@ test('co-rulers see two fallen colours and the same two banners on one rescuer',
       Object.assign(battle.partner,{x:h.x,y:h.y})
       h.x-=100
       const guards=[0,1].map(id=>battle.asCaptain(id,()=>{
+        j.join(p,'shield')
+        j.join(p,'archer')
         const company=b.units(0).filter(u=>u.hp&&u.captain===id)
         for(const u of company)Object.assign(u,p)
         j.legion.feat(company[0],'rush')

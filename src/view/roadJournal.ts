@@ -245,7 +245,10 @@ export class RoadJournal {
     this.card.classList.toggle('urgent',!!danger)
     const line=danger??(j.opening&&!j.founded?undefined:journal(f,trail,story,post))
     this.hud.classList.toggle('roaming',!j.founded)
-    this.hud.classList.toggle('alone',!j.founded && !j.followers && !(j.opening && f.basin!.frontier?.fellowship?.length))
+    // A ruler can set a watch for future recruits, even after losing the
+    // last volunteer. Keep the Army button reachable on touch screens.
+    this.hud.classList.toggle('alone',!j.founded && !j.followers && !j.banners?.posts.length &&
+      !(j.opening && f.basin!.frontier?.fellowship?.length))
     this.hud.classList.toggle('oath',j.ready)
     this.card.toggleAttribute('hidden', !line)
     if(!line)return

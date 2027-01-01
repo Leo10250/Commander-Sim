@@ -135,12 +135,14 @@ export function rescueLine(role:Role){
     default:return say('The mule bolted. Please help me out of this wreck.','骡子受惊跑了，帮我从车底爬出来吧。')
   }
 }
-export function requestLine(q:Request,r:Adult){
+export const routeTransferred=()=>say('Another ruler now runs this route. Set this request aside and ask for a new one.',
+  '这条路线已交给其他领主。可放弃这份委托，再向居民接取新任务。')
+export function requestLine(q:Request,r:Adult,foreign=false){
   const name=goodName(q.good)
   if(q.stage===1)return q.surveyed?say('You found the site. Show me where to look.','找到采集点了？指给我看看。'):
     say('Can you mark the '+name+' site on the map? No need to bring any back.','能帮我在地图上标出'+name+'的采集点吗？不用带货回来。')
   if(q.arrived)return say('The road is open again. Thank you.','路上又有了好消息。谢谢你。')
-  if(q.road)return roadTask(q.road)
+  if(q.road)return foreign?routeTransferred():roadTask(q.road)
   if(q.stage===2)return say('I’ll pay a bounty for three enemies you defeat yourself, anywhere.',
     '有份悬赏，亲手击败 3 名敌人就能领，地点不限。')
   if(q.need==='refugees')return say('We had no fruit for the families who fled here. Bring a crate for them.','逃难的人家刚落脚，粮仓就空了。能带一份月果来吗？')

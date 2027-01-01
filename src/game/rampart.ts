@@ -150,7 +150,7 @@ const homelands: Circuit[] = []
 const towns: (Circuit | null)[] = []
 const outer: Circuit[] = []
 function survey() {
-  surveyed = atlas.seed
+  surveyed = atlas.key
   const build = (id: number, anchor: Vec, shape: Corner[], x0: number, y0: number) => {
     const sign = anchor.x > MID.x ? -1 : 1
     const points = shape.map(([x, y, role]): Corner => [anchor.x + sign*(x-x0), anchor.y+y-y0, role])
@@ -171,7 +171,7 @@ survey()
 export const MAX_HALF_SPAN =
   1 + Math.ceil(Math.max(...[...homelands, ...towns, ...outer].flatMap((c) => c?.edges.map((e) => e.len / 2) ?? [])))
 export function layout(site: number, s: Side, expanded = atlas.expandedTowns) {
-  if (surveyed !== atlas.seed) survey()
+  if (surveyed !== atlas.key) survey()
   if (expanded && outer[site]) return outer[site]
   return site === -1 ? homelands[s] : (towns[site] ?? null)
 }

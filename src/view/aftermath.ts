@@ -27,7 +27,9 @@ export function aftermathText(f: Frame, s: Side, brief = false) {
     a.turned > 0 && say('Turned ', '变为丧尸 ') + a.turned,
   )
   const fallback =
-    a.name === 'freeze'
+    a.name==='storm'&&v.journey?.opening
+      ? say('Storm delays lifted · See road reports', '商路风暴解除 · 详见旅途记录')
+      : a.name === 'freeze'
       ? say('River thawed · Cross by bridge', '冰面融化 · 改走桥梁')
       : a.name === 'merchant'
         ? say('Merchant departed', '商人已离开')

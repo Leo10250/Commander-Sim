@@ -27,8 +27,8 @@ import {
   PIERS,
   waypoint,
 } from './map'
-import {riverRoutes} from './atlas'
-import { clamp, dist2, FIELD, foe, homeBank, MID, type Side, type Unit, type Vec } from './model'
+import {atlas, riverRoutes} from './atlas'
+import { BORDERLANDS_FIELD, clamp, dist2, FIELD, foe, homeBank, MID, type Side, type Unit, type Vec } from './model'
 import { Navigation } from './navigation'
 import { edgeOf, inside, intersects, layout, solid } from './rampart'
 
@@ -296,7 +296,7 @@ function trace(
 // the nearby cells of each cached leg once. A live creature needs one lookup,
 // even during a late horde. There is no ground march between ferry piers.
 const cell = 64,
-  stride = Math.ceil(FIELD.width / cell) + 2
+  stride = Math.ceil(BORDERLANDS_FIELD.width / cell) + 2
 const tile = (p: Vec) => Math.floor(p.x / cell) + Math.floor(p.y / cell) * stride
 type Corridor = { cells: Map<number, number>; key?: number; projection?: RouteChoice }
 const corridors = new WeakMap<RouteChoice, Corridor>()
@@ -430,6 +430,7 @@ function matched(v: BasinView, s: Side, goal: Destination, party: Unit[], p?: Pa
 }
 
 export class RouteAtlas {
+  private world = -1
   private revision?: number
   private nav?: Navigation
   private cache = new Map<string, RouteChoice>()
@@ -445,7 +446,7 @@ export class RouteAtlas {
   ): RouteChoice {
     if (!party.length || party.some((u) => !u.hp || !u.kind)) return { walk: blocked(goal, goal) }
     const revision = routeKey(v)
-    if (this.revision !== revision || !this.nav) {
+    if (this.world !== atlas.key || this.revision !== revision || !this.nav) {
       // A Frame is replaced between paints. Keep only the obstacle view,
       // never references into old armies or live, mutating wall records.
       const buildings = v.buildings.filter((b) => solid(b) && fortification(b.kind)).map((b) => ({ ...b }))
@@ -453,6 +454,7 @@ export class RouteAtlas {
       const journey = v.journey ? {founded:v.journey.founded,realms:!!v.journey.realms,walking:{breaches}} : undefined
       this.nav = new Navigation({ buildings, freeze: v.freeze, journey })
       this.nav.refresh()
+      this.world = atlas.key
       this.revision = revision
       this.cache.clear()
     }

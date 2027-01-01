@@ -13,6 +13,7 @@ import { otherTown, townName } from './frontierText'
 import { heldByDead } from './lessonTowns'
 import { roadStatus } from './mountainRoadText'
 import { merchantTrail } from './supplyRoutes'
+import { stormDelay } from './stormText'
 import { guideMarkup } from './materialGuide'
 import type { Plan } from './townDesk'
 import { goodName } from './wealthNames'
@@ -204,16 +205,17 @@ export function tradeTraffic(f:Frame,t?:FrontierTown){
     rows.push('<div><span>'+title+'<small>'+note+'</small></span>'+button+'</div>')
   }
   const merchants=[...w.princes.merchants].sort((a,c)=>dist2(a,f.heroes[0])-dist2(c,f.heroes[0]))
+  const delayed=stormDelay()
   for(const m of merchants){
     const target='supply/merchant/'+m.id+'/'+m.to+'/'+m.good
     const offer=merchantTrail(f,target)
-    if(offer)entry(offer.title,m.quote?say('Escort · ','护送 · ')+escortEstimate(m.quote):offer.hint,target)
+    if(offer)entry(offer.title,m.storm?delayed:m.quote?say('Escort · ','护送 · ')+escortEstimate(m.quote):offer.hint,target)
     else if(m.contract!==undefined&&visibility(f,0,m)===2)entry(m.name+' → '+visibleName(m.to),escortCue(m,b.creatures).action)
   }
   if(t){
     for(const a of wagons){
       if(a.kind!=='trade'||!a.load||!a.cargo||(a.from!==t.id&&a.to!==t.id)||visibility(f,0,a)!==2)continue
-      const status=a.returning?say('Returning','返程'):a.stopped||a.convoy?.paused?say('Waiting','等候中'):say('In transit','运输中')
+      const status=a.storm?delayed:a.returning?say('Returning','返程'):a.stopped||a.convoy?.paused?say('Waiting','等候中'):say('In transit','运输中')
       entry(visibleName(a.from)+' → '+visibleName(a.to),goodName(a.cargo)+' ×1 · '+status,
         a.convoy&&!a.returning?'supply/'+a.to+'/'+a.cargo:undefined)
     }

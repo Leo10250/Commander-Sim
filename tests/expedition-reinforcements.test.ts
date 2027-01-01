@@ -9,6 +9,7 @@ import { SIDES, type Kingdoms, type Side } from '../src/game/model'
 import { deployTrial } from '../src/game/warTrial'
 import { pack, unpackExpedition } from '../src/game/wire'
 import { WatchTarget } from '../src/view/watchTarget'
+import { withEscorts } from './fieldParty'
 
 function expedition(kingdoms?:Kingdoms){
   const s:Scenario={seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms,
@@ -24,6 +25,7 @@ function expedition(kingdoms?:Kingdoms){
   // a march by teleporting soldiers to their commander.
   const seconds=(n:number)=>{for(let i=0;i<n;i++){g.tick+=60-g.tick%60;army.advance()}}
   function settle(){
+    withEscorts(g)
     for(let i=0;i<6;i++)g.advance()
     for(const seat of SIDES)g.asCaptain(seat,()=>{
       const t=town(seat)
@@ -86,6 +88,46 @@ test('Two commanders at one post keep separate watches, clocks and columns acros
   assert.equal(post(0).resting,true)
   assert.equal(post(0).stationed,6)
   assert.equal(post(1).marching,3)
+})
+
+test('Empty shared gates fill each ruler’s future watch before sending only the guest’s surplus',()=>{
+  const {g,b,j,army,post,order,town,own,seconds,frame}=expedition()
+  for(let i=0;i<6;i++)g.advance()
+  const t=town(0)
+  t.owner=b.sites[t.site].owner=0
+  t.orcs=false
+  for(const seat of SIDES)g.asCaptain(seat,()=>{
+    assert.equal(own(seat).length,0)
+    Object.assign(g.heroes[0],{x:t.x+400,y:t.y})
+    for(let i=0;i<2+seat;i++)assert.ok(army.order({action:'garrison',town:t.id,count:'more'}))
+    assert.equal(post(seat).minimum,2+seat)
+    assert.equal(post(seat).guards,0)
+    assert.equal(post(seat).capacity,0)
+  })
+  assert.ok(order(1))
+  for(const seat of SIDES)g.asCaptain(seat,()=>{
+    for(let i=0;i<2+seat;i++)assert.ok(j.join(t,'shield'))
+  })
+  seconds(1)
+  for(const seat of SIDES){
+    assert.equal(post(seat).guards,2+seat)
+    assert.equal(post(seat).departIn,undefined)
+    assert.ok(own(seat).every(u=>army.stationed(u)))
+  }
+  const first=own(1)
+  g.asCaptain(1,()=>{
+    for(let i=0;i<2;i++){
+      assert.ok(j.join(t,'pike'))
+      army.post(own(1).at(-1)!,t.id)
+    }
+  })
+  seconds(13)
+  assert.equal(post(0).resting,true)
+  assert.equal(post(0).stationed,2)
+  assert.equal(post(1).stationed,3)
+  assert.ok(first.every(u=>army.stationed(u)))
+  assert.deepEqual(frame(1).support!.columns[0].slots,own(1).slice(3).map(u=>u.slot))
+  assert.ok(!frame(0).support?.columns.length)
 })
 
 test('A pre-dispatch co-op save shows both standing watches on its first paused frame without ticking either army',async()=>{

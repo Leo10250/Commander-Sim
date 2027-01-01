@@ -9,7 +9,7 @@ import { adults, bond, nextRequest, progress, requestTarget, rescueTarget, speci
 import { say } from '../i18n'
 import { townName } from './frontierText'
 import { goodName } from './wealthNames'
-import { occupation, payout, projectPreview, roadTask, task, title } from './peopleText'
+import { occupation, payout, projectPreview, roadTask, routeTransferred, task, title } from './peopleText'
 import { requestSupply } from './supplyRoutes'
 import type { Tale } from './trails'
 
@@ -55,7 +55,7 @@ function requestTrail(f:Frame,q:Request,source?:string,preview=false):Tale{
     const delay=meetingDelay(f,t)
     return {kind,target,title,place:t,radius:255,action:delay?undefined:'residents',mark:name,request,
       hint:delay??(foreign?say('Try delivering later','暂时无法交付，请稍后再来'):say('Warehouse full · Use town stock first','仓库已满 · 先消耗库存')),
-      story:foreign?story:town+' · '+goodName(q.good)+' 9/9'}
+      story:foreign?town+' · '+payout(q.coins,q.points):town+' · '+goodName(q.good)+' 9/9'}
   }
   if(count>=q.count){
     const delay=meetingDelay(f,t)
@@ -77,6 +77,11 @@ function requestTrail(f:Frame,q:Request,source?:string,preview=false):Tale{
     hint:say('F · Mark the work site','按 F 标记采集点'),story:goodName(field.good)+say(' · Mark the site and report back. ',' · 到场标记后返回。')+story}
   const route=q.road
   if(route){
+    if(foreign){
+      const delay=meetingDelay(f,t)
+      return {kind,target,title,place:t,radius:255,action:delay?undefined:'residents',mark:name,request,
+        hint:delay??say('F · Review the request','按 F 查看委托'),story:routeTransferred()}
+    }
     const trail={kind,target,title,radius:150,mark:task(q.stage,route),story:roadTask(route)+' '+story} as const
     if(route.kind==='patrol'){
       const block=j.banners?.support?.blocks.find(v=>v.town===q.town)

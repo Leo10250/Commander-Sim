@@ -27,6 +27,7 @@ test('forty troops at a flag keep the capture reason clear and lose bars after h
     b.survey[0].refresh(b,0)
     const f=unpackExpedition(pack(battle)),v=f.basin!,j=v.journey!,d=j.diaspora!
     const dead=j.afterlife!.allies.find(p=>p.undead?.role==='knight')!
+    j.founded=true
     j.localFlag={site,guards:0,unsafe:false,pressure:{here:40,need:6,enemy:0,resisted:false}}
     Object.assign(v.sites[site],{owner:-1,raising:0,progress:.33,guarded:false})
     j.partnerCompany=[]
@@ -40,7 +41,7 @@ test('forty troops at a flag keep the capture reason clear and lose bars after h
       Object.assign(ranks[i],{...point,kind,hp:TYPES[kind].hp,veteran:i===0?2:0})
       if(i>=2)d.members.push({soldier:i,town:0,side:0,kind:specialist,born:f.tick-500,
         honors:0,veteran:i%5===0,ready:0})
-      j.partnerCompany.push(i)
+      if(i===0||i===2||i>21)j.partnerCompany.push(i)
     }
     const world=new World()
     await world.mount(document.querySelector('main')!)
@@ -61,30 +62,35 @@ test('forty troops at a flag keep the capture reason clear and lose bars after h
       if(width===undefined)letter.call(this,text,x,y)
       else letter.call(this,text,x,y,width)
     }
-    function paint(hurt:boolean){
+    function paint(hurt:boolean,distant:boolean){
       for(const u of ranks.slice(0,3))u.hp=TYPES[u.kind!].hp-Number(hurt)
       dead.hp=dead.max-Number(hurt)
       world.reset(0,false)
       world.accept(f)
-      world.zoomBy(.7)
+      world.zoomBy(distant?-1:.7)
       bars.length=words.length=0
       world.paint(performance.now(),{...neutral(),aim:0},0,true,k=>k,true,false,false,[],command)
       return {bars:bars.sort(),words}
     }
     Object.assign(window,{paint})
   })
-  const paint=(hurt:boolean)=>page.evaluate(injured=>(window as unknown as {
-    paint(hurt:boolean):{bars:string[];words:string[]}
-  }).paint(injured),hurt)
+  const paint=(hurt:boolean,distant=false)=>page.evaluate(args=>(window as unknown as {
+    paint(hurt:boolean,distant:boolean):{bars:string[];words:string[]}
+  }).paint(args.hurt,args.distant),{hurt,distant})
   const healthy=await paint(false)
   await shot(page,'troops-full')
   const hit=await paint(true)
   await shot(page,'troops-injured')
   const healed=await paint(false)
+  await page.setViewportSize({width:844,height:390})
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+  const compact=await paint(false,true)
+  await shot(page,'troops-compact')
   expect(healthy.bars).toEqual([])
   expect(hit.bars).toEqual(['specialist','summon','troop','troop'])
   expect(healed.bars).toEqual([])
-  for(const frame of [healthy,hit,healed]){
+  expect(compact.bars).toEqual([])
+  for(const frame of [healthy,hit,healed,compact]){
     const words=frame.words.join(' ')
     expect(words).toMatch(/33%/)
     expect(words).toMatch(/40\/6/)

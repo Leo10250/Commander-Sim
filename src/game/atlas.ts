@@ -1,11 +1,13 @@
 import type { Site, SiteName } from './content'
-import { CAMPS, FIELD, MID, SIDES, clamp, dist2, homeBank, homeSign, sign, type Side, type Vec } from './model'
+import { BORDERLANDS_FIELD, CAMPS, CLASSIC_FIELD, FIELD, MID, SIDES, clamp, dist2, homeBank, homeSign, sign, type Side, type Vec } from './model'
 
 type Biome = 'vale' | 'taiga' | 'badlands'
 export type Trail = { points: Vec[]; radius: number }
 type Grove = Vec & { rx: number; ry: number }
 export const atlas = {
   seed: -1,
+  key: -1,
+  borderlands: false,
   expandedTowns: false,
   biome: 'vale' as Biome,
   sites: [] as Site[],
@@ -53,9 +55,15 @@ export function stream(seed: number) {
   return roll
 }
 
-const cell = 12, cols = Math.ceil(FIELD.width / cell), rows = Math.ceil(FIELD.height / cell)
-const land = new Uint8Array(cols * rows)
-const index = (p: Vec) => Math.floor(p.y / cell) * cols + Math.floor(p.x / cell)
+// Only module-level grids register here. Per-battle instances are free to be
+// collected when loading a save, including a save with the same numeric seed.
+const fieldGrids: (() => void)[] = []
+export function onFieldResize(update: () => void) { fieldGrids.push(update) }
+const cell = 12
+let cols = Math.ceil(FIELD.width / cell), rows = Math.ceil(FIELD.height / cell)
+let land = new Uint8Array(cols * rows)
+const index = (p: Vec) => p.x < 0 || p.y < 0 || p.x >= FIELD.width || p.y >= FIELD.height ? -1 :
+  Math.floor(p.y / cell) * cols + Math.floor(p.x / cell)
 export const inWoods = (p: Vec) => land[index(p)] === 1
 export function travelFactor(p: Vec) {
   const kind = land[index(p)]
@@ -145,7 +153,8 @@ function woodland() {
   const r = stream(atlas.seed ^ 0x71c93608)
   const { groves, sites, biome } = atlas
   groves.length = 0
-  const count = biome === 'taiga' ? 265 : biome === 'vale' ? 208 : 148
+  const density = biome === 'taiga' ? 265 : biome === 'vale' ? 208 : 148
+  const count = Math.round(density * FIELD.width * FIELD.height / (CLASSIC_FIELD.width * CLASSIC_FIELD.height))
   for (let i = 0; i < count; i++) {
     const x = 110 + r() * (FIELD.width - 220), y = 60 + r() * (FIELD.height - 120)
     const rx = 120 + r() * 230, ry = 100 + r() * 210
@@ -165,25 +174,40 @@ function woodland() {
   }
 }
 
-export function configureWorld(seed: number, expandedTowns = false) {
+// Keep all 32 seed bits for procedural streams. The additional bit only
+// distinguishes terrain caches, never the rolls made in the old world.
+export const worldKey = (seed: number, borderlands = false) => (seed >>> 0) + (borderlands ? 0x100000000 : 0)
+
+export function configureWorld(seed: number, expandedTowns = false, borderlands = false) {
   seed >>>= 0
   atlas.expandedTowns = expandedTowns
-  if (atlas.seed === seed) return
+  if (atlas.seed === seed && atlas.borderlands === borderlands) return
   setIceFord()
   atlas.seed = seed
+  atlas.key = worldKey(seed, borderlands)
+  if (atlas.borderlands !== borderlands) {
+    atlas.borderlands = borderlands
+    Object.assign(FIELD, borderlands ? BORDERLANDS_FIELD : CLASSIC_FIELD)
+    MID.y = FIELD.height / 2
+    cols = Math.ceil(FIELD.width / cell)
+    rows = Math.ceil(FIELD.height / cell)
+    land = new Uint8Array(cols * rows)
+    for (const update of fieldGrids) update()
+  }
+  const sx = FIELD.width / CLASSIC_FIELD.width, sy = FIELD.height / CLASSIC_FIELD.height
   const r = stream(seed ^ 0xf3726b14)
   const between = (lo: number, hi: number) => Math.round(lo + (hi - lo) * r())
   const biome = atlas.biome = (['vale', 'taiga', 'badlands'] as const)[Math.floor(r() * 3)]
-  MID.x = between(3480, 5120)
+  MID.x = between(3480 * sx, 5120 * sx)
   BANK = biome === 'taiga' ? 77 : biome === 'badlands' ? 49 : 62
-  const upper = between(1350, 2400), lower = between(5200, 6250)
+  const upper = between(1350 * sy, 2400 * sy), lower = between(5200 * sy, 6250 * sy)
   CROSSINGS.length = 0
   const north = r() < .5
-  CROSSINGS.push(between(240, 680), upper)
+  CROSSINGS.push(between(240 * sy, 680 * sy), upper)
   if (north || biome === 'vale') CROSSINGS.push(between(upper + 550, MID.y - 550))
   CROSSINGS.push(MID.y)
   if (!north || biome === 'vale') CROSSINGS.push(between(MID.y + 550, lower - 550))
-  CROSSINGS.push(lower, between(FIELD.height - 680, FIELD.height - 240))
+  CROSSINGS.push(lower, between(FIELD.height - 680 * sy, FIELD.height - 240 * sy))
   // The temporary ice road should always open a new crossing.
   const gap = between(1, CROSSINGS.length - 3)
   FROST = Math.round((CROSSINGS[gap] + CROSSINGS[gap+1])/2)
@@ -203,8 +227,8 @@ export function configureWorld(seed: number, expandedTowns = false) {
     const right = shared || !s ? east : !east
     const width = right ? FIELD.width - MID.x : MID.x
     const x = shared ? between(470, width - 1330) :
-      vertical ? width - between(1140, 2200) : between(470, 1670)
-    const y = vertical ? between(778, 1180) : corners ? between(778, 2140) : between(778, FIELD.height - 778)
+      vertical ? width - between(1140, 2200 * sx) : between(470, 1670 * sx)
+    const y = vertical ? between(778, 1180 * sy) : corners ? between(778, 2140 * sy) : between(778, FIELD.height - 778)
     CAMPS[s].x = right ? FIELD.width - x : x
     CAMPS[s].y = top !== !!s ? y : FIELD.height - y
   }
@@ -237,8 +261,8 @@ export function configureWorld(seed: number, expandedTowns = false) {
   }
   for (const bank of SIDES) {
     const p = pick(() => ({
-      x: MID.x - sign(bank)*between(690, 2010),
-      y: shared ? between(MID.y-945, MID.y+945) : between(1260, FIELD.height-1260),
+      x: MID.x - sign(bank)*between(690, 2010 * sx),
+      y: shared ? between(MID.y-945 * sy, MID.y+945 * sy) : between(1260, FIELD.height-1260),
     }), 929)
     put(4+bank, 'outpost', p.x, p.y)
   }
@@ -253,9 +277,9 @@ export function configureWorld(seed: number, expandedTowns = false) {
     // A shared bank makes the far shore a resource frontier. North and
     // south each have a separate reason to take a crossing.
     const p = pick(() => shared ? {
-      x: MID.x + homeSign(s)*between(800, 3100),
+      x: MID.x + homeSign(s)*between(800, 3100 * sx),
       y: CAMPS[s].y < MID.y ? between(495, MID.y-770) : between(MID.y+770, FIELD.height-495),
-    } : around(s, r()*2*Math.PI, between(2040, 4380), 435), 805)
+    } : around(s, r()*2*Math.PI, between(2040, 4380 * sx), 435), 805)
     put((first ? 8 : 6)+s, odds[Math.floor(deck()*odds.length)], p.x, p.y)
   }
   land.fill(0)

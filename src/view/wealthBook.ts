@@ -12,12 +12,14 @@ import {tradeAccess,townTradeSummary} from './marketLedger'
 import {goodColor,goodName} from './wealthNames'
 import {label} from './standards'
 import {rushName} from './goldrushArt'
+import {cityBook,cityRoutes} from './cityDiplomacy'
 import './wealth.css'
 
 const coin=(k:Good,n?:number)=>'<span style="--gem:'+goodColor(k)+'">'+goodName(k)+(n===undefined?'':' × '+n)+'</span>'
 const ship=(label:string,what:string)=>'<div class="trade-entry"><b>'+label+'</b><div>'+what+'</div></div>'
 const ports=['','浮码头','花灯港','黄金港','万旗之城']
-export function wealthBook(page:HTMLElement,f:Frame){
+const rendered=new WeakMap<HTMLElement,string>()
+export function wealthBook(page:HTMLElement,f:Frame,pinned?:string,review?:string){
   const b=f.basin!,j=b.journey!,v=j.wealth!,c=v.crown,{towns,wagons}=b.frontier!
   const known=(p:Vec)=>visibility(f,0,p)>0
   const access=towns.map(t=>tradeAccess(f,t))
@@ -29,6 +31,8 @@ export function wealthBook(page:HTMLElement,f:Frame){
   let html=heading(cash,j.founded?say('One charter attracts merchants. One patrol guards a route.','特许一城招揽商人，派一队骑兵护卫商路。'):
     j.opening?say('Press F beside a merchant to escort them. Stay close until they deliver their goods.','在商人旁按 F 接下护送委托，随行直到交货。'):
     say('Meet merchants on the road. Press Enter beside a caravan to sign on.','在商队旁按回车，接下护送委托。'))
+  const cities=cityBook(f,pinned,review)
+  html+=cities
   const incoming=wagons.filter(w=>w.cargo&&w.load&&(visibility(f,0,w)===2||access[w.to]==='owned'||w.blue&&j.hoard.found.includes('glacier')))
   const blue=v.frost.convoy
   if(blue)html+=ship(say('Winterglass convoy','冰箭车队'),blue.stolen?
@@ -49,7 +53,7 @@ export function wealthBook(page:HTMLElement,f:Frame){
   const sites=v.rush.sites.filter(s=>s.known||known(s))
   if(!j.founded&&j.relic?.bow.holder==='you'&&!v.stores.some(q=>q.teacher!==undefined))
     html+=ship(say('Winterglass','冰川长弓'),say(`Teach an orchard fletcher with ${j.opening?'F':'Enter'}. You keep the bow.`,`在果园村按${j.opening?' F ':'回车'}传授冰箭技艺。你会保留长弓。`))
-  if(!open.length&&!markets.length&&!merchants.length&&!sites.length&&!blue)
+  if(!cities&&!open.length&&!markets.length&&!merchants.length&&!sites.length&&!blue)
     html+=ship(say('A blank chart','未绘制的商路'),say('Follow a wagon to discover its home. Local goods, workshops and markets appear here as you explore.','跟随马车寻找其故乡。探索各地，发现特产、工坊与集市。'))
   for(const t of open){
     const id=t.id,q=v.stores[id],house=j.diaspora?.houses.find(h=>h.town===id&&h.known)
@@ -87,6 +91,8 @@ export function wealthBook(page:HTMLElement,f:Frame){
     (w.good?coin(w.good)+' · ':'')+w.sales+say(w.sales===1?' delivery · ':' deliveries · ',' 次送货 · ')+w.guards.length+say(w.guards.length===1?' guard':' guards',' 名护卫'))
   for(const s of sites)html+=ship(rushName(s),coin(s.kind==='dragon'?'scale':s.kind==='wreck'?'scrap':'storm',s.stock)+
     (s.claimed?say(' · Claimed',' · 已占领'):''))
+  if(rendered.get(page)===html&&page.firstElementChild?.classList.contains('trade-roll'))return
+  rendered.set(page,html)
   page.innerHTML='<div class="trade-roll">'+html+'</div>'
 }
 
@@ -125,7 +131,8 @@ export function wealthMap(g:CanvasRenderingContext2D,f:Frame,x:(p:Vec)=>number,y
     }
   }
   if(blue)note(blue,blue.stolen?say('Thief','劫匪'):goodName('quiver'),blue.stolen?'#ff9088':'#62fbff')
-  for(const t of a.towns)if(visible(t)){
+  const knownCities=cityRoutes(f).map(route=>route.place)
+  for(const t of a.towns)if(visible(t)||knownCities.includes(t)){
     townPin(g,f,t,x(t),y(t),6)
     note(t,townName(t),mapText(chartTownColor(f,t)))
   }

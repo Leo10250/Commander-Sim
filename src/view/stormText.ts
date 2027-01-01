@@ -5,6 +5,8 @@ import { SEAL_CREDIT_SECONDS, SEAL_SECONDS, SEAL_STEPS, type StormReport, type S
 import { townName } from './frontierText'
 import { localSeat } from './playerColors'
 
+export const stormDelay=()=>say('Storm delay · M → lightning','风暴暂缓运输 · 按 M 点闪电')
+
 export function stormLink(f:Frame,r:Pick<StormRoad,'from'|'town'>){
   const towns=f.basin!.frontier!.towns
   const from=r.from<0?say('Mountain pass','山隘'):townName(towns[r.from])
@@ -29,14 +31,14 @@ export function stormNotice(f:Frame,e:WorldEvent,i:number,direction:string){
   const title=t('storm')+(n?' · '+n:'')
   const when='M '+direction+' · '+stormTime(e)
   if(!r)return {title,when,hint:say('Trade resumes.','商车恢复通行。'),meter:undefined}
-  return {title,when,hint:say('M → bolt · Send ground troops. Hold 4s. ','点地图闪电派地面兵，驻守 4 秒。')+stormReward(f),
+  return {title,when,hint:say('Hold the ring for 4s or send troops on M. ','进蓝圈驻守 4 秒，或按 M 点闪电派兵。')+stormReward(f),
     meter:{label:stormLink(f,r),value:e.active?Math.floor(fraction*100)+'%':say('Open','通行中'),fraction,urgent:false}}
 }
 
 export function stormOrder(f:Frame,e:WorldEvent,i:number){
   const r=e.storm![i]
   const done=e.hold?.[i]??0
-  const hold=Math.floor(done*SEAL_SECONDS*10)/10
+  const hold=Math.floor(done*SEAL_SECONDS*10+1e-6)/10
   const reached=r.worked[localSeat(f)]>=SEAL_STEPS*SEAL_CREDIT_SECONDS
   const label=(e.active?say('Wagons waiting','沿线商车暂缓'):say('Wagons moving','商车正常通行'))+' · '+stormTime(e)
   const benefit=say('Stand inside the blue ring or send ground troops. Hold for 4s after closure to reopen this road early.',

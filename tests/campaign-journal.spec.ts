@@ -1,4 +1,36 @@
 import { expect, test } from '@playwright/test'
+import { act, newPlayer, stage } from './players'
+
+test('two new adventurers see how to find their first companions before they can command troops',async({browser})=>{
+  const host=await newPlayer(browser)
+  const guest=await browser.newPage({locale:'zh-CN',hasTouch:true,isMobile:true,viewport:{width:390,height:844}})
+  try{
+    await guest.goto('./')
+    await act(host,'expedition').click()
+    await act(guest,'join').tap()
+    await guest.locator('#code').fill(await host.locator('#room-code').innerText())
+    await guest.locator('#codeform button').tap()
+    await act(guest,'ready').tap()
+    await act(host,'start').click()
+    for(const p of [host,guest]){
+      await stage(p,'game')
+      await expect(p.locator('#road-goal')).toBeVisible()
+      if(p===host)await p.keyboard.press('Tab')
+      else await p.locator('#command-key').tap()
+      const nav=p.locator('#road-nav')
+      await expect(nav.locator('.first-party')).toContainText(p===host?'Find your first companion':'寻找第一位同伴')
+      await expect(p.locator('#force-picker')).toBeHidden()
+      if(p===host){
+        await expect(nav.locator('[data-road=journal] kbd')).toHaveText('P')
+        await p.keyboard.press('p')
+      }else await nav.locator('[data-road=journal]').tap()
+      await expect(p.locator('#paths')).toBeVisible()
+      await expect(p.locator('#command-view')).toBeHidden()
+    }
+  }finally{
+    await Promise.all([guest.close(),host.close()])
+  }
+})
 
 test('only unfinished discoveries appear by default and a dropped Crown becomes trackable again',async({page})=>{
   await page.setViewportSize({width:390,height:844})

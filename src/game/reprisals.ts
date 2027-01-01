@@ -1,6 +1,8 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import type { Mob } from './content'
+import type { FrontierTown } from './frontier'
+import { cityEmbargo } from './cityStates'
 import type { Dispute, DisputeOrder, DisputeRecord, RaidView } from './highwayRules'
 import { airborne, contain, station } from './map'
 import { dist2, facing, type Fighter } from './model'
@@ -14,9 +16,16 @@ function report(b:Basin,d:Dispute,state:DisputeRecord['state']){
     until:d.until,count:d.hunters?.length}))
 }
 
-export function isEmbargoed(b:Basin,town:number):boolean{
-  return !!b.journey?.nations.princes.view.disputes?.some(d=>
-    d.captain===b.game.seatId&&d.town===town&&d.state==='war'&&b.game.tick<d.until)
+export function isEmbargoed(b:Basin,town:number,captain=b.game.seatId):boolean{
+  return cityEmbargo(b,town,captain)||!!b.journey?.nations.princes.view.disputes?.some(d=>
+    (!b.realms||d.captain===captain)&&d.town===town&&d.state==='war'&&b.game.tick<d.until)
+}
+
+// Autonomous traders need the buyer's or supplier's actual banner. The
+// ruler whose journal happens to be active cannot close another market.
+export function routeEmbargoed(b:Basin,from:FrontierTown,to:FrontierTown){
+  return from.owner===0&&isEmbargoed(b,to.id,b.realms?.owner(from)??0)||
+    to.owner===0&&isEmbargoed(b,from.id,b.realms?.owner(to)??0)
 }
 
 // These are hired road guards, not the town's garrison. They leave the
@@ -47,11 +56,12 @@ export function reportCrime(b:Basin,raid:RaidView):void{
   const view=b.journey!.nations.princes.view,now=b.game.tick
   const {captain,id,merchant,from:town}=raid
   const disputes=view.disputes??=[]
-  const prior=disputes.find(d=>d.captain===captain&&d.town===town)
+  const prior=disputes.find(d=>(!b.realms||d.captain===captain)&&d.town===town)
   if(prior&&id<=prior.id)return
   const price=raid.looted?6+view.merchants[merchant].tier*2:2
   if(prior&&(prior.state!=='settled'||now<prior.until)){
     prior.id=id
+    prior.captain=captain
     prior.merchant=merchant
     prior.price=price
     prior.offenses++
@@ -75,7 +85,7 @@ function settle(b:Basin,d:Dispute,state:'paid'|'peace'){
 // A valid but unaffordable order supplies its own feedback and stays open.
 export function settleDispute(b:Basin,order:DisputeOrder):boolean{
   const n=b.journey!.nations
-  const d=n.princes.view.disputes?.find(q=>q.captain===b.game.seatId&&q.id===order.id)
+  const d=n.princes.view.disputes?.find(q=>(!b.realms||q.captain===b.game.seatId)&&q.id===order.id)
   if(!d||d.state!=='claim'||order.price!==d.price||b.game.tick>=d.until)return false
   if(order.action==='refuse')declareWar(b,d)
   else if(order.action==='pay'){

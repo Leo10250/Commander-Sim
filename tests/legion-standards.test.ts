@@ -5,10 +5,11 @@ import { defaultPlan } from '../src/game/content'
 import { SIDES, type Kingdoms, type Side } from '../src/game/model'
 import { pack,unpackExpedition } from '../src/game/wire'
 import { fieldStandards } from '../src/view/legionStandards'
+import { withEscorts } from './fieldParty'
 
 function regiments(kingdoms?:Kingdoms) {
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms,
-    plans:[defaultPlan(),defaultPlan()]},true)
+  const g=withEscorts(new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms,
+    plans:[defaultPlan(),defaultPlan()]},true))
   const b=g.basin!,j=b.journey!,host=g.captain(0),guest=g.captain(1)
   const point={x:host.x+120,y:host.y}
   const guards=SIDES.map(id=>g.asCaptain(id,()=>{

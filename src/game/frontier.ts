@@ -1,5 +1,7 @@
 import { advancePeople } from './people'
 import { stormStops } from './stormRules'
+import { cityEnemy, freeCity, type CityState } from './cityStates'
+import { isEmbargoed } from './reprisals'
 import { advanceConvoys, finishConvoy, planEscort, startConvoy, type Convoy, type Protection } from './convoy'
 import { BANK, iceFord, stream } from './atlas'
 import type { Infantry } from './army'
@@ -21,6 +23,7 @@ import { aroundAllies, waypoint } from './map'
 
 export type Culture = 'orchard' | 'forge' | 'raider' | 'orc'
 export type FrontierTown = Vec & {
+  city?:CityState
   id:number; site:number; wild:number; culture:Culture; owner:Owner
   rank:number; prosperity:number; population:number; danger:boolean
   life?:import('./settlementTypes').SettlementLife
@@ -109,6 +112,7 @@ export class Frontier {
   // A town order reserves one real load on an existing road. It enters
   // normal traffic and can still be robbed, delayed or turned back.
   request(from:number, to:number, cargo:import('./wealth').Good, b:Basin, protection?:Protection) {
+    if(isEmbargoed(b,from)||isEmbargoed(b,to))return false
     const j=b.journey, a=this.towns[from], t=this.towns[to]
     const plan=j?.opening&&planEscort(b,protection)
     if (!plan || !j?.opening || !a || !t || a===t || !j.opening.construction.held(t) || a.owner===1 ||
@@ -144,7 +148,7 @@ export class Frontier {
         owner:-1,danger:false,alarm:0,changed:0,built:0,recruits:0,enlisted:0,arrived:0,source:-1,
         received:'trade',visits:0})
     }
-    const outlands=[...wildPlaces().entries()].filter(([,p])=>p.kind==='camp'||p.kind==='stockade')
+    const outlands=[...wildPlaces().entries()].filter(([,p])=>!p.city&&(p.kind==='camp'||p.kind==='stockade'))
       .sort(([,a],[,c])=>dist2(a,CAMPS[0])-dist2(c,CAMPS[0]))
     const first=outlands.find(([,p])=>p.kind==='camp' && (p.x<MID.x)===(CAMPS[0].x<MID.x)) ??
       outlands.find(([,p])=>p.kind==='camp')
@@ -153,6 +157,10 @@ export class Frontier {
     for(const entry of outlands)if(entry!==first)
       add(entry[1],entry[1].kind==='stockade'?'orc':'raider',-1,entry[0])
     for(const i of [4,5,1])add(b.sites[i],i===1?'orchard':'forge',i,-1)
+    for(const [i,p] of wildPlaces().entries())if(p.city){
+      add(p,p.city==='harbor'?'orchard':'forge',-1,i)
+      towns.at(-1)!.city=freeCity(p.city)
+    }
     const links=roads(towns)
     // Redwake trades with the nearest orchard over the old frontier road.
     const [port,orchard]=towns
@@ -191,6 +199,7 @@ export class Frontier {
       }
     }
     for(const t of towns) {
+      if(t.city)t.prosperity=Math.max(t.prosperity,SETTLEMENTS[3])
       if(t.site===1) {
         t.owner=b.sites[1].owner=1
         b.sites[1].raisedAt=0
@@ -247,6 +256,11 @@ export class Frontier {
     // counts as a siege. Families flee on contact, before the banner changes.
     for(const s of [0,1] as const) {
       if(owner===s || threat)continue
+      if(t.city&&owner===-1){
+        if(!s)threat=b.game.fighters.some(h=>!h.side&&h.hp&&cityEnemy(b,t.id,b.game.ownerOf(h))&&dist2(h,t)<225**2)
+          ||b.units(0).some(u=>u.hp&&!u.away&&cityEnemy(b,t.id,u.captain??0)&&dist2(u,t)<225**2)
+        continue
+      }
       if(s===0 && owner===-1 && !t.orcs && (b.realms || b.wandering(s)))continue
       const h=b.game.nearestHero(s,t)
       if((h.hp && dist2(h,t)<225**2) || b.game.army.closest(s,t,225)) threat=true

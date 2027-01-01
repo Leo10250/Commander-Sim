@@ -38,6 +38,10 @@ const automaticRecruits=(p:BannerPost)=>Math.max(0,p.stationed-p.guards-(p.relie
 
 export function armySummary(v:BannersView){
   if(v.support?.blocks.some(r=>!r.patrol))return say('Road blocked','道路受阻')
+  if(v.posts.some(p=>p.town>=0)&&!rosterSize(v)){
+    const planned=v.posts.reduce((n,p)=>n+(p.manual?p.minimum??0:0),0)
+    return planned?say('Guards needed · '+planned,'待补守军 '+planned+' 人'):say('Plan a garrison','安排驻守')
+  }
   if(!v.posts.length&&v.joined&&!v.rally&&!v.marching)return v.joined+say(' joined',' 人会合')
   const returning=headingHome(v)
   const home=v.posts.reduce((n,p)=>n+p.stationed,homeSummons(v))
@@ -322,6 +326,7 @@ function company(f:Frame,v:BannersView,p:BannerPost,picking:boolean){
     p.reason==='danger'?say('Defending town · Reinforcements paused','守城中 · 暂停增援'):
     p.reason==='blocked'?say('Reinforcements await a clear road','等待道路畅通后增援'):
     p.reason==='orders'?say('Waiting for your Follow order','等待你下达跟随命令'):
+    toggle&&p.manual&&p.stationed<(p.minimum??0)?say('Fill the garrison target first','优先补足驻守目标，再派出富余兵力'):
     p.departIn!==undefined?say(departing+(departing===1?' leaves in ':' leave in ')+duration(p.departIn),departing+' 人将在 '+duration(p.departIn)+'后出发'):
     p.reason==='gathering'?say('Gathering reinforcements','援军正在集结'):
     v.rally?say('Reinforcements go to the flag','自动增援至集结旗'):say('Reinforcements join you','自动增援至身边')
@@ -486,6 +491,7 @@ export class BannerPanel {
   }
   private draw(liveUpdate=false){
     const f=this.frame!,v=f.basin!.journey!.banners!
+    this.panel.classList.toggle('planning',!!f.partner&&!v.mode&&v.posts.length>0&&!rosterSize(v))
     const body=v.posts.length?
       v.posts.map(p=>company(f,v,p,p.town===this.picking)).join(''):
       v.summons?'':'<p>'+say('Earn a town’s trust to raise soldiers there.','赢得城镇的信任，在当地招募部队。')+'</p>'

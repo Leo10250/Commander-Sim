@@ -1,4 +1,5 @@
 import type { Basin } from './basin'
+import { cityHostiles } from './cityWatch'
 import { online } from './map'
 import { CAMPS, FIELD, clamp, dist2, foe, type Side, type Vec } from './model'
 
@@ -37,5 +38,5 @@ export function intercepted(b: Basin, s: Side, p: Vec) {
   b.game.army.nearby(p, radius, u => {
     if (!contact && !b.blocked(p, u, s)) contact = true
   }, e)
-  return contact || b.targets.at(p, radius, b.creatures).some(m => m.hp && close(m))
+  return contact || b.targets.at(p, radius, b.creatures).some(m => m.hp && close(m)) || cityHostiles(b,s).some(close)
 }

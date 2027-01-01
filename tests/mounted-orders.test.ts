@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { withEscorts } from './fieldParty'
 import { BANK, CROSSINGS, travelFactor } from '../src/game/atlas'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
@@ -109,8 +110,8 @@ test('The walking citadel can outpace its foot soldiers, who regroup when it sto
 })
 
 test('A guest flying Ember can summon only their own escorts',()=>{
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms:'peace',
-    plans:[defaultPlan(),defaultPlan()]},true)
+  const g=withEscorts(new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms:'peace',
+    plans:[defaultPlan(),defaultPlan()]},true))
   const b=g.basin!,j=b.journey!,a=j.banners!,wing=j.roost.view
   const host=g.captain(0),guest=g.captain(1)
   Object.assign(guest,wing.egg)

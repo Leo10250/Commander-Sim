@@ -295,7 +295,8 @@ test('shared captains see the joint roster and a one-minute camp clock only afte
   for (const seat of SIDES) {
     const f = frame(seat)
     assert.equal(growthStatus(f, 0).message, 'Camp recruitment starts after coronation')
-    assert.match(supply(f, 0), /Alive 4 \/ 40 .*after coronation .*Training target met 0 \/ 4/)
+    assert.match(supply(f, 0), /Alive 0 \/ 40 .*First arrivals \+0 .*after coronation .*Recruit soldiers to see their training progress/)
+    assert.doesNotMatch(supply(f, 0), /Training target met/)
     assert.doesNotMatch(supply(f, 0), inactiveCamp)
   }
   deployTrial(game, 'council')
@@ -338,18 +339,19 @@ for (const mode of ['peace', 'war'] as const)
     }
     for (const seat of SIDES) {
       const f = frame(seat), z = supply(f, 0)
-      assert.equal(f.armies[0].filter(u => u.hp).length, 11)
+      // Each oath attracts three soldiers and the guest also hires a knight.
+      assert.equal(f.armies[0].filter(u => u.hp).length, 7)
       assert.equal(f.basin!.teams[0].muster!.opened, 0)
       assert.equal(growthStatus(f, 0).message, 'Recruit in towns')
       assert.doesNotMatch(z, inactiveCamp)
       assert.match(z, seat
-        ? /2P .*Alive 6 \/ 40 .*First arrivals \+6 .*Recruit in towns .*Training target met 1 \/ 6 Knight 1 On assignment 1/
-        : /1P .*Alive 5 \/ 40 .*First arrivals \+5 .*Recruit in towns .*Training target met 1 \/ 5 Healer 1 On assignment 0/)
+        ? /2P .*Alive 4 \/ 40 .*First arrivals \+4 .*Recruit in towns .*Training target met 1 \/ 4 Knight 1 On assignment 1/
+        : /1P .*Alive 3 \/ 40 .*First arrivals \+3 .*Recruit in towns .*Training target met 1 \/ 3 Healer 1 On assignment 0/)
       assert.doesNotMatch(z, seat ? /Healer/ : /Knight/)
     }
-    for (let n = 5; n < 40; n++) assert.ok(journey.join(game.heroes[0], 'shield'))
+    for (let n = 3; n < 40; n++) assert.ok(journey.join(game.heroes[0], 'shield'))
     assert.match(supply(frame(0), 0), /Alive 40 \/ 40 .*At cap/)
-    assert.match(supply(frame(1), 0), /Alive 6 \/ 40 .*Recruit in towns/)
+    assert.match(supply(frame(1), 0), /Alive 4 \/ 40 .*Recruit in towns/)
     const fallen = b.units(0)[0]
     fallen.hp = 0
     game.fallen(fallen)
@@ -381,6 +383,6 @@ test('G and fixed 40 keep distinct bilingual explanations', (ctx) => {
     assert.doesNotMatch(supply(old, 1, 1), /扩军|补员|Expanding army|First arrivals|Replacements/)
     assert.match(growthRecap(g, 1), cn ? /开局.*扩军新兵.*预备兵补员.*阵亡.*现役/s : /Start.*First arrivals.*Replacements.*Lost.*Alive/s)
     assert.match(supply(shared, 0), cn ? /加冕后主营开始征兵/ : /Camp recruitment starts after coronation/)
-    assert.match(supply(separate, 0), cn ? /2P .*现役 2 \/ 40 .*在城镇招募/ : /2P .*Alive 2 \/ 40 .*Recruit in towns/)
+    assert.match(supply(separate, 0), cn ? /2P .*现役 0 \/ 40 .*在城镇招募.*招募士兵后/ : /2P .*Alive 0 \/ 40 .*Recruit in towns.*Recruit soldiers/)
   }
 })

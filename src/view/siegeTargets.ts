@@ -1,4 +1,5 @@
 import { TYPES, type Structure } from '../game/content'
+import { hasCamp } from '../game/map'
 import { CAMPS, CAMP_HP, clamp, dist2, foe, TILT, type Frame, type Side, type Vec } from '../game/model'
 import { edgeOf, intersects, solid } from '../game/rampart'
 import { visibility } from '../game/vision'
@@ -17,7 +18,7 @@ export function shieldPost(p: Structure, defender: Side) {
 
 export function siegeGuide(f: Frame, me: Side=0) {
   const v=f.basin, enemy=foe(me), camp=CAMPS[enemy]
-  if(!v || !f.camps[enemy] || f.outcome!==null || v.journey?.peaceAt!==undefined ||
+  if(!v || !hasCamp(v,enemy) || !f.camps[enemy] || f.outcome!==null || v.journey?.peaceAt!==undefined ||
       v.teams[me].sightedAt===undefined || visibility(f,me,camp)!==2)return
   const exposed=f.exposed[enemy]
   // Remembered posts can have stale hit points. Only count live sightings.

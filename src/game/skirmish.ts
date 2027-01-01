@@ -3,6 +3,7 @@ import { callTarget, type FocusCall } from './breach'
 import type { Traveller } from './frontier'
 import { giantSlam, isBlockade, scatter } from './giants'
 import { enemyHeroes, enemyKingdom, enemySummons, enemyTroops, isSummon, kingdomOf, rivalBuilding, rivalInRange } from './kingdomCombat'
+import { cityHostiles } from './cityWatch'
 import { observeStrike } from './marshal'
 import { witnessKill } from './enemyCompanies'
 import { campVolley } from './perimeter'
@@ -557,7 +558,8 @@ export class Skirmish {
         v.hp -= damage
         amount += damage
       }
-      for (const m of b.creatures)
+      const guards=!b.realms||hit.captain!==undefined?cityHostiles(b,z.owner,hit.captain):[]
+      for (const m of guards.length?b.creatures.concat(guards):b.creatures)
         if (m.hp && hits(m)) {
           const before = m.hp
           if (b.wild.damage(m, p, z.owner, hit.arcaneTower, false, soldier, !launch) && soldier) soldier.merit += 2
@@ -667,7 +669,7 @@ export class Skirmish {
     // A massed line can reach the stationary defenders behind the front
     // rank. The normal warning fixes the landing point before impact.
     const reach=line?325:260
-    const summons = enemySummons(b, s, captain)
+    const summons = [...enemySummons(b, s, captain),...cityHostiles(b,s,captain)]
     if (archers.length >= (line?4:2))
       for (const u of archers) {
         let hero = g.nearestHero(e, u)
@@ -735,7 +737,8 @@ export class Skirmish {
       const mark =
         h.hp && dist2(h, post) < radius ** 2
           ? h
-          : (g.army.closest(e, post, radius) ?? b.creatures.find((m) => m.hp && dist2(m, post) < radius ** 2))
+          : (g.army.closest(e, post, radius) ?? b.creatures.find((m) => m.hp && dist2(m, post) < radius ** 2) ??
+            cityHostiles(b,s,owner).find(m=>dist2(m,post)<radius**2))
       const p = rivalInRange(b, post, radius, mark)
       if (
         p &&
@@ -876,7 +879,7 @@ export class Skirmish {
         earned++
       }
     }
-    for (const m of b.creatures) {
+    for (const m of b.creatures.concat(cityHostiles(b,s,g.ownerOf(h)))) {
       if (!m.hp || m.kind === 'drake' || m.kind === 'saucer' || !inside(m)) continue
       contact = true
       if (b.wild.damage(m, power, s, false, true)) {
@@ -941,6 +944,7 @@ export class Skirmish {
       if (u.hp && !u.away && inRange(u, 4) && (!TYPES[u.kind].air || shot || u.retiring > 0 || move === 'rush'))
         hits.push(u)
     for (const m of b.creatures) if (m.hp && inRange(m, 7)) hits.push(m)
+    for (const m of cityHostiles(b,s,g.ownerOf(h))) if (inRange(m,7)) hits.push(m)
     for (const m of enemySummons(b, s, kingdomOf(b,h))) if (m.hp && inRange(m, 7)) hits.push(m)
     for (const enemy of enemyHeroes(b, h)) if (enemy.hp && inRange(enemy, 3)) hits.push(enemy)
     const contactPoint = (post: Structure) => {

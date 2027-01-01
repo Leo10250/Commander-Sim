@@ -1,5 +1,5 @@
 import { hasLandscape } from '../game/landscape'
-import { atlas } from '../game/atlas'
+import { atlas, onFieldResize } from '../game/atlas'
 import { palette } from './regions'
 import { landscape } from './basinTerrain'
 import { CAMPS, FIELD, MID, SIDES, TILT, bounds, type Side } from '../game/model'
@@ -15,7 +15,9 @@ export const apron = (duel:boolean) => duel ? duelEdge : fieldEdge
 const duelEdge={x:288,y:288}
 const fieldEdge={x:800,y:552}
 // Keep the shared ground inside a 4096px WebGL texture, including the apron.
-export const LAND_SCALE = Math.max(2.05,(FIELD.width+2*fieldEdge.x)/4000,(FIELD.height*TILT+2*fieldEdge.y)/4000)
+const landScale = () => Math.max(2.05,(FIELD.width+2*fieldEdge.x)/4000,(FIELD.height*TILT+2*fieldEdge.y)/4000)
+export let LAND_SCALE = landScale()
+onFieldResize(() => { LAND_SCALE = landScale() })
 const green = ['#7abd51', '#80c356', '#88c858', '#86c456', '#90cd5e']
 const ground = {
   vale: green,
@@ -231,7 +233,7 @@ function groundDetails(g: FillBrush, duel: boolean, colors: string[]) {
 let basinSurface: HTMLCanvasElement | undefined
 let paintedSeed = -1, paintedRoads=false
 export function terrain(duel: boolean) {
-  if (!duel && paintedSeed === atlas.seed && paintedRoads===hasLandscape() && basinSurface) return basinSurface
+  if (!duel && paintedSeed === atlas.key && paintedRoads===hasLandscape() && basinSurface) return basinSurface
   const colors = duel ? green : ground[atlas.biome]
   const pad = apron(duel)
   const width = (FIELD.width + 2 * pad.x) / LAND_SCALE,
@@ -299,7 +301,7 @@ export function terrain(duel: boolean) {
   }
   if (!duel) {
     basinSurface = g.canvas
-    paintedSeed = atlas.seed
+    paintedSeed = atlas.key
     paintedRoads=hasLandscape()
   }
   return g.canvas

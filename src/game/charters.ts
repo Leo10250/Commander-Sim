@@ -4,6 +4,8 @@ import {advanceWagon,placeWagon,trunk} from './kingsRoad'
 import {dist2,facing,type Vec} from './model'
 import {spend,stock,type Good} from './wealth'
 import {defendRoad} from './winterglass'
+import {isEmbargoed} from './reprisals'
+import {stormStops} from './stormRules'
 
 export type Decree='guard'|'charter'|'embargo'|'sponsor'|'wonder'
 export const tribute=['steel','timber','storm'] as const
@@ -74,12 +76,12 @@ export class Charters {
       if(v.coins<3)return 'fare'
       // Buy the most urgently needed cargo at a real source. Pay the
       // riders up front. A rival can still clear the warehouse first.
-      if(this.closed(id))return 'embargo'
+      if(this.closed(id)||isEmbargoed(this.b,id))return 'embargo'
       const paths=new Map([[id,[id]]])
       for(const [u,path] of paths)for(const [a,d] of this.f.roads){
         if(a!==u&&d!==u)continue
         const far=u===a?d:a,town=this.f.towns[far]
-        if(paths.has(far)||this.closed(far)||town.owner===1||this.j.unliving.occupied(town))continue
+        if(paths.has(far)||this.closed(far)||isEmbargoed(this.b,far)||town.owner===1||this.j.unliving.occupied(town))continue
         paths.set(far,[...path,far])
       }
       const options=this.stores.filter(q=>q.town!==id&&paths.has(q.town)).flatMap(q=>
@@ -106,12 +108,13 @@ export class Charters {
     const v=this.view,u=v.expedition
     if(!u)return
     const w=this.courier!,goal=this.f.towns[w.to]
+    if(stormStops(this.b.event,w.from,w.to))return
     if(dist2(w,goal)>15**2){
       advanceWagon(w,15,this.j.walking.breaches)
       u.x=w.x;u.y=w.y;u.dir=w.dir
       return
     }
-    if(this.owned(u.town)&&!this.closed(goal.id)&&goal.owner!==1&&!this.j.unliving.occupied(goal)){
+    if(this.owned(u.town)&&!this.closed(goal.id)&&!isEmbargoed(this.b,goal.id)&&goal.owner!==1&&!this.j.unliving.occupied(goal)){
       const next=this.route[this.route.indexOf(w.to)+(u.load?-1:1)]
       if(next!==undefined){this.leg(w.to,next);return}
       if(u.load){

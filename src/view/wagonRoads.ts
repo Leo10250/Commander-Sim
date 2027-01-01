@@ -23,8 +23,8 @@ function journey(points: Vec[]): Journey {
 // The wagon returns over the same generated road graph printed on the map.
 // Routes are pure presentation and only computed on the first relevant frame.
 export function wagonRoad(site: Pick<Site, 'x' | 'y'>) {
-  if (generation!==atlas.seed) {
-    generation=atlas.seed
+  if (generation!==atlas.key) {
+    generation=atlas.key
     journeys.clear()
   }
   const key = site.x + site.y*FIELD.width

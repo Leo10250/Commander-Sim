@@ -1,3 +1,4 @@
+import { onFieldResize } from './atlas'
 import {
   AXE,
   BRACE,
@@ -92,8 +93,13 @@ type ArmyWorld = {
 }
 
 const CELL = 60
-const COLS = Math.ceil(FIELD.width / CELL)
-const ROWS = Math.ceil(FIELD.height / CELL)
+// Battle sets the dimensions before allocating the roster. Classic saves
+// must retain the original number of buckets and their original stride.
+let COLS = Math.ceil(FIELD.width / CELL), ROWS = Math.ceil(FIELD.height / CELL)
+onFieldResize(() => {
+  COLS = Math.ceil(FIELD.width / CELL)
+  ROWS = Math.ceil(FIELD.height / CELL)
+})
 const STRIDE = 1 / 30
 const IN_REACH = 27
 const CATCH = 112

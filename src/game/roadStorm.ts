@@ -4,6 +4,7 @@ import { dist2, FIELD, SIDES, type Side, type Vec } from './model'
 import { BANK, contain, isWater } from './map'
 import { terrainBlocked } from './landscape'
 import { linkRoad, roadPoint, trips } from './kingsRoad'
+import type { FrontierWagon } from './frontier'
 import { MOUNTAIN_SOURCE } from './wealth'
 import { supplyLocal } from './settlementService'
 import { estate } from './estates'
@@ -44,16 +45,19 @@ export function markStorm(b:Basin,e:WorldEvent){
     const distance=present.reduce((best,h)=>Math.min(best,dist2(h,point)),Infinity)
     routes.push({from,town,path,point,priority,distance})
   }
-  for(const w of f.wagons){
-    if(w.kind!=='trade'||!w.load||w.stopped||w.convoy?.lost)continue
+  const consider=(w:FrontierWagon,speed:number,commissioned:boolean)=>{
+    if(w.kind!=='trade'||!w.load||w.stopped||w.convoy?.lost)return
     const trip=trips.get(w)
     const path=trip?.detour?trip.line.bypass!:linkRoad(w.from,w.to,j.walking?.breaches)
-    if(!path.length)continue
-    const moving=length(path)-(trip?.at??0)>e.left*83
+    if(!path.length)return
+    const moving=length(path)-(trip?.at??0)>e.left*speed
     const owned=f.towns[w.from].owner===0||f.towns[w.to].owner===0
-    const priority=Number(moving)*8+Number(!!w.requested)*4+Number(owned)*2
+    const priority=Number(moving)*8+Number(commissioned)*4+Number(owned)*2
     offer(w.from,w.to,path,priority)
   }
+  for(const w of f.wagons)consider(w,83,!!w.requested)
+  for(const w of j.wealth.princes.merchants)
+    if(!w.hiring&&!w.wait&&!w.challenged&&w.good)consider(w,111+w.tier*12,w.contract!==undefined)
   for(const r of [j.pass?.road,b.realms?.otherRoad]){
     if(!r||r.stopped||r.convoy?.lost||r.phase!=='home'&&r.phase!=='return')continue
     const moving=r.length-r.progress>e.left*(r.veteran?200:160)
@@ -77,8 +81,13 @@ export function atSeal(b:Basin,p:Vec,seat:Side){
   const g=b.game
   if(seat&&!g.partner)return false
   const h=g.captain(seat),troops=b.units(0)
-  if(h.hp&&!h.away&&!h.back&&dist2(h,p)<=SEAL_RADIUS**2&&
-      (h.slot<0||!!troops[h.slot]&&!TYPES[troops[h.slot].kind].air))return true
+  if(h.hp&&!h.away&&!h.back&&dist2(h,p)<=SEAL_RADIUS**2){
+    const j=b.journey!,u=troops[h.slot]
+    if(h.slot>=0){
+      if(u&&!u.away&&!u.captive&&!TYPES[u.kind].air)return true
+    }else if(!(j.roost.view.mounted||j.harvesters.view.flight!==undefined||j.citadel.view.aboard)||
+      g.asCaptain(seat,()=>!j.dragon.mounted&&!j.walking.aboard&&j.harvest.flight===undefined))return true
+  }
   return troops.some(u=>(u.captain??0)===seat&&u.hp&&!u.away&&!u.captive&&
     !TYPES[u.kind].air&&dist2(u,p)<=SEAL_RADIUS**2)
 }

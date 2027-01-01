@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { withEscorts } from './fieldParty'
 import { Battle } from '../src/game/battle'
 import { guestOrder } from '../src/game/adventureOrders'
 import { rosterSize } from '../src/game/bannerRules'
@@ -18,6 +19,7 @@ import { pack, unpackExpedition, unpackSolo } from '../src/game/wire'
 function campaign(mode:'solo'|'expedition'|'peace'='expedition'){
   const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:mode==='solo'?undefined:true,
     plans:[defaultPlan(),defaultPlan()],kingdoms:mode==='peace'?mode:undefined},true)
+  if(g.partner)withEscorts(g)
   const b=g.basin!,j=b.journey!,dead=j.unliving,army=j.banners!
   b.creatures=[]
   const step=(n:number)=>{for(let i=0;i<n;i++){g.tick+=2;dead.advance()}}

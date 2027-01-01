@@ -5,6 +5,7 @@ import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { weapons } from '../src/game/treasures'
 import { wildPlaces } from '../src/game/wilderness'
+import { withEscorts } from './fieldParty'
 
 function expedition() {
   const g = new Battle(40, 1, {
@@ -69,6 +70,7 @@ test('each companion and armor passive runs on its wearer, including a distant g
 
 test('a guest courier and a loaned relic stay with their captain even when both stand together', () => {
   const {g,b,j,host,guest,kit}=expedition()
+  withEscorts(g)
   const soldier=b.units(0).find(u=>u.hp&&u.captain===1)!
   const chest=wildPlaces().find((_,i)=>kit.cache(i).includes('glacier'))!
   kit.open(chest,soldier)

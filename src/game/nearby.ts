@@ -1,3 +1,4 @@
+import { onFieldResize } from './atlas'
 import { FIELD, type Vec } from './model'
 
 // Broad-phase lookup for many repeated short-range queries. Append in
@@ -5,8 +6,11 @@ import { FIELD, type Vec } from './model'
 // is included in every tile it can affect. Exact range/cover, ownership and
 // alive tests stay with the caller and observe changes during the tick.
 const CELL = 256
-const cols = Math.ceil(FIELD.width / CELL),
+let cols = Math.ceil(FIELD.width / CELL), rows = Math.ceil(FIELD.height / CELL)
+onFieldResize(() => {
+  cols = Math.ceil(FIELD.width / CELL)
   rows = Math.ceil(FIELD.height / CELL)
+})
 export class Nearby<T extends Vec> {
   private bins: T[][] = Array.from({ length: cols * rows }, () => [])
   private indexed?: T[]

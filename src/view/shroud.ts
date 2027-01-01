@@ -4,14 +4,18 @@ import { canvas } from './art'
 
 // A low resolution, world-anchored ink wash. Draw it after both the sprites
 // and combat paint so names, shadows and selection rings cannot pierce it.
-const PAD=24, SCALE=3, W=(COLS+2*PAD)*SCALE, H=(ROWS+2*PAD)*SCALE
-const STRIDE=COLS+1
+const PAD=24, SCALE=3
 export class Shroud {
-  private brush=canvas(W,H)
+  private brush!:ReturnType<typeof canvas>
   private previous?:Uint8Array
-  private dirty=new Uint8Array(STRIDE*(ROWS+1))
-  private ink=this.brush.createImageData(W,H)
-  constructor(){
+  private dirty!:Uint8Array
+  private ink!:ImageData
+  private resize(){
+    const W=(COLS+2*PAD)*SCALE, H=(ROWS+2*PAD)*SCALE
+    this.brush=canvas(W,H)
+    this.dirty=new Uint8Array((COLS+1)*(ROWS+1))
+    this.ink=this.brush.createImageData(W,H)
+    this.previous=undefined
     let seed=3131
     const roll=()=> ((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
     for(let y=0,k=0;y<H;y++) for(let x=0;x<W;x++,k+=4){
@@ -26,6 +30,9 @@ export class Shroud {
     }
   }
   private update(grid:Uint8Array){
+    const STRIDE=COLS+1
+    if(this.dirty?.length!==STRIDE*(ROWS+1))this.resize()
+    const W=this.ink.width
     const previous=this.previous
     if(grid===previous)return
     this.previous=grid
@@ -75,7 +82,7 @@ export class Shroud {
     g.save()
     g.setTransform(dpr,0,0,dpr,0,0)
     g.imageSmoothingEnabled=true
-    g.drawImage(this.brush.canvas,ox-PAD*span,oy-PAD*span*TILT,W*span/SCALE,H*span*TILT/SCALE)
+    g.drawImage(this.brush.canvas,ox-PAD*span,oy-PAD*span*TILT,this.ink.width*span/SCALE,this.ink.height*span*TILT/SCALE)
     g.restore()
   }
 }

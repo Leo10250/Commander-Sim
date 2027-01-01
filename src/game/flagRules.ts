@@ -1,3 +1,4 @@
+import { cityRelation } from './cityStates'
 import type { Basin } from './basin'
 import type { BasinView } from './content'
 import type { FrontierTown } from './frontier'
@@ -19,6 +20,10 @@ export function flagRequirement(v:BasinView, target:number | FrontierTown):FlagR
     if(town && (host?.realms ? !host.realms.held(town) : j.realms?.otherTowns.includes(town.id)))
       return mode==='war'?'transfer':'peace'
     return
+  }
+  if(town?.city&&owner===-1){
+    const realm=host?.realms?host.game.seatId:j.realms?.captain??0
+    return cityRelation(town,realm)?.state==='war'?undefined:'peace'
   }
   if(town && owner===-1){
     if(mode)return 'claim'

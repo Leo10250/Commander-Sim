@@ -197,6 +197,9 @@
 }
 #road-nav {display:grid;gap:5px;margin-top:7px}
 #road-nav strong {color:#ffe3a8;padding:0 6px}
+#road-nav .first-party {display:grid;gap:.35em;background:#152e42;border-left:3px solid #70dece;padding:.5em .25em}
+#road-nav .first-party b {color:#8cf2dd;padding:0 6px}
+#app #hud.directing #road-nav .first-party small:last-child:not(:only-of-type) {color:#ffdf96}
 #app #hud.adventuring.alone.directing :is(.command-strip,[data-direct=home],#command-roster h3) {display:none}
 #app #hud.directing #road-nav small {color:#a4e9de;line-height:1.4;padding:2px 6px;white-space:normal;max-width:none}
 #app #hud.directing #road-nav button {color:#ffe3a8;justify-content:space-between;border-left:3px solid #d4a36c}

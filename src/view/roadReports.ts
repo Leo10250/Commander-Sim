@@ -150,6 +150,25 @@ function outcome(f:Frame,e:RoadRecord):Notice {
   const renown=say(' renown',' 声望')
   const adventurer=f.basin?.teams[0].adventurer
   switch(e.kind){
+    case 'diplomacy':{
+      const actor=f.partner?(e.actor+1)+'P · ':'',log=say('P → W · Diplomacy','P → W · 城邦外交')
+      const art=icon('hold')
+      if(e.action==='discovered')return {art,title:town+say(' · Free city',' · 独立城邦'),
+        detail:say('Trade with its caravans or escort them for pay.','可与商队交易，也可护送商队赚取报酬。'),extra:log}
+      if(e.action==='captured')return {art,title:actor+town+say(' captured',' 已归顺'),tone:'gold',
+        detail:say('The garrison stands down. Manage local work and stores in B.','城防军解散，按 B 查看当地建设与仓库。')}
+      if(e.action==='claim')return {art,title:town+say(' demands compensation',' 要求赔偿'),tone:'danger',
+        detail:actor+say('Caravan raided · Pay ','劫掠商队 · 支付 ')+e.amount+
+          say(' coins within 60s to avoid war.',' 金币，60 秒内未赔偿将开战。'),extra:log}
+      if(e.action==='poor'||e.action==='changed')return {art,tone:'danger',title:town+say(' · Treaty unchanged',' · 交涉未生效'),
+        detail:e.action==='poor'?say('Sell supplies to earn '+e.amount+' more coins.','还缺 '+e.amount+' 金币，可出售物资。'):
+          say('Terms changed. Review the current offer.','条款已变，查看最新条件后再决定。'),extra:log}
+      if(e.action==='truce'||e.action==='pay')return {art,title:actor+town+(e.action==='truce'?say(' · Peace',' · 已议和'):say(' · Claim settled',' · 已赔偿')),tone:'gold',
+        detail:say('Trade open · ','可继续通商 · ')+e.amount+say(' coins paid',' 金币已支付'),extra:log}
+      const reason={declare:say('You declared war','主动宣战'),repeat:say('Repeated raids','再次劫商'),refuse:say('Payment refused','拒绝赔偿'),expired:say('Demand expired','赔偿逾期')}[e.action]
+      return {art,tone:'danger',title:town+say(' · At war',' · 开战'),
+        detail:(e.action==='expired'?'':actor)+reason+say(' · Trade cut off. Expect a counterattack.',' · 停止通商，准备迎击报复队。'),extra:log}
+    }
     case 'roadStorm':return {...stormReport(f,e),tone:e.reward===undefined?undefined:'gold',art:icon('hold')}
     case 'robbery':case 'reprisal':return highwayNews(f,e,town)
     case 'request':case 'family':case 'rescueTalent':return peopleNews(e,town)

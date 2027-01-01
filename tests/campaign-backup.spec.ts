@@ -17,6 +17,52 @@ async function head(page: Page) {
   }))
 }
 
+test('replacing a backup switches between the original and expanded map in one tab', async ({ page }) => {
+  test.skip(!!process.env.PLAY_URL, 'Needs local campaign checkpoint and disposable storage')
+  const panel = page.locator('#campaign-backup')
+  const field = async () => {
+    await expect(page.locator('#road-goal')).toBeVisible()
+    return page.evaluate(async () => {
+      const source = '/src/game/model.ts'
+      const { FIELD }: typeof import('../src/game/model') = await import(source)
+      return [FIELD.width, FIELD.height]
+    })
+  }
+  const backup = async () => {
+    await page.keyboard.press('Escape')
+    await act(page, 'saveLeave').click()
+    await act(page, 'localSave').click()
+    const download = page.waitForEvent('download')
+    await panel.getByRole('link', { name: 'Export backup' }).click()
+    const file = await (await download).path()
+    await panel.getByRole('button', { name: 'Close' }).click()
+    return file
+  }
+  await page.goto('./?world=homecoming')
+  await act(page, 'start').click()
+  await expect(page.locator('#road-use')).toContainText('Captain Aldric')
+  expect(await field()).toEqual([8600, 7600])
+  const old = await backup()
+  await act(page, 'solo').click()
+  await act(page, 'start').click()
+  expect(await field()).toEqual([10240, 9216])
+  page.once('dialog', d => d.accept())
+  const large = await backup()
+  for (const [file, dimensions] of [[old, [8600, 7600]], [large, [10240, 9216]]] as const) {
+    await act(page, 'localSave').click()
+    await panel.locator('input').setInputFiles(file)
+    await panel.getByRole('button', {name: 'Replace save'}).click()
+    await expect(panel).toBeHidden()
+    await act(page, 'continueKingdom').click()
+    expect(await field()).toEqual(dimensions)
+    if (file === old) {
+      await expect(page.locator('#road-use')).toContainText('Captain Aldric')
+      await page.keyboard.press('Escape')
+      await act(page, 'saveLeave').click()
+    }
+  }
+})
+
 test('local backups move between browser profiles without silently replacing progress', async ({ page, browser, baseURL }) => {
   test.skip(!!process.env.PLAY_URL, 'Needs local campaign checkpoint and disposable storage')
   const errors: string[] = []

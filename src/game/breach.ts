@@ -4,6 +4,7 @@ import { TYPES, type BasinView, type Mob, type Structure } from './content'
 import { isTraveller } from './contact'
 import type { Traveller } from './frontier'
 import { enemyKingdom, rivalBuilding } from './kingdomCombat'
+import { hostileGuard } from './cityWatch'
 import { armedPost, SITE_RADIUS, standing } from './map'
 import { CAMPS, dist2, foe, SIEGE_RADIUS, type Fighter, type Side, type Vec } from './model'
 import { CLAIM_RADIUS } from './wilderness'
@@ -28,6 +29,7 @@ function hostile(b: Basin, h: Fighter, v: FocusTarget) {
   if ('life' in v) return v.side !== h.side || rival !== undefined && b.game.ownerOf(v) === rival
   if (isTraveller(v)) return v.posted && (h.side || rival !== undefined && b.realms?.owner(b.frontier!.towns[v.home]) === rival)
   if (v.undead?.ally) return h.side === 1 || rival !== undefined && (v.undead.captain ?? 0) === rival
+  if (v.cityGuard!==undefined) return hostileGuard(b,v,h.side,b.game.ownerOf(h))
   return b.creatures.includes(v) && !v.militia?.friendly && !('ally' in v && v.ally)
 }
 

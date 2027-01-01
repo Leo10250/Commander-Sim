@@ -9,6 +9,7 @@ import { say } from '../i18n'
 import { join } from './insight'
 import { townName } from './frontierText'
 import { siegeInteraction } from './siegeTargets'
+import { relations } from './citySigns'
 
 type Readout = { title:string; note:string; radius:number }
 
@@ -39,6 +40,19 @@ export function captureReadout(f:Frame, target:FrontierTown | number, map=false)
   const wild=town && !site?v.wilderness?.[town.wild]:undefined
   if(!site&&!wild)return
   const owner=(site??wild)!.owner, realms=j.realms
+  if(town?.city&&owner===-1){
+    // Trading or paying a claim is not a pledge. Capture starts only
+    // once this particular realm is at war with the city.
+    if(relations(town,j)?.state!=='war')return
+    const guards=town.city.guards
+    const hold=say('Commander or ground troops · Hold 4s','统帅或地面兵守旗 4 秒')
+    const theirs=flag?.claimant!==undefined&&flag.claimant!==(realms?.captain??0)
+    const progress=Math.min(99,Math.round((wild?.progress??0)*100))
+    const title=guards?say('Defeat guards ×','击败守军 ×')+guards:
+      (theirs?say('Other player ','对方占领 '):say('Capture ','占领 '))+progress+'%'
+    const note=flag?.pressure?.disputed?say('Rival in ring','对方也在争夺'):hold
+    return {title,note,radius:CLAIM_RADIUS}
+  }
   const rule=flagRequirement(v,target)
   if(owner===0 && !rule)return
   const guards=flag?.guards??wild?.guards??0

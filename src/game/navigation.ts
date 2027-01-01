@@ -1,5 +1,5 @@
 import type { BasinView, Structure } from './content'
-import { atlas, iceFord, travelFactor } from './atlas'
+import { atlas, iceFord, onFieldResize, travelFactor } from './atlas'
 import { landmarks, landscapeVersion, terrainBlocked } from './landscape'
 import { CAMPS, FIELD, MID, clamp, dist2, foe, type Side, type Vec } from './model'
 import { buildingRadius, fortification, hasCamp, isWater, waypoint } from './map'
@@ -18,8 +18,8 @@ import {
 // blocked paths and sieges share a low-resolution cost field.
 // Each field belongs to an objective (camp, flag, formation, construction site),
 // never to one of the hundreds of soldiers using it.
-const CELL = 24,
-  COLS = Math.ceil(FIELD.width / CELL),
+const CELL = 24
+let COLS = Math.ceil(FIELD.width / CELL),
   ROWS = Math.ceil(FIELD.height / CELL),
   N = COLS * ROWS
 const DAMAGED_WALL = 12,
@@ -29,7 +29,14 @@ const xOf = (i: number) => ((i % COLS) + 0.5) * CELL
 const yOf = (i: number) => (Math.floor(i / COLS) + 0.5) * CELL
 const tile = (p: Vec) =>
   clamp(Math.floor(p.y / CELL), 1, ROWS - 2) * COLS + clamp(Math.floor(p.x / CELL), 1, COLS - 2)
-const shifts = [-1, 1, -COLS, COLS, -COLS - 1, -COLS + 1, COLS - 1, COLS + 1]
+const neighbors = () => [-1, 1, -COLS, COLS, -COLS - 1, -COLS + 1, COLS - 1, COLS + 1]
+let shifts = neighbors()
+onFieldResize(() => {
+  COLS = Math.ceil(FIELD.width / CELL)
+  ROWS = Math.ceil(FIELD.height / CELL)
+  N = COLS * ROWS
+  shifts = neighbors()
+})
 // The largest travel increment is 92 + 7. Keep one ring of FIFO buckets
 // and expand lazily only up to the requested origin, preserving tie order.
 const BUCKETS = 100
@@ -53,7 +60,7 @@ class Routes {
     const at = { x: 0, y: 0 }
     const season = Number(v.freeze)
     const home = hasCamp(v, 0)
-    const seed = atlas.seed + (v.journey ? '/'+landscapeVersion()+'/'+iceFord+'/'+Number(home) : '')
+    const seed = atlas.key + (v.journey ? '/'+landscapeVersion()+'/'+iceFord+'/'+Number(home) : '')
     if (terrainSeed !== seed) {
       terrainSeed = seed
       terrain.length = 0
@@ -125,6 +132,7 @@ class Routes {
   // search only if no changed tile was in its goal ring or reached frontier,
   // including previously impassable walls bordering an expanded tile.
   reuse(old: Routes) {
+    if (old.fees.length !== N) return
     const changed: number[] = []
     for (let i = 0; i < N; i++) if (this.fees[i] !== old.fees[i]) changed.push(i)
     if (!changed.length) {
@@ -241,15 +249,15 @@ export class Navigation {
     this.refresh()
   }
   refresh() {
-    let sig = this.v.freeze ? 'i' : 'r',
+    let sig = atlas.key + (this.v.freeze ? 'i' : 'r'),
       active = false
     if(this.v.journey){
       sig+=':'+landscapeVersion()+'/'+iceFord+'/'+Number(hasCamp(this.v, 0))
       for(const gap of this.v.journey.walking?.breaches??[])sig+='~'+gap.y
-      if(sig!==this.groundKey){
-        this.groundKey=sig
-        this.wild=undefined
-      }
+    }
+    if(sig!==this.groundKey){
+      this.groundKey=sig
+      this.wild=undefined
     }
     for (let i = 0; i < this.v.buildings.length; i++) {
       const p = this.v.buildings[i]

@@ -328,8 +328,14 @@ export class Front {
     }
     const injuries=new EnemyRanks(1,{w,h,ox:0,oy:0},1)
     const specialists=[new Set<number>(),new Set<number>()]
-    for(const k of j?.diaspora?.members??[])if(k.soldier!==undefined&&k.side!==undefined)
-      specialists[k.side].add(k.soldier)
+    for(const k of j?.diaspora?.members??[]){
+      if(k.soldier!==undefined&&k.side!==undefined)specialists[k.side].add(k.soldier)
+      const guard=k.resident
+      if(guard?.hp&&inView(guard)&&visibility(f,0,guard)===2){
+        const hurt=wound(guard.hp,guard.max)
+        if(hurt!==undefined)injuries.add(screen(guard),48,hurt,'#56e6c5')
+      }
+    }
     for(const s of SIDES) {
       const team=v.teams[s]
       for(const [i,u] of f.armies[s].entries()) if(u.hp && u.kind && inView(u)) {

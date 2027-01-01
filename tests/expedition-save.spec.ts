@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { act, newPlayer, shot, stage } from './players'
+import { act, fixture, newPlayer, shot, signalFixture, stage } from './players'
 
 async function join(host:Page,guest:Page){
   const code=await host.locator('#room-code').innerText()
@@ -19,8 +19,7 @@ async function enter(host:Page,guest:Page){
   }
 }
 
-// Observe the same seat-filtered frames as the two clients. No test
-// commands, simulated transport or access to the other player's worker.
+// Observe the same seat-filtered frames as the two clients.
 async function watch(p:Page){
   await p.evaluate(async()=>{
     const source='/src/view/world.ts'
@@ -29,9 +28,9 @@ async function watch(p:Page){
     World.prototype.accept=function(f){
       if(f.partner){
         const b=f.basin!,j=b.journey!
-        document.body.dataset.adventure=JSON.stringify({tick:f.tick,seed:b.worldSeed,
+        document.body.dataset.adventure=JSON.stringify({tick:f.tick,seed:b.worldSeed,borderlands:b.borderlands,
           look:f.heroes[0].look,other:f.partner.look,order:f.heroes[0].order,
-          mode:j.realms?.mode??'shared',seat:j.realms?.captain})
+          mode:j.realms?.mode??'shared',seat:j.realms?.captain,soldiers:j.company?.length??0})
       }
       return accept.call(this,f)
     }
@@ -76,16 +75,26 @@ test('host opens the saved two-kingdom world in a fresh room only after both pla
   await stage(h,'home')
   const solo=(await stored(h)).solo
   expect(solo?.home).toBe('Ashwick')
+  // Both sovereigns begin alone. Recruit a guard in the live world only
+  // after the save graph has recorded the untouched opening roster.
+  await fixture(h,`
+    self.addEventListener('guestRecruit',()=>battle.asCaptain(1,()=>{
+      if(!b.journey.join(battle.heroes[0],'shield'))throw Error('Guest recruit failed')
+    }),{once:true})
+  `)
   for(const p of [h,g])await watch(p)
   await act(h,'expedition').click()
   await act(h,'kingdoms').click()
   const original=await join(h,g)
   await enter(h,g)
+  await expect.poll(()=>frame(g)).toMatchObject({soldiers:0})
+  await signalFixture(h,'guestRecruit')
+  await expect.poll(()=>frame(g)).toMatchObject({soldiers:1})
   await g.keyboard.press('2')
   await expect(g.locator('[data-order=hold]')).toHaveAttribute('aria-pressed','true')
   const host=await frame(h),guest=await frame(g)
-  expect(host).toMatchObject({seat:0,mode:'peace',order:'follow'})
-  expect(guest).toMatchObject({seat:1,mode:'peace',order:'hold'})
+  expect(host).toMatchObject({seat:0,mode:'peace',order:'follow',soldiers:0,borderlands:true})
+  expect(guest).toMatchObject({seat:1,mode:'peace',order:'hold',soldiers:1,borderlands:true})
   await g.keyboard.press('Escape')
   await expect(act(g,'saveExpedition')).toHaveCount(0)
   await expect(g.locator('#veil')).toContainText('房主保存')
@@ -138,6 +147,41 @@ test('host opens the saved two-kingdom world in a fresh room only after both pla
   expect(latest.coop?.tick).toBeGreaterThan(saved.coop!.tick)
   await h.close()
   await g.close()
+})
+
+test('saving on a dropped connection preserves the ten-minute timer and the returning seat',async({browser})=>{
+  test.skip(!!process.env.PLAY_URL,'Local campaign storage and loopback signalling')
+  const h=await newPlayer(browser),g=await newPlayer(browser,true)
+  try{
+    await act(h,'expedition').click()
+    await join(h,g)
+    await enter(h,g)
+    const url=g.url()
+    await g.goto('about:blank')
+    const timer=h.locator('#reconnect-time')
+    await expect(timer).toHaveText(/^(10:00|09:[0-5][0-9])$/)
+    const remaining=async()=>{
+      const [m,s]=(await timer.innerText()).split(':').map(Number)
+      return m*60+s
+    }
+    const first=await remaining()
+    await expect.poll(remaining).toBeLessThan(first)
+    const before=await remaining()
+    await act(h,'saveExpedition').click()
+    await expect(h.locator('.campaign-status b')).toContainText('Saved')
+    expect(await remaining()).toBeLessThanOrEqual(before)
+    await expect.poll(remaining).toBeLessThan(before)
+    const saved=await stored(h)
+    expect(saved.coop?.expedition).toBe('shared')
+    await g.goto(url)
+    await stage(g,'game')
+    await expect(timer).toHaveCount(0)
+    await expect(g.locator('#road-goal')).toBeVisible()
+    expect(await stored(h)).toEqual(saved)
+  }finally{
+    await g.close()
+    await h.close()
+  }
 })
 
 test('a new shared run cannot silently overwrite the previous room, even after returning to the lobby',async({browser})=>{

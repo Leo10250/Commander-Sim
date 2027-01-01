@@ -6,7 +6,8 @@ import type { RaidOrder, RaidRecord, RaidView } from './highwayRules'
 import { roadAhead } from './kingsRoad'
 import { station } from './map'
 import { dist2, facing, type Fighter, type Vec } from './model'
-import { raidCoins, raidGift, raidWagon, type Merchant } from './princes'
+import { independentSupplier, MERCHANT_LIMIT, raidCoins, raidGift, raidWagon, type Merchant } from './princes'
+import { cityRelation, provokeCity } from './cityStates'
 import { ground } from './raids'
 import { reportCrime } from './reprisals'
 import type { Find } from './treasures'
@@ -25,7 +26,7 @@ function close(b:Basin,w:Merchant){
 }
 function news(b:Basin,r:Raid,state:RaidRecord['state'],details?:Partial<RaidRecord>){
   const j=b.journey!,name=j.nations.princes.view.merchants[r.merchant].name
-  j.report({kind:'robbery',state,town:r.from,name,...details})
+  j.report({kind:'robbery',state,town:r.city??r.from,city:r.city,name,...details})
 }
 
 // Check the physical town banner too. The road ledger can trail a capture
@@ -61,7 +62,11 @@ export function startRaid(b:Basin,order:RaidOrder):boolean{
     w.to!==order.town||!w.good||w.good!==order.cargo||v.raids?.some(r=>r.captain===g.seatId)||
     !raidWagon(v,w,b.frontier!.towns,j.relics.view.bow.merchant)||!foreign(b,w)||!close(b,w))return false
 
-  const raid:Raid={id:g.tick*5+w.id+1,captain:g.seatId,merchant:w.id,from:w.from,town:w.to,
+  const city=independentSupplier(w,b.frontier!.towns)
+  // A co-ruler might have paid the fine or triggered a second incident
+  // since the warning. Never turn an old quote into an unexpected war.
+  if(city?.id!==order.city||cityRelation(city,b.realms?g.seatId:0)?.revision!==order.revision)return false
+  const raid:Raid={id:g.tick*MERCHANT_LIMIT+w.id+1,captain:g.seatId,merchant:w.id,from:w.from,town:w.to,
     cargo:w.good,at:g.tick,guards:[],gift:raidGift(w)}
   const spawn=(forward:number,across:number,hp:number)=>{
     const c=Math.cos(w.dir),s=Math.sin(w.dir)
@@ -83,8 +88,9 @@ export function startRaid(b:Basin,order:RaidOrder):boolean{
   }
   const raids=v.raids??=[]
   raids.push(raid)
+  if(city&&provokeCity(b,city.id,g.seatId))raid.city=city.id
   news(b,raid,'attack',{guards:raid.guards.length,good:w.good})
-  if(spotted(b,w))raid.spotted=true
+  if(raid.city!==undefined||spotted(b,w))raid.spotted=true
   else{
     const runner=spawn(82,Math.abs(Math.sin(w.dir))>.85?60:36,48)
     runner.dir=w.dir
@@ -189,8 +195,10 @@ function advance(b:Basin,r:Raid){
   if(runner)b.wild.retireRoamer(runner)
   // Set the price only when the outcome is known. A bystander can see
   // the attack before a single guard falls or the lockbox is opened.
-  if(r.spotted||guards.length||runner)reportCrime(b,r)
-  else if(r.looted)news(b,r,'secret')
+  if(r.city===undefined){
+    if(r.spotted||guards.length||runner)reportCrime(b,r)
+    else if(r.looted)news(b,r,'secret')
+  }
   w.stopped=false
   return false
 }

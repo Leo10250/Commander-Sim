@@ -14,6 +14,7 @@ import { sendDetachment } from '../src/game/roadVigil'
 import { stock, STORE_LIMIT } from '../src/game/wealth'
 import { pack, unpackExpedition } from '../src/game/wire'
 import { convoyCard, convoyResult } from '../src/view/convoyIntel'
+import { withEscorts } from './fieldParty'
 
 const move=(unit:Vec,p:Vec,dx=0)=>{unit.x=p.x+dx;unit.y=p.y}
 const seats=[0,1] as const
@@ -21,6 +22,7 @@ function convoy(mode:'shared'|'peace'|'war'){
   const config:Scenario={seed:351,growth:true,adventure:true,opening:true,expedition:true,
     kingdoms:mode==='shared'?undefined:mode,plans:[defaultPlan(),defaultPlan()],look:981,otherLook:756}
   const g=new Battle(40,1,config,true),save=new CampaignSave(g,config)
+  withEscorts(g)
   const b=g.basin!,j=b.journey!,towns=b.frontier!.towns
   const homes=towns.filter(t=>t.site>=0&&t.site!==4&&!t.orcs).slice(0,2)
   for(const id of seats)g.asCaptain(id,()=>{

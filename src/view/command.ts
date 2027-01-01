@@ -647,12 +647,15 @@ export class Command {
     this.find('[data-direct=recall]').hidden=![...this.selected].some(i=>f.armies[0][i].group || f.armies[0][i].guard)&&
       !this.summons.some(m=>this.raised.has(m.id)&&m.undead.command?.post)
     const seat=councilTown(f.basin), locate=this.find('[data-direct=council]')
+    const army=f.basin?.journey?.banners
     locate.hidden=!seat || !!this.receipt
     if (seat && !this.receipt) {
       write(locate.querySelector('span')!,say('Locate ','定位')+townName(seat)+' · '+councilHint(f))
       write(this.find('.command-receipt'),'')
     } else if(!this.receipt) write(this.find('.command-receipt'),
       !leap.hidden ? say('Teleport here and blast nearby enemies','传送到军旗处，雷击周围的敌人') :
+      !this.count&&army?.posts.length&&!rosterSize(army)?
+        say('Army → Garrison target · Set a watch for future recruits','军队 → 驻守目标 · 可提前为新兵安排驻守') :
       !this.count ? say('Drag over soldiers or choose a squad','拖选士兵或选择小队') :
       f.basin?.ford?say('Pick an order or click the battlefield','选择命令或点击战场下令'):
       f.basin?.journey?.realms ? (f.basin.journey.realms.mode==='war' ?
@@ -700,6 +703,10 @@ export class Command {
   key(code:string, repeat=false) {
     if (/^(Key[WASD]|Arrow(Left|Right|Up|Down))$/.test(code)) this.keys.add(code)
     if (repeat) return
+    if(code==='KeyP'&&this.paths&&this.f?.basin?.journey?.opening){
+      this.close()
+      return this.paths.show()
+    }
     if(this.aiming&&code==='Escape')return this.aim(false)
     if (['Tab','Escape','Enter'].includes(code)) this.close()
     if(this.armyOpen){

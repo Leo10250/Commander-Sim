@@ -8,7 +8,8 @@ import { visibility } from '../game/vision'
 import { exportable, goods, needs, stock, STORE_LIMIT, type Good } from '../game/wealth'
 import { say } from '../i18n'
 import { escortHint } from './convoyText'
-import { closedToYou, coins } from './highwayStatus'
+import { stormDelay } from './stormText'
+import { closedToYou, coins, merchantEmbargo } from './highwayStatus'
 import { otherTown, townName } from './frontierText'
 import { heldByDead } from './lessonTowns'
 import type { Tale } from './trails'
@@ -26,15 +27,15 @@ export function supplyRoute(f:Frame, town:number, cargo:Good) {
   const connected=towns.filter(u=>u.id!==town && !otherTown(u,j) && !u.orcs && u.owner!==1 && !heldByDead(f,u) &&
     (u.owner===0||visibility(f,0,u)) && roads.some(r=>r.includes(town)&&r.includes(u.id)))
     .sort((a,c)=>dist2(a,t)-dist2(c,t))
-  const source=!cart&&!t.danger&&w.crown.embargo!==town?connected.find(u=>{
+  const source=!cart&&!t.danger&&w.crown.embargo!==town&&!closedToYou(f,town)?connected.find(u=>{
     const protectedWorks=j.opening!.offers.some(o=>o.town===u.id&&o.cost===cargo&&!o.project)
     const reserved=gate?.town===u.id && gate.lit===undefined && tribute.some(g=>g===cargo)
-    return !u.danger&&!reserved&&w.crown.embargo!==u.id&&exportable(w.stores[u.id],cargo,
+    return !u.danger&&!reserved&&w.crown.embargo!==u.id&&!closedToYou(f,u.id)&&exportable(w.stores[u.id],cargo,
       j.diaspora?.houses.find(q=>q.town===u.id),protectedWorks)
   }):undefined
   const producer=connected.find(u=>w.stores[u.id].specialty===cargo)
   const trader=cart===merchant?merchant:undefined
-  const canEscort=trader&&!w.princes.merchants.some(m=>m.contract!==undefined)
+  const canEscort=trader&&!merchantEmbargo(f,trader)&&!w.princes.merchants.some(m=>m.contract!==undefined)
   const mark=trader?.name??(wagon?say('Supply wagon','补给马车'):townName(source??(local?t:producer??t)))
   const story=cart?mark+say(' carrying ',' 运送')+goodName(cargo)+say(' to ',' 前往')+townName(t)+
     (canEscort?say('. F at the cart offers a paid escort.','。在商车旁按 F 可接护送任务。'):say('. Protect it until delivery.','。保护马车直至抵达。')):
@@ -44,7 +45,7 @@ export function supplyRoute(f:Frame, town:number, cargo:Good) {
       say('No known supplier on this road. Explore the trade routes.','沿路没有已知供应地。探索商路。')
   const path:Tale={kind:'supply',target,title,mark,story,radius:105,place:cart??source??(local?t:producer??t),
     action:canEscort?'barter:escort:'+trader.id:undefined,
-    hint:cart?(trader?say('Meet ','找到')+trader.name:say('Guard the wagon','保护马车')):
+    hint:cart?.storm?stormDelay():cart?(trader?say('Meet ','找到')+trader.name:say('Guard the wagon','保护马车')):
       source?say('B → Supplies & trade · Request a load','B → 物资与贸易 · 请求一车'):story}
   return {path,source,cart,available:!!(cart||source||producer||local)}
 }
@@ -66,7 +67,7 @@ export function supplyTrail(f:Frame,target?:string){
     const road=f.basin!.journey!.pass?.road
     if(!road?.convoy)return
     const place=homeCart(road)??road.path[0],mark=say('Sunsteel wagon','日钢商车')
-    const hint=road.phase==='toGate'?say('Meet the wagon at the pass.','到山口接车。'):escortHint(road.convoy)
+    const hint=road.storm?stormDelay():road.phase==='toGate'?say('Meet the wagon at the pass.','到山口接车。'):escortHint(road.convoy)
     return {kind:'supply' as const,target,title:mark,place,mark,radius:road.convoy.wait?PASS_MEETING_RADIUS:120,hint,story:hint}
   }
   const [,id,key]=target.split('/'), town=Number(id)
@@ -74,7 +75,7 @@ export function supplyTrail(f:Frame,target?:string){
   const cart=f.basin!.frontier!.wagons.find(w=>w.convoy&&w.to===town&&w.cargo===cargo&&w.load)
   if(cart&&cargo){
     const mark=goodName(cargo)+' ×1'
-    const hint=escortHint(cart.convoy!)
+    const hint=cart.storm?stormDelay():escortHint(cart.convoy!)
     return {kind:'supply' as const,target,title:mark+' → '+townName(f.basin!.frontier!.towns[town]),place:cart,mark,radius:120,hint,story:hint}
   }
   const q=j.diaspora?.houses.find(q=>q.town===town)
@@ -131,10 +132,10 @@ export function merchantTrail(f:Frame,target:string):Tale|undefined{
   const [,,id,to,cargo]=target.split('/')
   const m=merchants?.find(w=>w.id===+id)
   if(!m||!m.good||m.wait||m.to!==+to||m.good!==cargo||merchants?.some(w=>w.contract!==undefined)||
-    visibility(f,0,m)!==2)return
+    visibility(f,0,m)!==2||merchantEmbargo(f,m))return
   const dest=b.frontier!.towns[m.to]
   const title=m.name+' · '+goodName(m.good)+(dest&&visibility(f,0,dest)?' → '+townName(dest):'')
-  const hint=say('F beside the merchant · Review escort pay','到商车旁按 F 查看护送报酬')
+  const hint=m.storm?stormDelay():say('F beside the merchant · Review escort pay','到商车旁按 F 查看护送报酬')
   return {kind:'supply',target,title,mark:m.name,hint,story:hint,place:m,radius:156,action:'barter:escort:'+id}
 }
 function sells(f:Frame,id:number,g:Ware){

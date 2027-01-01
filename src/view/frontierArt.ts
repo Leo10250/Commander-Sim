@@ -8,6 +8,7 @@ import { bannerPosts, oathGate, oathHouse, oathShade, type Oath } from './oathAr
 import { playerColor, townSeat } from './playerColors'
 import { drapery, flagEmblem, kingdomBanner, playerPennant } from './townFlags'
 import { arms } from './royalArms'
+import { cityLights, citySkyline, cityStyle } from './cityArt'
 
 type Lot = [x: number, y: number, rank: number]
 type Detail = [kind: 'smoke' | 'mill' | 'wheel' | 'fire' | 'lamp' | 'embers' | 'work' | 'blossom' | 'hammer' | 'sluice', x: number, y: number]
@@ -614,7 +615,7 @@ function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath,
   // the extra painted cottages. Leave the council and garrison visible.
   const expanded=atlas.expandedTowns&&t.site>=0&&level>=2
   const houses: Lot[] = (orchard ? village : forge ? foundry : camps).filter(([x,y,rank]) =>
-    rank<=level&&(!expanded||Math.abs(x)>=32&&Math.abs(x)<=68&&y<60))
+    rank<=level&&(!expanded||Math.abs(x)>=32&&Math.abs(x)<=68&&y<60)&&(!t.city||y>=-20))
   ground(g, t, houses)
   const mature = level >= 3
   const district = (x: number, y: number, paint: () => void) => {
@@ -624,7 +625,10 @@ function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath,
     paint()
     g.restore()
   }
-  if (orc || culture === 'raider') {
+  if(t.city){
+    citySkyline(g,t.city.kind)
+    if(t.city.kind==='citadel')details.push(['smoke',-77,-96],['smoke',77,-96])
+  }else if (orc || culture === 'raider') {
     if (orc) {
       const r = 46 + level * 10
       for (let j = -r; j <= r; j += 5) {
@@ -663,7 +667,7 @@ function skyline(t: FrontierTown, building: boolean, owner: number, oath?: Oath,
     details.push(['smoke', -69,-88], ['wheel', -61,-56])
   }
   if (oath) {
-    if(!expanded||!mature)district(orchard ? 13 : 0, -42, () => oathHouse(g, oath, mature, true))
+    if(!t.city&&(!expanded||!mature))district(orchard ? 13 : 0, -42, () => oathHouse(g, oath, mature, true))
     for (const side of both) {
       const x = side * (expanded ? 104 : level > 2 ? 118 : level > 0 ? 96 : 66)
       oathGate(g, oath, x, 24)
@@ -715,7 +719,7 @@ function townArt(t: FrontierTown, tick: number, reduced: boolean, oath?: Oath, o
     owner = -1
     dye = undefined
   }
-  const key = t.culture + t.rank + (building ? 'frame' : '') + '/' + owner + (t.site>=0&&t.x>MID.x?'east':'') +
+  const key = (t.city?.kind??'') + t.culture + t.rank + (building ? 'frame' : '') + '/' + owner + (t.site>=0&&t.x>MID.x?'east':'') +
     (atlas.expandedTowns&&t.site>=0?'city':'') + (oath ?? '') + (dye?.base ?? '')
   let art = cache.get(key)
   if (!art) {
@@ -798,11 +802,12 @@ function standard(g: Brush, t: FrontierTown, time: number, raised: number, oath?
     }
     return
   }
-  const light = oath ? arms[oath][1] : t.orcs ? '#b3ff47' : s === -1 ? '#f9dd98' : lights[s]
-  const cloth = oath ? arms[oath][0] : t.orcs ? '#3d2257' : s === -1 ? '#986036' : colors[s]
-  const shade = oath ? oathShade[oath] : t.orcs ? '#20172f' : s === -1 ? '#6f4432' : darks[s]
+  const city=s===-1&&t.city ? cityStyle[t.city.kind] : undefined
+  const light = city?.light ?? (oath ? arms[oath][1] : t.orcs ? '#b3ff47' : s === -1 ? '#f9dd98' : lights[s])
+  const cloth = city?.base ?? (oath ? arms[oath][0] : t.orcs ? '#3d2257' : s === -1 ? '#986036' : colors[s])
+  const shade = city?.dark ?? (oath ? oathShade[oath] : t.orcs ? '#20172f' : s === -1 ? '#6f4432' : darks[s])
   const length = Math.ceil((23 + t.rank) * (.39 + .61 * raised))
-  const crest = oath ? arms[oath][2] : sigils[t.orcs ? 'orc' : t.culture]
+  const crest = city?.crest ?? (oath ? arms[oath][2] : sigils[t.orcs ? 'orc' : t.culture])
   for (let i = 0; i < length; i++) {
     const wave = Math.sin(i * .28 - time * 4)
     const top = y + Math.round(wave * (1.1 + i * .06))
@@ -1097,6 +1102,7 @@ export function frontierFlags(g: Brush, t: FrontierTown, tick: number, reduced: 
     }
   }
   g.scale(2, 2)
+  if(t.city)cityLights(g,t.city.kind,time)
   for (const [kind, x, y] of art.details) {
     g.save()
     g.translate(x, y)

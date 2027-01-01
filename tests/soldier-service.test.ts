@@ -128,11 +128,15 @@ test('Rescue entries follow the wagon apprentice and a specialist from settlemen
 })
 
 for(const kingdoms of [undefined,'peace','war'] as const)test('Soldier service is private to each seat in '+(kingdoms??'shared play'),()=>{
-  const {g,b,frame}=world({expedition:true,kingdoms})
+  const {g,b,j,frame}=world({expedition:true,kingdoms})
   for(let i=0;i<6;i++)g.advance()
   for(const seat of [0,1] as const)g.asCaptain(seat,()=>{
+    assert.deepEqual(frame().basin!.journey!.service,[])
+    assert.ok(j.join(g.heroes[0],seat?'archer':'shield'))
+  })
+  for(const seat of [0,1] as const)g.asCaptain(seat,()=>{
     const rows=frame().basin!.journey!.service!
-    assert.ok(rows.length)
+    assert.equal(rows.length,1)
     for(const [slot] of rows)assert.equal(b.units(0)[slot].captain,seat)
   })
 })

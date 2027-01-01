@@ -11,10 +11,12 @@ import { supportRoutes, sharedLegion } from '../src/view/legionSupport'
 import { offensiveBlock } from '../src/view/offensiveBook'
 import { passCard } from '../src/view/passCards'
 import { pastTrail, tales, TrailTracker } from '../src/view/trails'
+import { withEscorts } from './fieldParty'
 
 function campaign(kingdoms?:'peace'|'war'){
   const game=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,
     plans:[defaultPlan(),defaultPlan()],kingdoms},true)
+  withEscorts(game)
   const frame=(seat:Side)=>game.asCaptain(seat,()=>{
     const f=unpackExpedition(pack(game))
     if(seat)f.visiting=true

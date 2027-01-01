@@ -24,6 +24,10 @@ test('both co-op decoders preserve packed duty, animation, and optional vehicle 
     seed: 351, growth: true, adventure: true, opening: true, expedition: true,
     plans: [defaultPlan(), defaultPlan()],
   }, true)
+  // Empty campaigns have no live troop rows. Enlist the two bodies whose
+  // encoded flags are exercised below before editing their wire bytes.
+  assert.ok(game.basin!.journey!.join(game.heroes[0], 'ram'))
+  assert.ok(game.basin!.journey!.join(game.heroes[0], 'warrior'))
   const packet = pack(game)
   const data = roster(packet)
   data.set([...row, kindIndex.ram | 128, 128 | 64 | 32 | 16 | 4])

@@ -14,6 +14,7 @@ import { mapFog, chartFire, lit, fireMarks } from './mapFog'
 import { type MissionPreview } from '../game/mission'
 import { BANK, FROST, PIERS, fortification, hasCamp, producer } from '../game/map'
 import { onRoad } from '../game/ironConvoy'
+import { cityAlert, cityStatus, knownTown } from './citySigns'
 import { raidSites } from '../game/captainRaid'
 import type { RivalSource } from '../game/rivalEconomy'
 import {
@@ -159,8 +160,10 @@ export function mapPoints(f: Frame, me: Side): MapPoint[] {
   const piers = PIERS.map(p => ({ ...p, site: -1, post: -1 }))
   const fires = f.basin?.frontier ? [] : watchfires().map(p => ({ ...p, site: -1, post: -1 }))
   const finds = wildPlaces().flatMap((p,i)=>v.wilderness?.[i] ? [{x:p.x,y:p.y,site:-1,post:-1}] : [])
+  const claims=(v.frontier?.towns??[]).filter(t=>t.city&&!visibility(f,me,t)&&knownTown(f,t,me))
+    .map(({x,y})=>({x,y,site:-1,post:-1}))
   const seals=v.event?.storm?v.event.points.map(({x,y})=>({x,y,site:-1,post:-1})):[]
-  return [...seals,...[...flags, ...finds, ...fires, ...camps, ...posts, ...piers].filter(p => visibility(f, me, p) >= (p.post < 0 ? 1 : 2))]
+  return [...seals,...claims,...[...flags, ...finds, ...fires, ...camps, ...posts, ...piers].filter(p => visibility(f, me, p) >= (p.post < 0 ? 1 : 2))]
 }
 
 export function nearestPoint(points: MapPoint[], point: Vec) {
@@ -433,6 +436,12 @@ export class CampaignMap {
       g.stroke()
     }
     for (const m of v.creatures) {
+      if(m.cityGuard!==undefined){
+        const city=v.frontier?.towns[m.cityGuard]
+        if(m.hp&&city&&m.cityRaid!==undefined&&cityAlert(city,v.journey)==='war'&&visibility(f,this.me,m)===2)
+          this.marker(m,'#ff775f',3,true)
+        continue
+      }
       if (!m.hp || m.divinity || m.hardware || m.citadel || m.kind === 'guard' && !m.undead && !m.hybrid || visibility(f,this.me,m) !== 2) continue
       if(f.partner && m.undead?.ally){
         this.marker(m,playerColor(m.undead.captain??0).base,3,true)
@@ -692,15 +701,16 @@ export class CampaignMap {
     const targetColor = stale ? '#ff907c' : boat || p.order.scout ? cyan : f.partner ? own : gold
     const stormTarget=v.event?.name==='storm'&&v.event.points.some(point=>dist2(point,q)<1)
     if(!stormTarget)targetCorners(g, a.x, a.y, margin, margin, targetColor)
-    if (p.order.scout) {
+    const wild = q.mission === 'return' ? -1 : wildAt(f,s,q)
+    const atTown = chartTown(v, q.site, wild)
+    const selected=atTown&&knownTown(f,atTown,s)?atTown:undefined
+    if (p.order.scout && !selected?.city) {
       g.fillStyle = ink
       g.fillRect(a.x-8, a.y-9, 16, 18)
       g.fillStyle = cyan
       g.fillText('?', a.x, a.y + 1)
     }
     const fire = chartFire(f, s, q)
-    const wild = q.mission === 'return' ? -1 : wildAt(f,s,q)
-    const selected = visibility(f,s,q) ? chartTown(v, q.site, wild) : undefined
     const sources = s ? [] : v.journey?.conquest?.rival?.sources.filter(r=>r.known&&r.held) ?? []
     for(const p of [...CAMPS,...wildPlaces(),...v.sites]){
       if (p === CAMPS[0] && !hasCamp(v, 0)) continue
@@ -718,7 +728,8 @@ export class CampaignMap {
       const pos=this.xy(point)
       this.labels.push({x:pos.x-42,y:pos.y-(pos.y+42<h?20:42),w:84,h:62})
     }
-    const label = selected ? townName(selected) : wild>=0 ? rankedName(wildPlaces()[wild].kind) : p.order.scout ? say('Scout here', '在此侦察') :
+    const label = selected ? townName(selected)+(selected.city&&selected.owner===-1?' · '+cityStatus(selected,v.journey):'') :
+      wild>=0 ? rankedName(wildPlaces()[wild].kind) : p.order.scout ? say('Scout here', '在此侦察') :
       fire >= 0 ? say('Watchfire', '烽火台') :
       !visibility(f,s,q) ? say('Uncharted', '未知区域') : targetLabel(v,s,q)
     const seat = councilTown(v)
@@ -732,6 +743,12 @@ export class CampaignMap {
     if(assignment)this.label(q,assignment.label,assignment.color,Math.max(20,Math.ceil(k*.5)+2),true,supplier)
     else if(supplier)this.label(q,label+' · '+rivalCaption(supplier,true),paint(1),Math.ceil(k*.5)+2,true,supplier)
     else if(!stormTarget)this.label(q, label, selected ? chartTownColor(f,selected) : targetColor, Math.ceil(k * 0.5) + 2, true)
+    for(const town of v.frontier?.towns??[]){
+      if(!town.city||town===selected||town===seat||!knownTown(f,town,s))continue
+      const status=cityAlert(town,v.journey)
+      const name=townName(town)+(status?' · '+cityStatus(town,v.journey):'')
+      this.label(town,name,chartTownColor(f,town),20)
+    }
     if (seat && selected!==seat) this.label(seat, townName(seat), chartTownColor(f,seat), 16)
     // A producer can be only one house away from a flag. Give the
     // selected position priority over the secondary location captions.
@@ -806,7 +823,7 @@ export class CampaignMap {
       )
     }
     for (const town of v.frontier?.towns ?? [])
-      if (town !== selected && town !== seat && visibility(f,s,town) && !sources.some(r=>r.town===town.id) && !assignments.some(m=>m.point===town))
+      if (!town.city && town !== selected && town !== seat && visibility(f,s,town) && !sources.some(r=>r.town===town.id) && !assignments.some(m=>m.point===town))
         this.label(town, townName(town), chartTownColor(f,town), 16)
     for (const [i, b] of v.sites.entries()) {
       const seen = visibility(f,s,b)

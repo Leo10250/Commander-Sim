@@ -175,6 +175,7 @@ function passChanges(a:MountainPass,b:MountainPass,add:Add) {
 export function discontinuity(before:Frame,f:Frame) {
   return before.round!==f.round || f.tick<before.tick || f.tick-before.tick>=90 ||
     before.visiting!==f.visiting || before.basin?.worldSeed!==f.basin?.worldSeed ||
+    before.basin?.borderlands!==f.basin?.borderlands ||
     before.basin?.journey?.realms?.captain!==f.basin?.journey?.realms?.captain
 }
 

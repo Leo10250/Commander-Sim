@@ -1,5 +1,6 @@
 import { travelFactor } from './atlas'
 import { enemyKingdom, enemySummons, isSummon, rivalBuilding } from './kingdomCombat'
+import { cityHostiles } from './cityWatch'
 import { flyWithCompany } from './aerie'
 import { breachGoal, breachTarget, campaignAssaults, captainFocus, flagDefenses, nearestDefense, openBreach, type FocusTarget as Target } from './breach'
 import { ramPower, roleRadius, steerTank } from './weapons'
@@ -218,7 +219,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
   const dir = homeSign(s), push = hero.order === 'charge'
   const company = !s && g.partner ? b.units(s).filter(u=>u.captain===g.seatId) : b.units(s)
   const tactics = s ? undefined : b.journey?.banners?.tactics
-  const summons = enemySummons(b, s, g.seatId)
+  const summons = [...enemySummons(b, s, g.seatId),...cityHostiles(b,s)]
   const wardens=s||g.kingdoms==='war'?b.frontier?.view.folk?.filter(v=>
     v.posted&&v.hp&&(s||b.realms?.owner(b.frontier!.towns[v.home])===foe(g.seatId))):undefined
   const mount = !s && mountedSpeed(b.journey)

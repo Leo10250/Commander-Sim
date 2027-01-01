@@ -6,6 +6,7 @@ import { hasCamp } from '../src/game/map'
 import { CAMP_RADIUS, CAMPS, dist2, neutral } from '../src/game/model'
 import { routeKey } from '../src/game/routes'
 import { deployTrial } from '../src/game/warTrial'
+import { withEscorts } from './fieldParty'
 
 for (const mode of ['shared', 'peace', 'war', 'founded', 'regular'] as const) {
   test('The starting square blocks movement only when it holds a real camp · ' + mode, () => {
@@ -21,6 +22,7 @@ for (const mode of ['shared', 'peace', 'war', 'founded', 'regular'] as const) {
       assert.notEqual(routeKey(b), key)
     }
     const solid = mode === 'founded' || mode === 'regular'
+    if (!solid) withEscorts(game)
     assert.equal(hasCamp(b, 0), solid)
     assert.equal(hasCamp(b, 1), true)
     const hero = game.heroes[0], partner = game.partner, home = CAMPS[0]

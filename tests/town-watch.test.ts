@@ -8,6 +8,7 @@ import { SITE_RADIUS } from '../src/game/map'
 import { dist2 } from '../src/game/model'
 import { deployTrial } from '../src/game/warTrial'
 import { pack, unpackSolo } from '../src/game/wire'
+import { withEscorts } from './fieldParty'
 
 function campaign(){
   const scenario:Scenario={seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()]}
@@ -155,15 +156,18 @@ test('A guest can reserve future soldiers in a shared town without taking a sing
     plans:[defaultPlan(),defaultPlan()]},true)
   for(let i=0;i<6;i++)g.advance()
   const b=g.basin!,j=b.journey!,a=j.banners!,town=b.frontier!.towns[1],units=b.units(0)
+  assert.ok(!units.some(u=>u.hp),'the two players have not recruited anyone yet')
   town.owner=b.sites[town.site].owner=0
   const local=()=>a.view!.posts.find(p=>p.town===town.id)!
   g.asCaptain(1,()=>assert.ok(a.order({action:'garrison',town:town.id,count:20})))
+  assert.equal(g.asCaptain(1,()=>local().capacity),0)
+  assert.equal(g.asCaptain(1,()=>local().minimum),20)
   assert.equal(local().manual,false)
   const draft=(id:0|1)=>g.asCaptain(id,()=>{
     const slot=b.teams[0].muster!.entered
     assert.ok(j.join(town,'shield'))
     const u=units[slot]
-    u.captain=id
+    assert.equal(u.captain,id)
     return u
   })
   const host=draft(0),guest=draft(1)
@@ -277,8 +281,8 @@ test('Only a hostile captain can attack a posted warden or be targeted by one',(
 })
 
 test('Changing the camp watch cannot recall the other commander’s mobilized troops',()=>{
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,
-    plans:[defaultPlan(),defaultPlan()]},true)
+  const g=withEscorts(new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,
+    plans:[defaultPlan(),defaultPlan()]},true))
   const b=g.basin!,j=b.journey!,a=j.banners!,u=b.units(0)
   j.founded=true
   a.post(u[0],-1)

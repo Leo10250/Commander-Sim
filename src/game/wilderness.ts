@@ -1,3 +1,4 @@
+import { cityEnemy, takeCity, type CityKind } from './cityStates'
 import { siegeSeconds, wardensHere } from './townDefense'
 import { atlas, BANK, CROSSINGS, PIERS, stream } from './atlas'
 import { defendAerie, imprint } from './aerie'
@@ -18,7 +19,7 @@ export const STARFALL_REACH = 340
 // All 91 guards can coexist with a full late Blood Moon on the same wire.
 const guards = { cache: 0, spring: 0, camp: 4, lair: 5, stockade: 5, roost: 2, caldera: 3 } as const
 type Kind = keyof typeof guards
-export type WildPlace = Vec & { kind: Kind }
+export type WildPlace = Vec & { kind: Kind; city?: CityKind }
 export type WildState = { guards: number; owner: Owner; claim: Owner; progress: number; at: number; trained: number }
 export const wildTier = { cache: 0, spring: 0, camp: 1, lair: 1, stockade: 2, roost: 3, caldera: 4 } as const
 export const wildReward = { camp: 'outrider', lair: 'wolfRider', stockade: 'giant', roost: 'fireDrake', caldera: 'fireDrake' } as const
@@ -29,8 +30,8 @@ let places: WildPlace[] = []
 // Only landmark identity and geography are public seed data. Claims and the
 // surviving guards are host-owned, separate from seasonal world events.
 export function wildPlaces(): readonly WildPlace[] {
-  if (seed === atlas.seed) return places
-  seed = atlas.seed
+  if (seed === atlas.key) return places
+  seed = atlas.key
   const rand = stream(seed ^ 0x46b5e071)
   const pick = <T>(list: readonly T[]) => list[Math.floor(rand() * list.length)]
   const signs = [-1, 1]
@@ -110,6 +111,33 @@ export function wildPlaces(): readonly WildPlace[] {
       add(kind, best)
     }
   }
+  if(atlas.borderlands){
+    // Survey a river port and hill fort on opposite banks. Neither can
+    // displace the opening rescue or renumber an original wilderness site.
+    const roll=stream(atlas.seed^0x452ff82)
+    const side=roll()<.5?1:-1
+    for(const city of ['harbor','citadel'] as const){
+      const deep=city==='citadel',bank=deep?-side:side
+      const target=FIELD.height*(deep?.76:.24)
+      const nearby=[...atlas.sites.slice(0,2),...places.filter(q=>q.kind==='camp'||q.kind==='stockade')]
+        .filter(q=>Math.sign(q.x-MID.x)===bank)
+      let choice:Vec|undefined,score=-Infinity
+      for(let pass=0;pass<3&&!choice;pass++){
+        for(let i=0;i<450;i++){
+          const width=deep||pass?MID.x-1080:1660
+          const p={x:Math.round(MID.x+bank*(530+roll()*width)),y:Math.round(510+roll()*(FIELD.height-1020))}
+          if(!clear(p,true,pass===0?990:pass===1?800:640))continue
+          const nearest=Math.min(...places.map(q=>Math.sqrt(dist2(q,p))))
+          const trade=Math.min(3800,...nearby.map(q=>Math.sqrt(dist2(q,p))))
+          const value=Math.min(1480,nearest)-Math.abs(p.y-target)*.22-Math.abs(trade-1670)*.24+
+            (deep?.07:-.25)*Math.abs(p.x-MID.x)
+          if(value>score){choice=p;score=value}
+        }
+      }
+      if(!choice)throw new Error('No independent city site')
+      places.push({...choice,kind:'camp',city})
+    }
+  }
   return places
 }
 
@@ -152,13 +180,13 @@ export class Wilderness {
   private readonly claimants: (Side | undefined)[] = []
   claimant(i:number) { return this.claimants[i] }
   readonly state: WildState[] = this.places.map(p => ({
-    guards: guards[p.kind], owner: -1, claim: -1, progress: 0, at: 0, trained: 0,
+    guards: p.city?0:guards[p.kind], owner: -1, claim: -1, progress: 0, at: 0, trained: 0,
   }))
 
   awaken(b: Basin, i: number, spawn: Spawn) {
     if (this.awake.has(i) || !this.state[i]?.guards || this.state[i].owner !== -1) return
     const p = this.places[i]
-    if (p.kind === 'spring' || p.kind === 'cache') return
+    if (p.city || p.kind === 'spring' || p.kind === 'cache') return
     this.awake.add(i)
     const n = guards[p.kind], tier = sizeTier(b)
     for (let slot = 0; slot < n; slot++) {
@@ -385,19 +413,23 @@ export class Wilderness {
         this.awaken(b, i, spawn)
         continue
       }
+      const independent=p.city&&state.owner===-1?b.frontier?.towns.find(t=>t.wild===i):undefined
+      if(independent&&independent.city!.guards>0)continue
       const radius = state.guards ? 645 : CLAIM_RADIUS
       let mask = 0
       let finder: Infantry | Fighter | undefined
       let present = 0
-      const identify = p.kind === 'cache' || (!!b.realms && !state.guards)
+      const identify = !!independent || p.kind === 'cache' || (!!b.realms && !state.guards)
       for (const h of b.game.fighters) {
         if (!h.hp || dist2(h, p) > radius ** 2 || (!state.guards && h.kind && TYPES[h.kind].air)) continue
+        if(independent&&(h.side||!cityEnemy(b,independent.id,b.game.ownerOf(h))))continue
         mask |= 1 << h.side
         if (identify && (!finder || dist2(h,p)<dist2(finder,p))) finder = h
         if (b.realms && !h.side) present |= 1 << b.game.ownerOf(h)
       }
       b.game.army.nearby(p, radius, (u,d) => {
         if (!state.guards && TYPES[u.kind].air) return
+        if(independent&&(u.side||!cityEnemy(b,independent.id,u.captain??0)))return
         mask |= 1 << u.side
         if (identify && (!finder || ('formation' in finder && d < dist2(finder,p)))) finder = u
         if (b.realms && !u.side) present |= 1 << (u.captain ?? 0)
@@ -410,7 +442,9 @@ export class Wilderness {
       // hands again. Both armies in the square interrupt a takeover.
       let captureTime=4
       if (settlement && b.journey) {
-        if (b.realms ? state.owner === -1 : !b.journey.founded) mask &= ~1
+        if (independent){
+          if(present===3&&b.game.kingdoms==='war')mask=0
+        }else if (b.realms ? state.owner === -1 : !b.journey.founded) mask &= ~1
         const town=b.frontier?.towns.find(t=>t.wild===i)
         if(town&&state.owner===0&&mask===2){
           if(wardensHere(b,town,CLAIM_RADIUS))mask=0
@@ -434,7 +468,7 @@ export class Wilderness {
       if (side === -1) continue
       // Run through a chest or send a company to bring the blades home.
       if (p.kind === 'cache' && b.game.soloGrowth && side === 0) state.progress = 1
-      else state.progress += p.kind === 'cache' ? .1 : state.owner !== -1 ? .1/captureTime : .05
+      else state.progress += p.kind === 'cache' ? .1 : state.owner !== -1 || independent ? .1/captureTime : .05
       if (state.progress < 1 - 1e-6) continue
       state.owner = side
       state.progress = 1
@@ -444,6 +478,7 @@ export class Wilderness {
       const collect = () => {
         if (settlement) {
           if (captain!==undefined) b.realms!.occupiedWild(i,captain)
+          if(independent)takeCity(b,independent)
           b.teams[side].captures++
           b.award(side, 'capture', b.sites.length + i)
         } else {

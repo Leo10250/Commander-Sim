@@ -6,10 +6,12 @@ import { SETTLEMENTS } from '../src/game/kingdom'
 import type { Kingdoms, Side } from '../src/game/model'
 import { MEMORY_SECONDS } from '../src/game/townMemory'
 import { pack, unpackExpedition } from '../src/game/wire'
+import { withEscorts } from './fieldParty'
 
-function world(kingdoms?:Kingdoms) {
+function world(kingdoms?:Kingdoms,guards=false) {
   const game=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,
     kingdoms,plans:[defaultPlan(),defaultPlan()]},true)
+  if(guards)withEscorts(game)
   for(let i=0;i<6;i++)game.advance()
   const b=game.basin!,j=b.journey!,f=b.frontier!,a=j.banners!,t=f.towns[1]
   const owner=kingdoms?1:0
@@ -28,7 +30,7 @@ function world(kingdoms?:Kingdoms) {
 }
 
 for(const mode of ['war','peace'] as const)test(`Guest town service follows its ruler in ${mode}`,()=>{
-  const {game,b,j,f,t,hall,frame,move}=world(mode)
+  const {game,b,j,f,t,hall,frame,move}=world(mode,true)
   const slot=hall.slot!
   assert.equal(b.units(0)[slot].captain,1)
   f.advanceTowns(b,false)
@@ -105,7 +107,7 @@ test('The same refuge serves its new ruler after capture and releases the former
 test('A shared town captain cannot replace the other player’s last guard',()=>{
   const {game,b,j,a,t,hall}=world()
   game.asCaptain(1,()=>{
-    for(let i=0;i<3;i++)assert.ok(j.join(t,'shield'))
+    for(let i=0;i<5;i++)assert.ok(j.join(t,'shield'))
     const troops=b.units(0).filter(u=>u.hp&&u.captain===1)
     assert.equal(troops.length,5)
     for(const u of troops)a.post(u,t.id)

@@ -113,6 +113,7 @@ test('Only a personal delivery changes allied stores. Requests cannot assign a l
     assert.ok(!act({action:'accept',person,good:'steel'}))
     assert.ok(act({action:'accept',person,good:'fruit'}))
     const q=family()!.requests[0]
+    assert.equal(q.offer,'ally')
     delete a.pack.fruit
     assert.ok(!act({action:'submit',person}))
     assert.equal(store.stock.fruit,2)
@@ -146,6 +147,34 @@ test('Only a personal delivery changes allied stores. Requests cannot assign a l
   assert.deepEqual(j.opening!.estate!.pack,ownerBag)
   assert.ok(!j.reports.some(e=>e.kind==='request'))
   assert.equal(family(),undefined)
+})
+
+test('An allied town never offers a visitor the owner’s road orders',()=>{
+  const {g,b,j,towns,move,act,family,frame}=kingdoms()
+  const t=towns[1],person=adults(t,[])[0].id
+  move(t)
+  assert.ok(act({action:'visit',person}))
+  family()!.bonds[person].done=2
+  j.opening!.estate!.crews=[{town:t.id,captain:0,from:{x:t.x,y:t.y},to:{x:500,y:400},source:'field',
+    id:2,price:0,start:0,done:90,good:'steel',full:true,loaded:true}]
+  assert.ok(act({action:'accept',person,route:'crew/steel'}))
+  b.realms!.occupiedSite(t.site,1)
+  const delivery=()=>j.report({kind:'supplyCrew',town:t.id,good:'steel',phase:'delivered',paid:0})
+  g.asCaptain(1,delivery)
+  delivery()
+  assert.equal(family()!.requests[0].arrived,undefined)
+  const path=peopleTrail(frame(),requestTarget(person))!
+  assert.match(path.story!,/Another ruler|其他领主/)
+  assert.ok(act({action:'abandon',person}))
+  assert.ok(!act({action:'accept',person,route:'crew/steel'}))
+  assert.ok(act({action:'accept',person,route:'hunt'}))
+  const q=family()!.requests[0]
+  assert.equal(q.road,undefined)
+  assert.equal(q.count,3)
+  delivery()
+  assert.ok(!act({action:'submit',person}))
+  g.heroes[0].kills+=3
+  assert.ok(act({action:'submit',person}))
 })
 
 test('The host cannot use a visit to manage the guest’s town or settle a specialist there',()=>{

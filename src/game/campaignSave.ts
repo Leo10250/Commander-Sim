@@ -13,8 +13,10 @@ import { migratePass } from './passBattle'
 import { migrateTownLots } from './townLots'
 import { checkBackupClient, checkBackupGraph, MAX_BACKUP_BYTES, readBackup } from './campaignImport'
 
-// Bump when the seeded service layout or the late class registry changes.
-const version=2
+// A seed only identifies a world together with its map generation rules.
+// Keep existing campaigns on the original map even after the next save.
+// Older clients must refuse a larger world instead of clipping it.
+const originalVersion=2,borderlandsVersion=4
 export type SaveScope='solo'|'expedition'
 export type ClientMemory={intel:object;feed:object;journal?:ReturnType<import('../view/paths').Paths['bookmark']>}
 type Root={battle:Battle;globals:ReturnType<typeof campaignGlobals>;client?:ClientMemory}
@@ -26,6 +28,7 @@ export class DamagedCampaign extends Error {}
 
 export function canSave(s:Scenario,trial?:string,scope:SaveScope='solo'){
   if(s.opening!==true||s.growth!==true||s.adventure!==true||s.staged)return false
+  if(s.borderlands!==undefined&&(s.borderlands!==true||trial!==undefined))return false
   if(scope==='solo')return !s.expedition&&!s.kingdoms&&(!trial||startsTown(trial))
   return s.expedition===true&&trial===undefined&&!s.drill&&!s.intro&&!s.crisis&&
     validArmy(40,s.growth,undefined,s.expedition,s.kingdoms)&&validLook(s.look)&&validLook(s.otherLook)
@@ -52,6 +55,7 @@ export class CampaignSave {
     this.graph=new CampaignGraph(this.root,undefined,trainingLayout(battle))
     if(loading){
       CampaignGraph.restore(this.root,loading,trainingLayout(battle,legacy?soloLayout(battle):undefined),!!battle.partner)
+      if(battle.basin?.borderlands!==scenario.borderlands)throw new Error('Campaign map mismatch')
       if(legacy)migrateIronConvoys(battle)
       migrateTraining(battle)
       const founding=battle.basin!.journey!.founding
@@ -69,13 +73,15 @@ export class CampaignSave {
   async write(client:ClientMemory,scope:SaveScope='solo'){
     const g=this.battle
     if(!g.soloGrowth||!g.basin?.journey?.opening||g.outcome!==null)throw new Error('Campaign ended')
-    if(!canSave(this.scenario,this.trial,scope)||(scope==='expedition'?!expeditionMatches(g,this.scenario):!!g.partner))
+    if(!canSave(this.scenario,this.trial,scope)||g.basin.borderlands!==this.scenario.borderlands||
+      (scope==='expedition'?!expeditionMatches(g,this.scenario):!!g.partner))
       throw new Error('Wrong campaign mode')
     Object.assign(this.root.globals,campaignGlobals())
     this.root.client=client
     // Freeze one complete tick before yielding to the next worker turn.
     let graph:Graph
     try{graph=this.graph.capture(this.root)}finally{delete this.root.client}
+    const version=this.scenario.borderlands?borderlandsVersion:originalVersion
     const data:File={version,scenario:this.scenario,round:g.round,trial:this.trial,tick:g.tick,expandedTowns:true,
       expedition:this.scenario.expedition,graph}
     const bytes=new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))
@@ -95,8 +101,11 @@ export class CampaignSave {
       throw error
     }
     const {scenario:s,trial,round,tick,graph}=file
-    if((file.version!==version&&(file.version!==1||scope!=='solo'))||!Number.isSafeInteger(tick)||tick<0||!Number.isSafeInteger(round)||round<1||
-      file.expedition!==s.expedition||!canSave(s,trial,scope)||!Number.isInteger(s.seed)||!s.plans.every(readPlan)||s.plans.length!==2)
+    const compatible=s?.borderlands===true?file.version===borderlandsVersion:
+      file.version===originalVersion||file.version===1&&scope==='solo'
+    if(!compatible||!s||!Number.isSafeInteger(tick)||tick<0||!Number.isSafeInteger(round)||round<1||
+      file.expedition!==s.expedition||!canSave(s,trial,scope)||!Number.isInteger(s.seed)||
+      !Array.isArray(s.plans)||s.plans.length!==2||!s.plans.every(readPlan))
       throw new Error('Unknown campaign format')
     if(importing){
       if(s.seed<0||s.seed>0xffffffff||s.drill||s.intro||s.crisis||trial!==undefined&&!startsTown(trial))
@@ -105,11 +114,13 @@ export class CampaignSave {
     }
     // The seeded world retains its scenario by reference. Keep a separate
     // descriptor for validation if the graph contains a different rule set.
-    const battle=new Battle(40,round,structuredClone(s),true)
+    const seeded=structuredClone(s)
+    const battle=new Battle(40,round,seeded,true)
     const save=new CampaignSave(battle,s,trial,graph,file.version===1,!file.expandedTowns)
     const client=save.root.client
     delete save.root.client
-    if(battle.tick!==tick||battle.round!==round||battle.outcome!==null||!battle.soloGrowth||
+    if(seeded.borderlands!==s.borderlands||seeded.seed!==s.seed||
+      battle.tick!==tick||battle.round!==round||battle.outcome!==null||!battle.soloGrowth||
       battle.basin?.worldSeed!==s.seed||!battle.basin.journey?.opening||!client?.intel||!client.feed||
       !validProgress(battle.heroes[0],battle.basin.teams[0])||
       (scope==='expedition'?!expeditionMatches(battle,s):!!battle.partner))

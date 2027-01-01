@@ -105,6 +105,11 @@ test('Guest can switch to a co-ruler and open their own troops for support',asyn
         Object.assign(u,{x:town.x,y:town.y})
         army.post(u,town.id)
       }
+      // Everyone in the checkpoint is posted. The guest recruits an
+      // escort for the field before opening their co-ruler's camera.
+      battle.asCaptain(1,()=>{
+        if(!b.journey.join(battle.heroes[0],'shield'))throw new Error('Missing field escort')
+      })
       army.refresh()
     `,351)
     await startRulers(h,g)
@@ -124,8 +129,10 @@ test('Guest can switch to a co-ruler and open their own troops for support',asyn
     await g.locator('[data-banner=army]').click()
     const toggle=(page:typeof g)=>page.locator('[data-banner^="reinforce/1/"]')
     await expect(toggle(g)).toHaveAttribute('aria-pressed','false')
-    await g.locator('[data-banner="garrison/1/3"]').click()
-    await expect(g.locator('[data-post="1"] .banner-watch b')).toHaveText('3')
+    const target=g.locator('[data-post="1"] .banner-watch b')
+    await expect(target).toHaveText('2')
+    await g.locator('[data-banner="garrison/1/more"]').click()
+    await expect(target).toHaveText('3')
     await toggle(g).click()
     await expect(toggle(g)).toHaveAttribute('aria-pressed','true')
     await expect(g.locator('.command-receipt')).toContainText('持续派出援军')

@@ -1,5 +1,7 @@
 import type { Frame } from '../game/model'
 import { merchantOffers } from '../game/merchantTrade'
+import { independentSupplier } from '../game/princes'
+import { townName } from './frontierText'
 import { say } from '../i18n'
 import { goodName } from './wealthNames'
 import { coins } from './highwayStatus'
@@ -12,7 +14,8 @@ export function merchantChoices(f:Frame,actions:FieldAction[]){
   for(const m of w.princes.merchants){
     const offers=merchantOffers(f,m)
     if(!offers.length)continue
-    const origin=(foreignCaravan(f,m)?say('Foreign caravan','外国商车'):say('Guild caravan','商会马车'))+' · '+m.name
+    const city=independentSupplier(m,f.basin!.frontier!.towns)
+    const origin=(city?townName(city):foreignCaravan(f,m)?say('Foreign caravan','外国商车'):say('Guild caravan','商会马车'))+' · '+m.name
     const warning=raidTarget(f,m)?say('Trading protects this wagon for this trip.','成交后，本趟不可劫掠。'):''
     for(const {order,blocked} of offers){
       const {good,price}=order,sale=order.action==='caravanSell',name=goodName(good)

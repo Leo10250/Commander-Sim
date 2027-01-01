@@ -67,6 +67,7 @@ export class FrontierMotion {
     this.moving.length = this.soldiers.length = 0
     this.view = undefined
     const continuous = previous && previous.round === f.round && previous.basin?.worldSeed === v?.worldSeed &&
+      previous.basin?.borderlands === v?.borderlands &&
       f.tick >= previous.tick && f.tick - previous.tick <= 12
     // Keep all troop overlays, including selection rings, on the same
     // interpolated feet as the atlas. Diving actors have their own path.

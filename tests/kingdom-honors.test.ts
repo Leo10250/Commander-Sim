@@ -5,6 +5,7 @@ import { defaultPlan } from '../src/game/content'
 import { SIDES, foe, type Kingdoms, type Side } from '../src/game/model'
 import { replaceTarget } from '../src/game/recruitExchange'
 import { pack, unpackExpedition } from '../src/game/wire'
+import { withEscorts } from './fieldParty'
 
 function expedition(kingdoms?: Kingdoms) {
   const game = new Battle(40, 1, {
@@ -23,6 +24,7 @@ function expedition(kingdoms?: Kingdoms) {
 for (const mode of ['peace', 'war'] as const) {
   test('Each kingdom honors its own soldiers and reselects after a loss in ' + mode, () => {
     const { game, b, company, frame, tick } = expedition(mode)
+    withEscorts(game)
     const [host, second] = company(0)
     const [guest, deputy] = company(1)
     Object.assign(second, { merit: 2, stands: 1 })
@@ -67,6 +69,7 @@ for (const mode of ['peace', 'war'] as const) {
 for (const id of SIDES) {
   test('A full kingdom protects its newly honored regular from permanent exchange, seat ' + id, () => {
     const { game, b, company, frame, tick } = expedition('peace')
+    withEscorts(game)
     const j = b.journey!, rush = j.nations.rush
     const h = game.captain(id)
     const [guard, archer] = company(id)
@@ -100,6 +103,7 @@ for (const id of SIDES) {
 
 test('Shared co-op keeps one honor across both companies and reselects it on a loss', () => {
   const { game, b, company, frame, tick } = expedition()
+  withEscorts(game)
   const [host] = company(0), [guest] = company(1)
   host.merit = 1
   guest.merit = 2

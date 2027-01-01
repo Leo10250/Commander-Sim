@@ -4,6 +4,8 @@ import type { BannerOrder } from '../game/bannerRules'
 import { onRoad } from '../game/ironConvoy'
 import { raidSites } from '../game/captainRaid'
 import {wealthBook,wealthMap} from './wealthBook'
+import type { CityOrder } from '../game/cityStates'
+import { cityClaim, cityQuote, cityRoutes } from './cityDiplomacy'
 import { FIELD, TILT, clamp, dist2, type Frame, type Vec } from '../game/model'
 import { TYPES } from '../game/content'
 import { visibility } from '../game/vision'
@@ -126,6 +128,9 @@ function orderContext(f:Frame){
 
 export class Paths {
   onTrade?:(cmd:Decree,id:number)=>void
+  onDiplomacy?:(order:CityOrder)=>void
+  private cityReview?:string
+  private claim=false
   open=false
   private f?:Frame
   private book:HTMLElement
@@ -203,6 +208,14 @@ export class Paths {
         return
       }
       if(btn?.dataset.decree)this.onTrade?.(btn.dataset.decree as Decree,Number(btn.dataset.town))
+      else if(btn?.dataset.cityChoice)this.cityDecision(btn.dataset.cityChoice)
+      else if(btn?.dataset.cityConfirm)this.cityDecision(btn.dataset.cityConfirm,true)
+      else if(btn?.hasAttribute('data-city-back'))this.cityDecision()
+      else if(btn?.dataset.cityTrack){
+        const i=this.pages.findIndex(route=>route.target===btn.dataset.cityTrack)
+        if(i>=0)this.choose(i)
+        else this.notify(say('This city is no longer independent.','该城已不再独立。'))
+      }
       else if(btn?.dataset.trails)this.switchTrails(btn.dataset.trails==='past')
       else if(btn?.dataset.turn)this.turn(Number(btn.dataset.turn))
       else if(btn?.dataset.page)this.page(btn.dataset.page as Page)
@@ -289,18 +302,20 @@ export class Paths {
     return true
   }
   update(f:Frame) {
-    if(this.f!==f&&this.open&&this.record==='wealth'){
-      const page=this.book.querySelector<HTMLElement>('.legion-record')!
-      const scroll=page.scrollTop
-      wealthBook(page,f)
-      page.scrollTop=scroll
-      this.painted=false
-    }
+    const changed=this.f!==f
     const before=this.f?.basin?.journey
     this.f=f
     this.trigger.hidden=false
     const j=f.basin!.journey!
     this.tracker.update(f)
+    const claim=!!j.wealth&&cityClaim(f)
+    if(this.claim!==claim){
+      this.claim=claim
+      const trade=this.book.querySelector('#wealth-key')!
+      trade.classList.toggle('has-claim',claim)
+      trade.firstChild!.textContent=(claim?say('Trade · Claim','商路 · 索赔'):say('Trade','商路'))+' '
+    }
+    if(this.open&&this.record==='wealth'&&(changed||f.partner)&&!this.book.matches(':active'))this.showTrade()
     if(this.open&&f.partner&&!this.book.matches(':active')){
       this.updateAttack(f)
       if(!this.record&&f.tick-this.cluesAt>=30)this.refreshClues(f)
@@ -345,7 +360,7 @@ export class Paths {
     const title=this.tracked?.mark??(newShrine?say('New shrine','新神殿'):newWorkshop?say('New workshop','新工坊'):testimony?say('Word from the road','路上见闻'):unread?(j.discoveries.length>this.read?say('New trail','新线索'):say('Legion record','军团战史')):
       j.discoveries.length?say('Choose a trail','选择踪迹'):say('Road to the crown','加冕之路'))
     const node=this.trigger.querySelector('small')!
-    const caption=news?storyTitle(news):report?say('Mara’s report','玛拉的战报'):title
+    const caption=claim?say('Claim · P → W','索赔 · P → W'):news?storyTitle(news):report?say('Mara’s report','玛拉的战报'):title
     if(node.textContent!==caption)node.textContent=caption
     if(this.trigger.title!==caption)this.trigger.title=caption
   }
@@ -374,6 +389,7 @@ export class Paths {
   close() {
     if(!this.open)return
     this.open=false
+    this.cityReview=undefined
     this.browsing=undefined
     this.record=undefined
     this.peerBook=false
@@ -386,6 +402,7 @@ export class Paths {
   }
   // Browsing a shrine or workshop previews the route before it's pinned.
   private get pages(){
+    if(this.record==='wealth'&&this.f)return cityRoutes(this.f)
     if(this.record==='rival')return this.rivals
     if(this.peerBook&&this.f)return supportRoutes(this.f)
     const j=this.f?.basin?.journey
@@ -424,6 +441,35 @@ export class Paths {
     const page=this.book.querySelector<HTMLElement>('.legion-record')!
     godRecord(page,f,this.browsing,i,this.chosen===i&&this.pinned===this.browsing.target)
     this.preview(-1)
+  }
+  private showTrade(){
+    const page=this.book.querySelector<HTMLElement>('.legion-record')!
+    const scroll=page.scrollTop
+    if(this.cityReview){
+      const current=cityQuote(this.f!,this.cityReview)
+      if(!current||current.blocked){
+        this.cityReview=undefined
+        this.notify(current?.blocked??say('Terms changed. Review the current offer.','交涉条件已变，请重新核对。'))
+      }
+    }
+    wealthBook(page,this.f!,this.pinned,this.cityReview)
+    page.scrollTop=scroll
+    this.painted=false
+  }
+  private cityDecision(id?:string,confirm=false){
+    if(!this.open||this.record!=='wealth')return
+    if(confirm&&id&&this.cityReview===id){
+      const current=cityQuote(this.f!,id)
+      if(current&&!current.blocked){
+        if(!this.onDiplomacy)return this.notify(say('Reconnect to send a reply.','请重新连接后答复。'))
+        this.close()
+        this.onDiplomacy(current.order)
+        return
+      }
+    }
+    this.cityReview=id
+    this.showTrade()
+    if(this.cityReview)this.book.querySelector('.city-review')?.scrollIntoView({block:'nearest'})
   }
   private showKin(route?:string){
     const f=this.f!,i=this.list.findIndex(t=>t.kind==='army')
@@ -516,6 +562,7 @@ export class Paths {
     const available:Record<Page,boolean>={trails:true,history:!!j.opening,rival:!!j.conquest?.rival,wealth:!!j.wealth,
       legion:!!l||!!sharedLegion(f)||!!tideDebrief(f),walking:index>=0,harvest:fleet>=0,gods:temples,army:crafts}
     if(!available[to])return
+    this.cityReview=undefined
     if(to!=='legion'||this.record!==to||this.attackReady)this.peerBook=to==='legion'&&!this.attackReady&&!!this.pinned?.startsWith('partner-company/')
     this.browsing=undefined
     this.record=to==='trails'?undefined:to
@@ -533,7 +580,7 @@ export class Paths {
     }else if(this.record==='rival'||this.record==='legion'){
       this.refreshOrders()
     }else if(this.record==='wealth'){
-      wealthBook(page,f)
+      this.showTrade()
     }else if(this.record==='army'){
       this.showKin()
     }else if(this.record==='gods'){
@@ -547,6 +594,14 @@ export class Paths {
     this.preview(-1)
   }
   key(key:string) {
+    if(this.record==='wealth'){
+      if(this.cityReview&&key==='Escape')return this.cityDecision()
+      if(this.cityReview&&['KeyF','Enter','NumpadEnter'].includes(key))return this.cityDecision(this.cityReview,true)
+      if(/^(Digit|Numpad)[1-9]$/.test(key)){
+        if(!this.cityReview)this.book.querySelector<HTMLButtonElement>('[data-city-choice][aria-keyshortcuts="'+key.slice(-1)+'"]')?.click()
+        return
+      }
+    }
     if(!this.record&&key==='KeyG'&&this.book.querySelector('[data-trails]'))return this.switchTrails(!this.past)
     if(!this.record&&(key==='KeyD'||key==='KeyS')||this.record==='rival'&&key==='KeyD'){
       if(!this.record&&this.past)this.switchTrails(false)
@@ -670,6 +725,7 @@ export class Paths {
   }
   private get active() {
     if(this.hover>=0)return this.hover
+    if(this.record==='wealth')return this.pages.findIndex(t=>t.target===this.pinned)
     if(this.peerBook)return this.pages.length?Math.max(0,this.pages.findIndex(route=>route.target===this.pinned)):-1
     if(this.record==='legion'&&this.f&&(this.f.basin?.journey?.standard?.companies?.length||currentTide(this.f)))return this.pages.length?0:-1
     if(this.record==='rival'){
@@ -695,7 +751,7 @@ export class Paths {
     if(!path&&this.peerBook)el.textContent=this.f?.basin?.journey?.carryingPartnerStandard?
       say('Keep the banner until a co-ruler soldier arrives','守住军旗，等待队友的士兵到来'):
       say('No co-ruler company in the field','王国地图上暂无共治者的战团')
-    if(this.record==='wealth')el.textContent=say('Trade routes   ·   Merchants   ·   Discoveries','商路 · 商人 · 探索发现')
+    if(this.record==='wealth'&&!path)el.textContent=say('Trade routes   ·   Merchants   ·   Discoveries','商路 · 商人 · 探索发现')
     if(this.record==='rival'){
       const rival=this.f!.basin!.journey!.conquest?.rival
       const raid=rival?.raid
@@ -836,6 +892,12 @@ export class Paths {
     g.globalAlpha=1
     if(this.record==='wealth'){
       wealthMap(g,f,x,y)
+      const city=this.pages[this.active]?.place
+      if(city){
+        g.strokeStyle='#fff2af'
+        g.lineWidth=3
+        g.beginPath();g.arc(x(city),y(city),18,0,Math.PI*2);g.stroke()
+      }
       g.restore()
       this.painted=true
       return

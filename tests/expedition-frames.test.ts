@@ -1,13 +1,41 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { stream } from '../src/game/atlas'
+import { atlas, configureWorld, stream } from '../src/game/atlas'
 import { Battle } from '../src/game/battle'
 import { ARMY_DURATION, defaultPlan, kindIndex } from '../src/game/content'
 import { compressWorld, MAX_WORLD_FRAME, WorldReader, WorldWriter } from '../src/game/expeditionFrames'
+import { BORDERLANDS_FIELD, CLASSIC_FIELD, FIELD } from '../src/game/model'
 import { restoreWorld, worldDelta } from '../src/game/worldDelta'
 import { MAX_PACKET } from '../src/game/validate'
 import { deployTrial } from '../src/game/warTrial'
 import { pack, unpack, unpackExpedition } from '../src/game/wire'
+
+test('the first guest frame validates its own map size before switching terrain in either direction',()=>{
+  function world(borderlands?:true){
+    const game = new Battle(40,1,{
+      seed:351,growth:true,adventure:true,opening:true,expedition:true,borderlands,
+      plans:[defaultPlan(),defaultPlan()],
+    },true)
+    const summary = game.withPartner(()=>game.summary())
+    const outside = { ...summary.partner!, x:FIELD.width+1 }
+    return {
+      first:pack(game,0,summary),
+      invalid:pack(game,0,{...summary,partner:outside}),
+    }
+  }
+  const small=world(), large=world(true)
+  configureWorld(77,false,false)
+  assert.throws(()=>unpackExpedition(large.invalid),/Bad world frame/)
+  assert.equal(atlas.seed,77)
+  assert.deepEqual(FIELD,CLASSIC_FIELD)
+  const guest=unpackExpedition(large.first)
+  assert.ok(guest.heroes[1].y>CLASSIC_FIELD.height)
+  assert.deepEqual(FIELD,BORDERLANDS_FIELD)
+  assert.throws(()=>unpackExpedition(small.invalid),/Bad world frame/)
+  assert.deepEqual(FIELD,BORDERLANDS_FIELD)
+  assert.equal(unpackExpedition(small.first).basin!.borderlands,undefined)
+  assert.deepEqual(FIELD,CLASSIC_FIELD)
+})
 
 test('a cleared bell appears only for nearby captains and a stale choice cannot claim a second town',()=>{
   const game=new Battle(40,1,{
@@ -57,7 +85,7 @@ test('personal progression and orders survive back-to-back snapshots of one king
     b.deeds!.achieve('hunt',42)
   })
   game.asCaptain(1,()=>{
-    j.join(h,'knight')
+    assert.ok(j.join(h,'knight'))
     game.commandArmy(g,'hold')
   })
   const snapshot=()=>unpackExpedition(pack(game))
@@ -68,8 +96,9 @@ test('personal progression and orders survive back-to-back snapshots of one king
   assert.deepEqual([c.renown,c.mastery,c.horn],[2,1,100])
   assert.equal(host.heroes[0].order,'follow')
   assert.equal(guest.heroes[0].order,'hold')
-  assert.deepEqual(host.basin!.journey!.company,[0,1])
-  assert.deepEqual(guest.basin!.journey!.company,[2,3,4])
+  assert.deepEqual(host.basin!.journey!.company,[])
+  assert.deepEqual(guest.basin!.journey!.company,[0])
+  assert.deepEqual(host.basin!.journey!.partnerCompany,[0])
   assert.deepEqual(guest.basin!.journey!.partnerCompany,host.basin!.journey!.company)
   assert.ok(!host.basin!.journey!.reports!.some(e=>e.kind==='promotion'))
   assert.ok(guest.basin!.journey!.reports!.some(e=>e.kind==='promotion'))

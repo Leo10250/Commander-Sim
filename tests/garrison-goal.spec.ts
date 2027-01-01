@@ -118,3 +118,52 @@ test('A guest with no spare troops keeps an independent garrison target after re
     await Promise.all([guest.close(), host.close()])
   }
 })
+
+test('A shared town unlocks watch planning on a phone even when neither captain has troops', async ({ browser }) => {
+  test.skip(!!process.env.PLAY_URL, 'Local worker checkpoint')
+  const host = await newPlayer(browser)
+  const guest = await browser.newPage({
+    locale: 'zh-CN', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 },
+  })
+  guest.on('pageerror', error => { throw error })
+  try {
+    await guest.goto('./')
+    await fixture(host, `
+      const town = b.frontier.towns[1]
+      town.owner = b.sites[town.site].owner = 0
+      town.orcs = false
+      // A liberated town does not grant a second volunteer. Both rosters
+      // are empty now and neither ruler has founded the kingdom yet.
+      b.journey.opening.pledgedVolunteers.add(town.id)
+      b.journey.banners.refresh()
+    `, 351)
+    await act(host, 'expedition').click()
+    await act(guest, 'join').tap()
+    await guest.locator('#code').fill(await host.locator('#room-code').innerText())
+    await guest.locator('#codeform button').tap()
+    await act(guest, 'ready').tap()
+    await act(host, 'start').click()
+    await expect(guest.locator('#army-link')).toContainText('安排驻守')
+    await expect(guest.locator('#force-live')).toBeHidden()
+    await expect(guest.locator('button[data-order=charge]')).toBeHidden()
+    await shot(guest, 'garrison-empty-zh')
+    const mine = await openWatch(guest, true)
+    await expect(guest.locator('#banner-panel .banner-actions')).toBeHidden()
+    await expect(mine.target).toHaveText('0')
+    await mine.plus.tap()
+    await expect(mine.target).toHaveText('1')
+    await expect(mine.caption).toHaveText('还缺 1 人')
+    await expect(mine.row).toBeInViewport({ ratio: 1 })
+    const send = '[data-banner^="reinforce/1/"]'
+    await guest.locator(send).tap()
+    await expect(guest.locator(send)).toHaveAttribute('aria-pressed','true')
+    await expect(guest.locator(send)).toContainText('优先补足驻守目标')
+    await shot(guest, 'garrison-first-order-zh')
+    const other = await openWatch(host)
+    await expect(other.target).toHaveText('0')
+    await expect(other.auto).toBeDisabled()
+    await expect(host.locator(send)).toHaveAttribute('aria-pressed','false')
+  } finally {
+    await Promise.all([guest.close(), host.close()])
+  }
+})

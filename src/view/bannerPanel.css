@@ -42,6 +42,11 @@
 #app #hud.adventuring.alone.directing #field-orders.banner-open .command-strip {display:grid}
 
 #banner-panel {display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:.55em;min-height:0}
+/* An empty watch still accepts a future target and an automatic dispatch
+   policy. Leave the map visible instead of a row of unusable field orders. */
+#app #hud.mobilizing .orders:has(#force-live[hidden]) :is(button[data-order],.order-status,#ordered) {display:none}
+#banner-panel.planning {grid-template-rows:minmax(0,1fr)}
+#banner-panel.planning :is(.banner-actions,.banner-counts) {display:none}
 .banner-counts {
   display:flex;justify-content:space-evenly;align-items:center;
   padding:.4em 0 .6em;gap:3px;background:#08182e;

@@ -10,12 +10,13 @@ import { SIDES, dist2, neutral } from '../src/game/model'
 import { FieldIntel } from '../src/game/vision'
 import { deployTrial } from '../src/game/warTrial'
 import { pack, unpackExpedition } from '../src/game/wire'
+import { withEscorts } from './fieldParty'
 
 function ferry(banners = false) {
-  const g = new Battle(40, 1, {
+  const g = withEscorts(new Battle(40, 1, {
     seed: 351, growth: true, adventure: true, opening: true, expedition: true,
     plans: [defaultPlan(), defaultPlan()],
-  }, true)
+  }, true))
   const b = g.basin!, team = b.teams[0], troops = b.units(0)
   if (banners) deployTrial(g, 'banners')
   else b.journey!.founded = true

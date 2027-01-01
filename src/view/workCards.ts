@@ -4,7 +4,7 @@ import { CAMPS, type Frame, type Side, type Vec } from '../game/model'
 import { keyVillage, online, structuresAt, townRecruitment } from '../game/map'
 import { type BasinView } from '../game/content'
 import { join, say, siteName, perMinute, workshopLimit } from './insight'
-import { ALL_SITES, maintenance, own, roman, type Row, type Tab } from './worksList'
+import { ALL_SITES, maintenance, militaryName, own, roman, type Row, type Tab } from './worksList'
 import { rate } from '../game/economy'
 import { t } from '../i18n'
 import { fieldName, homeMark, isLead, leads, localActivity, ownerText } from './expedition'
@@ -94,7 +94,7 @@ export const queues = (f: Frame, s: Side, all: boolean, managing: boolean, busy:
 }
 
 const stateName = (v: BasinView, s: Side, i: number) =>
-  own(v, s, i) ? say('Ours', '我方') : v.sites[i].owner < 0 ? say('Neutral', '中立') : say('Enemy', '敌方')
+  own(v, s, i) ? say('Ours', '我方') : (v.sites[i]?.owner ?? -1) < 0 ? say('Neutral', '中立') : say('Enemy', '敌方')
 const compass = (a: Vec, b: Vec) =>
   ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][
     (Math.round((4 * Math.atan2(b.y - a.y, b.x - a.x)) / Math.PI) + 8) % 8
@@ -107,7 +107,7 @@ export function sites(f: Frame, s: Side, selected: number, locations: number[], 
     .map((i) => {
       const site = v.sites[i],
         owner = i < 0 ? s : site.owner,
-        ours = owner === s
+        ours = own(v, s, i)
       const buildings = structuresAt(v, s, i)
       const hot =
         ours &&
@@ -121,7 +121,7 @@ export function sites(f: Frame, s: Side, selected: number, locations: number[], 
         ours &&
         buildings
           .filter(online)
-          .map((x) => t(x.kind))
+          .map((x) => militaryName(v, x.kind))
           .join(' · ')
       const title = join(
         siteName(v, i),
@@ -175,7 +175,7 @@ export function tabsFor(v: BasinView, i: number, selected: Tab | undefined, upgr
   const count = upgrades.filter((slot) => all || v.buildings[slot].site === i).length
   if (campaignSide !== undefined && all && (selected === 'build' || v.journey?.opening)) {
     const explore = v.journey?.opening && leads(v, campaignSide).length ? place(say('Explore', '探索'), 'explore', pressed(false), 'explore') : ''
-    return place(say('Build', v.journey?.opening ? '建造' : '建设'), 'tab/build', pressed(selected === 'build')) +
+    return place(v.journey?.opening ? say('Site selection', '跨区选址') : say('Build', '建设'), 'tab/build', pressed(selected === 'build')) +
       place(say('Repair & upgrade', '升级与修复') + (count ? ' ↑' + count : ''), 'tab/service', pressed(selected === 'service')) +
       place(say('By site', '据点管理'), 'local') + explore
   }
@@ -200,10 +200,11 @@ export function destinations(f: Frame, s: Side, row: Row) {
   const options = row.destinations
   if (!options?.length) return ''
   const v = f.basin!
-  const heading = row.task
+  const heading = row.task || row.chooseSite === 'build'
     ? say('Build at', '建造地点')
     : say('Already built at', '现有建筑')
-  const auto = row.task && row.site === options[0] ? say('Auto · Nearest site', '自动选择最近据点') : ''
+  const auto = row.chooseSite ? say('Select a site', '选择地点') : row.task && row.site === options[0] ?
+    say('Nearest site', '最近据点') : ''
   const buttons = options.map(i => {
     const label = siteName(v, i)
     const here = i < 0 ? CAMPS[s] : v.sites[i]
@@ -301,7 +302,7 @@ export function rowCard(f: Frame, s: Side, row: Row, selected: boolean, all: boo
   return place(
     icon + (all || row.key === row.art ? `<em>${site}</em>` : '') + title + `<small>${badge}</small>`,
     'pick/' + row.key,
-    `${pressed(selected)} aria-label="${join(siteName(v, row.site), stateName(v, s, row.site), row.category, row.title, row.badge)}"`,
+    `${pressed(selected)} aria-label="${join(!row.chooseSite && siteName(v, row.site), !row.chooseSite && stateName(v, s, row.site), row.category, row.title, row.badge)}"`,
     row.state,
   )
 }
@@ -312,7 +313,7 @@ export function lineFor(f: Frame, s: Side, i: number, tab: Tab, editing: number)
   const site = v.sites[i]
   if (editing >= 0) {
     const action = site?.name === 'keep' ? t('removePlot') : say('Replace', '改建')
-    return join(action + ' ' + t(v.buildings[editing].kind), say('Esc cancels', 'Esc 取消'))
+    return join(action + ' ' + militaryName(v, v.buildings[editing].kind), say('Esc cancels', 'Esc 取消'))
   }
   if (tab === 'service') return say('I Bastion → II Fort → III Castle', 'I 堡垒 → II 要塞 → III 城堡')
   if (site?.name === 'keep') return say('One watchtower only', '仅可建一座瞭望塔')

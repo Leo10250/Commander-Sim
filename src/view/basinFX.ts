@@ -33,7 +33,7 @@ import {leaving,landingPost} from '../game/ferry'
 import { ERAS, TYPES, type BasinView, type Mob, type Owner, type Zone } from '../game/content'
 import { EnemyRanks, enemyHealth } from './enemyHealth'
 import { CAMPS, CAMP_HP, MID, SIDES, TILT, foe, homeSign, clamp, dist2, type Fighter, type Frame, type Side, type Vec } from '../game/model'
-import { armedPost, canBuild, fortification, roadFind, producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel, townRecruitment } from '../game/map'
+import { armedPost, canBuild, hasCamp, fortification, roadFind, producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel, townRecruitment } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
 import { buildingAt, join, say, siteName, thresholdText } from './insight'
@@ -427,7 +427,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
   const specialists=[new Set<number>(),new Set<number>()]
   for(const k of v.journey?.diaspora?.members??[])if(k.soldier!==undefined&&k.side!==undefined)
     specialists[k.side].add(k.soldier)
-  const receipt = f.growth && !fighting && !f.exposed[me] && homeArrivals(f, me)
+  const receipt = f.growth && hasCamp(v,me) && !fighting && !f.exposed[me] && homeArrivals(f, me)
   if (receipt && !nearAsset(CAMPS[me])) {
     // Keep the labels on the rear side of the gate, away from the march.
     // Stack in screen pixels so both survive a shared beat at minimum zoom.

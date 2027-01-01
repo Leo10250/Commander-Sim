@@ -2,6 +2,7 @@ import { queueOrder, type QueueOrder } from './buildQueue'
 import type { Decision, Packet } from './delivery'
 import { attemptFieldAction, explainOrder, type ActionIssue } from './actionFeedback'
 import { peopleOrder } from './people'
+import { diplomacy } from './cityStates'
 import { answerDecision, requestConversion, requestPledge } from './sharedDecision'
 import { isRequestOrder } from './peopleRules'
 import { startRaid } from './highway'
@@ -29,6 +30,7 @@ export type Control =
   | {type:'people';round:number;order:import('./peopleRules').PeopleOrder}
   | Learn
   | {type:'townQueue';round:number;order:QueueOrder}
+  | {type:'diplomacy';round:number;order:import('./cityStates').CityOrder}
   | {type:'highway';round:number;order:import('./highwayRules').HighwayOrder}
   | import('./weaponChoice').WeaponDecision
   | {type:'estate';round:number;order:import('./estateRules').EstateOrder}
@@ -430,6 +432,14 @@ function handle(msg: Control, guest = false) {
         if(paused)send()
       }
       break
+    case 'diplomacy': {
+      if(!solo||!battle||battle.outcome!==null||battle.round!==msg.round)break
+      const b=battle.basin,j=b?.journey
+      if(!b||!j?.opening)break
+      if(!diplomacy(b,msg.order))j.report({kind:'changed',issue:!battle.heroes[0].hp?'wounded':'changed'})
+      if(!battle.partner)send()
+      break
+    }
     case 'highway': {
       if(!solo||!battle||paused||battle.outcome!==null||battle.round!==msg.round)break
       const b=battle.basin, j=b?.journey

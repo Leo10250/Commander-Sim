@@ -4,6 +4,8 @@ import { TYPES, type Destination, type Dispatch, type Mob, type Structure, type 
 import { CAMPS, dist2, foe, type Fighter, type Frame, type Side, type Unit, type Vec } from './model'
 import { center, commandsUnit, destination, friendlyPost, inSquad, living, membersOf } from './selection'
 import { enemyHeroes, enemyKingdom, enemySummons, enemyTroops, isSummon } from './kingdomCombat'
+import { cityHostiles, hostileGuard } from './cityWatch'
+import { cityRelation } from './cityStates'
 import { visibility } from './vision'
 
 // Call whole banners once per command. A detachment marching across the
@@ -39,11 +41,12 @@ export function fieldGoal(f: Frame, s: Side, at: Vec): Destination {
     return { x: h.x, y: h.y, mission: 'return', site: -1, post: -1 }
   const market = v.frontier?.towns.find(t=>t.wild>=0 && dist2(t,at)<118**2 && visibility(f,s,t))
   const rival = !s && v.journey?.realms?.mode === 'war' ? v.journey.realms : undefined
+  const enemyCity=(id:number)=>!s&&cityRelation(v.frontier?.towns[id],v.journey?.realms?.captain??0)?.state==='war'
   if(market)return {
     x:market.x, y:market.y, site:-1, post:-1,
-    mission:rival?.otherTowns.includes(market.id) ? 'attack' : 'guard',
+    mission:rival?.otherTowns.includes(market.id)||enemyCity(market.id) ? 'attack' : 'guard',
   }
-  const threats = [f.heroes[e], ...f.armies[e], ...v.creatures]
+  const threats = [f.heroes[e], ...f.armies[e], ...v.creatures.filter(m=>m.cityGuard===undefined||enemyCity(m.cityGuard))]
   if (rival && f.partner) {
     threats.push(f.partner)
     for (const slot of v.journey!.partnerCompany ?? []) threats.push(f.armies[s][slot])
@@ -64,7 +67,8 @@ export const pursuit = new WeakMap<Vec, Threat | Structure>()
 export function followContact(b: Basin, s: Side, q: Vec) {
   const target = pursuit.get(q)
   if (!target) return
-  if (!target.hp || 'formation' in target && target.away || !b.survey[s].live(target)) {
+  if (!target.hp || 'formation' in target && target.away || !b.survey[s].live(target) ||
+      'cityGuard' in target && target.cityGuard!==undefined&&!hostileGuard(b,target,s)) {
     pursuit.delete(q)
     return !target.hp
   }
@@ -146,7 +150,7 @@ export function sendFieldOrder(b: Basin, s: Side, slots: number[], goal: FieldGo
   // A summons has no slot and consumes no squad banner. Wait until any
   // ordinary squad is admitted so that a rejected mixed order is atomic.
   const target=goal.mission==='attack'&&goal.site<0&&goal.post<0&&dist2(goal,CAMPS[foe(s)])>1?
-    [...enemyHeroes(b,h),...enemyTroops(b,h),...b.creatures,...enemySummons(b,s,b.game.seatId)].find(u=>u.hp&&dist2(u,goal)<1):undefined
+    [...enemyHeroes(b,h),...enemyTroops(b,h),...b.creatures,...cityHostiles(b,s),...enemySummons(b,s,b.game.seatId)].find(u=>u.hp&&dist2(u,goal)<1):undefined
   if(raised.length){
     const post={x:goal.x,y:goal.y},attack=goal.mission==='attack'||goal.mission==='siege'
     const structure=b.buildings[goal.post]
@@ -224,6 +228,7 @@ export function stormBanner(b: Basin, s: Side, q: Dispatch, bearer?: Infantry) {
     b.game.army.nearby(q, 245, u => { if (u.captain === rival) consider(u) }, s)
   }
   for (const m of b.targets.at(q, 245, b.creatures)) consider(m)
+  for (const m of cityHostiles(b,s,bearer.captain)) consider(m)
   for (const m of enemySummons(b,s,bearer.captain)) consider(m)
   if (!targets.length) return
 

@@ -206,6 +206,8 @@ export class Realms {
   }
   canClaim(t: FrontierTown) {
     const b = this.b, banner = this.banner(t)
+    // An independent city can fall only through the contested flag.
+    if (t.city && banner.owner===-1) return false
     if (banner.owner === 1 || this.j.unliving.occupied(t) ||
         (t.site >= 0 ? b.wild.guarded(t.site) : b.wilderness[t.wild].guards)) return false
     if (banner.owner === 0) {

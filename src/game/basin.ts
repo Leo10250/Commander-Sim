@@ -2,6 +2,7 @@ import { Kingdom } from './kingdom'
 import { requestPledge } from './sharedDecision'
 import { Realms } from './realms'
 import { Frontier } from './frontier'
+import { advanceCities } from './cityStates'
 import { Journey } from './journey'
 import { HeroGrowth } from './heroGrowth'
 import { hornAid, hornCharge, hornHeal } from './talents'
@@ -151,6 +152,9 @@ export class Basin implements BasinView {
   readonly targets = new Nearby<Mob>(320)
   loot: Loot[] = []
   creatures: Mob[] = []
+  // These citizens can be at war with just one captain. Wild creatures
+  // are hostile to everyone, so only combine the two lists for display.
+  cityGuards?: Mob[]
   zones: Zone[] = []
   event: WorldEvent | null = null
   stage = 0
@@ -179,6 +183,7 @@ export class Basin implements BasinView {
   private guestSurveys?: readonly [Survey, Survey]
   get survey() { return this.guestSurveys && this.game.visitingPartner ? this.guestSurveys : this.surveys }
   readonly worldSeed:number
+  readonly borderlands?:true
   readonly legacies: Legacies
   readonly practice:Practice
   readonly frontier?:Frontier
@@ -211,11 +216,12 @@ export class Basin implements BasinView {
     setIceFord()
     this.seed = config.seed >>> 0
     this.worldSeed = this.seed
+    this.borderlands = config.borderlands
     this.legacies = new Legacies(this, config)
     this.practice=new Practice(this,this.seed)
     this.first = Math.imul(this.seed, 0x9e3779b1) < 0 ? 1 : 0
     this.calendarSeed = (this.seed ^ 0x902d134b) >>> 0
-    this.sites = makeSites(this.seed, config.intro)
+    this.sites = makeSites(this.seed, config.intro,false,!!config.borderlands)
     this.teams = [setup(config.plans[0], game.size), setup(config.plans[1], game.size)]
     if (game.growth) {
       for (const t of this.teams) t.muster = initialMuster()
@@ -290,14 +296,15 @@ export class Basin implements BasinView {
       view[0].assetSlot=-1
       view[0].research={...view[0].research,loaded:null}
     }
-    return { teams:view, worldSeed:this.worldSeed, wilderness:this.ford?undefined:wilderness, empire:this.journey?.peaceAt===undefined?this.practice.empire?.report:undefined, frontier:this.frontier?.view, journey:this.journey?.view, ford:this.ford,
+    return { teams:view, worldSeed:this.worldSeed, borderlands:this.borderlands, wilderness:this.ford?undefined:wilderness, empire:this.journey?.peaceAt===undefined?this.practice.empire?.report:undefined, frontier:this.frontier?.view, journey:this.journey?.view, ford:this.ford,
       sites:this.realms?sites.map((site,i)=>{
         if(!site.inside?.[0])return site
         const pulse=this.land.pressure(i)
         const inside:Pair<number>=[!pulse || pulse.commander?0:pulse.here,site.inside[1]]
         return {...site,inside}
       }):sites, buildings, loot:this.realms ? loot.filter(l => l.owner !== 0 || this.land.recovering(l,0)) : loot,
-      creatures, zones, event:this.journey?.unliving?.eclipse.event??event, stage, bites, freeze,
+      creatures:this.cityGuards?.length?creatures.concat(this.cityGuards.filter(m=>m.hp)):creatures,
+      zones, event:this.journey?.unliving?.eclipse.event??event, stage, bites, freeze,
       gauntlet:this.gauntlet,
       onslaught:this.onslaught,
       ...(this.game.outcome!==null && {record:this.record}) }
@@ -792,6 +799,7 @@ export class Basin implements BasinView {
     this.fight.update()
     this.land.update()
     this.frontier?.advance(this)
+    advanceCities(this)
     this.arms.refresh()
     this.arms.step()
     this.navigation.refresh()

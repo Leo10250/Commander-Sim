@@ -2,6 +2,8 @@ import type { Basin } from './basin'
 import { materials, priceAt, type Estate, type MerchantTradeOrder } from './estateRules'
 import { dist2, type Frame, type Side } from './model'
 import { tradingWagon, type Merchant } from './princes'
+import { tradeEmbargoed } from './highwayRules'
+import { isEmbargoed } from './reprisals'
 import { visibility } from './vision'
 import type { WealthView } from './wealth'
 
@@ -9,11 +11,10 @@ export type MerchantOffer={order:MerchantTradeOrder;blocked?:'coins'}
 
 // Both seats see the same load and purse but bring their own pack, treasury
 // and embargoes. Quoting never takes anything off the cart.
-function offers(w:Merchant,v:WealthView,a:Estate|undefined,tick:number,captain:Side,bow?:number):MerchantOffer[]{
+function offers(w:Merchant,v:WealthView,a:Estate|undefined,blocked:(town:number)=>boolean,captain:Side,bow?:number):MerchantOffer[]{
   const {good:cargo,voyage,from,to:town}=w,p=v.princes
   if(!cargo||cargo==='quiver'||!voyage||!tradingWagon(p,w,bow)||p.raids?.some(r=>r.captain===captain))return []
-  const closed=(id:number)=>!v.stores[id]||v.crown.embargo===id||p.disputes?.some(d=>
-    d.town===id&&d.captain===captain&&d.state==='war'&&d.until>tick)
+  const closed=(id:number)=>!v.stores[id]||v.crown.embargo===id||blocked(id)
   if(closed(from)||closed(town)||closed(w.origin??from))return []
   const base={merchant:w.id,voyage,from,town,cargo,serial:a?.serial??0}
   const parcel=w.spares?.[cargo],pack=a?.pack
@@ -37,7 +38,8 @@ export function merchantOffers(f:Frame,w:Merchant):MerchantOffer[]{
   if(!j?.opening||!j.wealth||f.outcome!==null||j.pass?.expedition||j.pass?.panel||
     !h.hp||h.back||h.slot!==-1||j.dragon.mounted||j.walking?.aboard||j.harvest?.flight!==undefined||
     dist2(h,w)>=156**2||visibility(f,0,w)!==2)return []
-  return offers(w,j.wealth,j.opening.estate,f.tick,j.realms?.captain??(f.visiting?1:0),j.relic?.bow.merchant)
+  const closed=(id:number)=>tradeEmbargoed(f.basin!.frontier!.towns[id],j.wealth!.princes,f.tick,j.realms?.captain)
+  return offers(w,j.wealth,j.opening.estate,closed,j.realms?.captain??(f.visiting?1:0),j.relic?.bow.merchant)
 }
 
 // estateOrder checks the active estate serial and on-foot state. Re-read
@@ -47,7 +49,7 @@ export function tradeWithMerchant(b:Basin,a:Estate,cmd:MerchantTradeOrder){
   if(!w||w.id!==cmd.merchant||w.voyage!==cmd.voyage||w.from!==cmd.from||w.to!==cmd.town||w.good!==cmd.cargo||
     j.pass?.panel||j.war.held(h)||j.sky.held(h)||dist2(h,w)>=156**2||!b.survey[0].live(w)||b.wild.sheltered(h,w))return false
   const {good,price}=cmd,sold=cmd.action==='caravanSell'
-  const live=offers(w,v,a,g.tick,g.seatId,j.relics.view.bow.merchant)
+  const live=offers(w,v,a,id=>isEmbargoed(b,id),g.seatId,j.relics.view.bow.merchant)
   if(!live.some(({order,blocked})=>!blocked&&order.action===cmd.action&&order.good===good&&order.price===price))return false
   w.traded??={}
   if(sold){

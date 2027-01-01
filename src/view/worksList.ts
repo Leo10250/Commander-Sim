@@ -7,8 +7,11 @@ import {
   type Plot,
 } from '../game/content'
 import { CAMPS, dist2, type Frame, type Side, type Vec } from '../game/model'
+import type { FrontierTown } from '../game/frontier'
 import {
   buildTime,
+  foreignPlot,
+  hasCamp,
   choices,
   editable,
   town,
@@ -41,6 +44,7 @@ export type Row = {
   key: string
   site: number
   destinations?: number[]
+  chooseSite?: 'build' | 'service'
   art: Building
   title: string
   badge: string
@@ -60,14 +64,17 @@ export type Row = {
   duration?: Building
 }
 export const roman = ['I', 'II', 'III', 'IV']
-export const own = (v: BasinView, s: Side, site: number) => site === -1 || v.sites[site]?.owner === s
+export const own = (v: BasinView, s: Side, site: number) =>
+  site === -1 ? hasCamp(v, s) : v.sites[site]?.owner === s && !foreignPlot(v, s, site)
 export function locations(v: BasinView, s: Side) {
-  return [-1, s, 4 + s, 2, 3, 5 - s, 1 - s].filter((i) => i < 0 || !!v.sites[i] && (v.sites[i].owner===s || !!((v.teams[s].surveyed??0)&(1<<i))))
+  return [-1, s, 4 + s, 2, 3, 5 - s, 1 - s].filter((i) =>
+    i < 0 ? hasCamp(v, s) : !!v.sites[i] && !foreignPlot(v, s, i) &&
+      (v.sites[i].owner===s || !!((v.teams[s].surveyed??0)&(1<<i))))
 }
 export function localSite(f: Frame, s: Side) {
   const b = f.basin!,
     h = f.heroes[s]
-  let site = -1,
+  let site = hasCamp(b, s) ? -1 : ALL_SITES,
     best = 400 ** 2
   for (const i of locations(b, s)) {
     const v = i < 0 ? CAMPS[s] : b.sites[i],
@@ -84,7 +91,7 @@ export function upgrades(v: BasinView, s: Side) {
   // to count the one post at home and the two possible frontier posts.
   const result: number[] = []
   for (const [i, p] of v.buildings.entries()) {
-    if (p.owner !== s || p.vacant || p.upgrade) continue
+    if (p.owner !== s || p.vacant || p.upgrade || foreignPlot(v, s, p.site, i)) continue
     const next = nextTier(p)
     if (next && !serviceBlock(v, s, p, next)) result.push(i)
   }
@@ -100,7 +107,7 @@ export function maintenance(v: BasinView, s: Side) {
     waiting = 0,
     support = 0
   for (const [i, p] of v.buildings.entries()) {
-    if (p.owner !== s || p.vacant || !own(v, s, p.site)) continue
+    if (p.owner !== s || p.vacant || !own(v, s, p.site) || foreignPlot(v, s, p.site, i)) continue
     const queue = queueAt(v, s, i)
     if (occupied(p)) {
       if (p.worker < 0) waiting++
@@ -114,6 +121,14 @@ export function maintenance(v: BasinView, s: Side) {
     }
   }
   return { damaged, active, waiting, support }
+}
+// Town projects use the same two nouns, but have different effects and costs.
+export function militaryName(v: BasinView, k: Building) {
+  if (v.journey?.opening) {
+    if (k === 'barracks') return say('Banner barracks', '战旗兵营')
+    if (k === 'tower') return say('Military tower', '军用瞭望塔')
+  }
+  return t(k)
 }
 function partName(v: BasinView, p: Structure) {
   if (p.span === undefined && p.kind === 'wall') {
@@ -129,7 +144,7 @@ function partName(v: BasinView, p: Structure) {
     if (post) return p.y < post.y ? say('North wing', '北侧翼墙') : say('South wing', '南侧翼墙')
   }
   const ring = p.span !== undefined && layout(p.site, p.owner)
-  if (!ring || (p.kind !== 'wall' && p.kind !== 'gate')) return t(p.kind)
+  if (!ring || (p.kind !== 'wall' && p.kind !== 'gate')) return militaryName(v,p.kind)
   const dx = p.x - ring.center.x,
     dy = p.y - ring.center.y
   const direction =
@@ -178,7 +193,7 @@ export function description(f: Frame, s: Side, k: Building) {
     : team.primary === 'arcane' ? say('The banner also heals allies','战旗额外治疗友军')
     : team.primary === 'savage' ? say('The banner grants blood fury','战旗下获得狂怒')
     : say('Fight inside its banner ring','在战旗光环内战斗')
-  if (k === 'tower') return say('Fires on enemies in range','自动射击范围内的敌人')
+  if (k === 'tower') return say('Range ', '射程 ') + shotRange(k)
   if (k === 'training') return say('More archers from Era II','时代 II 起增训弓手')
   if (k === 'smith') return say('Two forges unlock masterwork gear','两座锻造坊可解锁精良武具')
   if (k === 'gate') return say('Allies pass · Blocks enemies', '友军可过 · 阻挡敌人')
@@ -188,7 +203,7 @@ export function description(f: Frame, s: Side, k: Building) {
 }
 function benefit(f: Frame, s: Side, k: Building, old?: Structure) {
   if (k === 'barracks') return say('Nearby troops hit harder and take less damage','强化附近士兵的攻击与防御')
-  if (k === 'tower') return say('Defend this settlement with volleys','齐射守护当地领地')
+  if (k === 'tower') return say('Fires volleys at nearby enemies','自动齐射附近的敌人')
   if (k === 'training') return onlineOrFalse(old) ? trainingStatus(f, s) : effect(f, s, k, true)
   if (k === 'smith') {
     const gear = f.basin!.teams[s].gear ?? 0
@@ -215,7 +230,7 @@ function blocker(f: Frame, s: Side, site: number) {
   return !f.heroes[s].hp
     ? say('Await return', '等待复活')
     : f.basin!.sites[site]?.contested
-      ? say('Contested', '据点争夺中')
+      ? say('Contested · Secure the flag', '据点争夺中 · 先守住旗帜')
       : f.basin!.teams[s].editing >= 0
         ? say('Cancel X first', '先按 X 取消改建')
         : ''
@@ -257,7 +272,7 @@ function services(f: Frame, s: Side, i: number) {
     all = i === ALL_SITES
   const rows: (Row & { order: number })[] = []
   for (const [slot, p] of v.buildings.entries()) {
-    if (p.owner !== s || p.vacant || !own(v, s, p.site) || (!all && p.site !== i)) continue
+    if (p.owner !== s || p.vacant || !own(v, s, p.site) || foreignPlot(v, s, p.site, slot) || (!all && p.site !== i)) continue
     const site = p.site,
       next = nextTier(p),
       title = partName(v, p)
@@ -421,9 +436,21 @@ function services(f: Frame, s: Side, i: number) {
   return rows.sort((a, b) => a.order - b.order || a.site - b.site || a.existing! - b.existing!)
 }
 
-// The first legal site is the one closest to the player. Keep the actual
-// local plot, cost, worker and order together when changing destination.
-export function kingdomCatalog(f: Frame, s: Side, destination?: { key: string; site: number }): Row[] {
+// Only a town with a real military site can show a local order. In particular
+// the -1 on a wilderness town is "no site", never a reference to the camp.
+export function localMilitary(f: Frame, t: FrontierTown): Row[] {
+  const v = f.basin!
+  if (!v.journey?.founded || t.owner !== 0 || t.site < 0 ||
+      v.frontier?.towns[t.id]?.site !== t.site ||
+      !v.journey.opening?.offers.some(o => o.town === t.id)) return []
+  const rows = catalog(f, 0, t.site, 'build')
+  return WORKSHOPS.flatMap(k => rows.filter(r => r.key === k))
+}
+
+export type Destination = { site: number; raised: number }
+// The standalone office starts at the nearest available plot. In the town
+// desk an invalidated site must never redirect a command to a different town.
+export function kingdomCatalog(f: Frame, s: Side, destination?: Destination): Row[] {
   const v = f.basin!,
     plots = choices(v, s, false),
     distance = (i: number) => dist2(f.heroes[s], i < 0 ? CAMPS[s] : v.sites[i])
@@ -433,12 +460,23 @@ export function kingdomCatalog(f: Frame, s: Side, destination?: { key: string; s
     .flatMap(i => catalog(f, s, i, 'build', -1, plots))
   return WORKSHOPS.map(key => {
     const rows = local.filter(row => row.key === key)
+    if (!rows.length) return
     const available = rows.filter(row => row.task)
     const existing = rows.filter(row => row.existing !== undefined)
     const options = available.length ? available : existing
-    const selected = destination?.key === key && options.find(row => row.site === destination.site)
-    return { ...(selected || options[0] || rows[0]), destinations: options.map(row => row.site) }
-  })
+    const destinations = options.map(row => row.site)
+    const selected = destination && (options.length ? options : rows).find(row =>
+      row.site === destination.site && (v.sites[row.site]?.raisedAt ?? 0) === destination.raised)
+    if (destination && !selected && options.length) {
+      const { title, category, art } = options[0]
+      const chooseSite = available.length ? 'build' : 'service'
+      const prompt = available.length ? say('Choose a build site', '请选择建造地点') : say('Choose a building', '请选择已有建筑')
+      return { key, title, category, art, destinations, chooseSite, site: ALL_SITES, state: 'locked',
+        badge: say('Choose site', '选择地点'), benefit: benefit(f,s,key), hint: description(f,s,key),
+        button: prompt } satisfies Row
+    }
+    return { ...(selected || options[0] || rows[0]), destinations }
+  }).filter(row => !!row)
 }
 
 export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1, sharedPlots?: Plot[]): Row[] {
@@ -473,7 +511,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1, share
     const service = built && (!built.hp || occupied(built) || built.hp < built.max || built.down > 0)
     const hint = old
       ? join(
-          say('Lose ', '失去') + t(old.kind),
+          say('Lose ', '失去') + militaryName(v, old.kind),
           online(old) ? lossText(f, s, old.kind, old) : say('Clear this plot', '清理该地块'),
           gateCost(old),
         )
@@ -490,7 +528,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1, share
       site: i,
       key: k,
       art: k,
-      title: t(k),
+      title: militaryName(v, k),
       category: category(k),
       benefit: benefit(f, s, k, built),
       hint,
@@ -514,7 +552,7 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1, share
           : canEdit
             ? site?.name === 'keep' ? t('removePlot') : say('Replace or remove', '改建或拆除')
             : common || say('Unavailable', '暂不可用')
-        : reason || (old ? say('Replace with ', '替换为') : say('Build ', '建造')) + t(k),
+        : reason || (old ? say('Replace with ', '替换为') : say('Build ', '建造')) + militaryName(v, k),
       task: !built && !reason ? make(k, swap) : undefined,
     })
   }
@@ -530,13 +568,13 @@ export function catalog(f: Frame, s: Side, i: number, tab: Tab, swap = -1, share
       key: 'removePlot',
       art: old.kind,
       title: say('Remove', '拆除'),
-      badge: t(old.kind),
+      badge: militaryName(v, old.kind),
       state: 'alert',
       category: say('Demolish', '拆除'),
       benefit: online(old) ? lossText(f, s, old.kind, old) : t(old.kind),
       hint: join(say('Free 1 slot', '腾出 1 个名额'), gateCost(old)),
       point: old,
-      button: ok ? say('Remove ', '拆除') + t(old.kind) : common,
+      button: ok ? say('Remove ', '拆除') + militaryName(v, old.kind) : common,
       task: ok ? make('removePlot', swap) : undefined,
     })
   }

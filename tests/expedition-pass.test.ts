@@ -12,12 +12,14 @@ import { makePassTroop, passTargets, SITES } from '../src/game/passBattle'
 import { below, watches } from '../src/game/foundry'
 import { pack, unpackExpedition } from '../src/game/wire'
 import { passCard } from '../src/view/passCards'
+import { withEscorts } from './fieldParty'
 
 function room(kingdoms?:Kingdoms){
   const scenario:Scenario={seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms,
     plans:[defaultPlan(),defaultPlan()],look:981,otherLook:756}
   const g=new Battle(40,1,scenario,true),b=g.basin!,j=b.journey!,towns=b.frontier!.towns
   const save=new CampaignSave(g,scenario)
+  withEscorts(g)
   const step=(n=6)=>{for(let i=0;i<n;i++)g.advance()}
   step()
   const town=towns[1],capital=kingdoms?towns[12]:town

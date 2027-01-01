@@ -8,6 +8,7 @@ import type { Good } from './wealth'
 // merchant's news or an ally changes assignment. Localize only at display time.
 export type HireIssue='camp'|'company'|'roster'|'reserves'|'recover'|'space'|'supplies'|'town'|'changed'|'cooldown'|'training'|'unseen'
 export type RoadEvent =
+  | import('./cityStates').CityReport
   | import('./stormRules').StormReport
   | {kind:'victory';freed:number}
   | import('./peopleRules').PeopleNews

@@ -112,6 +112,7 @@ const mobs = [
   'openUntil',
   'jointUntil',
   'militia', 'undead', 'citadel', 'hardware', 'divinity', 'hybrid',
+  'cityGuard', 'cityRaid', 'citySwing',
 ] as const satisfies readonly (keyof Mob)[]
 const zones = [
   'x',

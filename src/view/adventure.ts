@@ -38,7 +38,7 @@ import { goodName } from './wealthNames'
 import { MEMORIAL_REACH, memorialSite, townMemorials } from '../game/memorial'
 import { MemorialDesk } from './memorialDesk'
 import { lossNames } from './memorialText'
-import { nearResidents, residentFocus } from '../game/settlementTypes'
+import { residentFocus } from '../game/settlementTypes'
 import { roleName, workName } from './settlementText'
 import { captainTask, hallName } from './stewardText'
 import './townDesk.css'
@@ -56,10 +56,7 @@ import './adventure.css'
 import './veteran.css'
 
 type Choice=FieldAction & {focusWare?:Ware}
-type GateShipment={type:'pass';round:number;order:'trade'|'runa'|'ivar'}
-function gateShipment(m?:Control):m is GateShipment {
-  return m?.type==='pass'&&(m.order==='trade'||m.order==='runa'||m.order==='ivar')
-}
+const touch=globalThis.matchMedia?.('(pointer:coarse)')
 
 function pledge(f:Frame):Choice {
   const b=f.basin!,j=b.journey!,p=b.frontier!.towns[j.town],town=townName(p)
@@ -255,7 +252,7 @@ export class AdventureHud {
       if(!this.open){
         const owned=b.frontier!.towns.filter(t=>t.owner===0&&j.opening!.offers.some(x=>x.town===t.id))
         if(!owned.length)return
-        this.towns(false,(owned.find(t=>t.site===site)??owned[0]).id)
+        this.towns(false,(owned.find(t=>site>=0&&t.site===site)??owned[0]).id)
       }
       const element=this.menu.querySelector<HTMLElement>('.construction-header')?.parentElement
       if(this.open&&this.desk&&element)return {element,leave:()=>this.close()}
@@ -313,6 +310,7 @@ export class AdventureHud {
     }
     this.menu.onclick=e=>{
       const btn=(e.target as Element).closest('button')
+      if(btn?.dataset.localOrder&&e.detail>1)return
       if(e.target===this.menu || btn?.dataset.road==='close') this.back()
       else if(this.office?.embedded){
         if(btn?.dataset.desk==='town')this.returnToTown()
@@ -438,8 +436,16 @@ export class AdventureHud {
       if(remote.some(isRite))orders.push({id:'crownOrders',label:say('Eternal Crown','永恒王冠')})
       const links=[{id:'towns',label:say('Towns','城镇')},{id:'journal',label:say('Journal','日志')},{id:'trade',label:say('Trade routes','商路')},
         {id:'gear',label:say('Equipment','装备')},...orders]
-      put(this.nav,(path&&!j.conquest?`<strong>${path.title}</strong><small>${path.story}</small>`:'')+
-        links.map(a=>`<button data-road="${a.id}">${a.label}${a.id==='towns'?'<kbd>B</kbd>':icon('arrow')}</button>`).join('')+
+      const alone=!j.founded&&!j.followers&&!j.banners?.posts.length&&!j.banners?.summons?.count
+      const rescue=alone&&!j.realms&&path?.kind==='kingdom'&&r&&r.phase!=='company'&&r.phase!=='missed'
+      const route=path&&!j.conquest?`<strong>${path.title}</strong><small>${path.story}</small>`:''
+      const guide=alone?`<aside class="first-party">
+        <b>${say('Find your first companion','寻找第一位同伴')}</b>
+        ${rescue?route:'<small>'+say('Help travelers in battle. Survivors may join you.','帮旅人击退敌人，获救者可能会加入队伍。')+'</small>'}
+        ${rescue&&path.hint?'<small>'+(touch?.matches?say('Back to battle','返回战场'):say('Tab to return','按 Tab 返回战场'))+' · '+path.hint+'</small>':''}
+      </aside>`:''
+      put(this.nav,guide+(rescue?'':route)+
+        links.map(a=>`<button data-road="${a.id}">${a.label}${!touch?.matches&&(a.id==='towns'||a.id==='journal')?'<kbd>'+(a.id==='towns'?'B':'P')+'</kbd>':icon('arrow')}</button>`).join('')+
         (r?.joined?`<small>${r.names.join(' & ')}${say(' joined after you saved the wagon.','在你救下马车后加入。')}</small>`:'')+
         (o.project?`<small>${townName(towns[o.town])} · ${building(o.project.kind)}</small>`:''))
     }
@@ -664,7 +670,7 @@ export class AdventureHud {
       }
       this.close()
       this.execute(action)
-    },town,workshop,focus)
+    },town,workshop,focus,this.office)
   }
 
   private chooseEscort(m:Extract<Control,{type:'shipment'}>){
@@ -750,7 +756,7 @@ export class AdventureHud {
 
   private returnToTown(){
     this.office?.close()
-    if(this.desk instanceof TownDesk)this.desk.refresh(this.f!)
+    if(this.desk instanceof TownDesk)this.desk.refresh(this.f!,true)
   }
   key(code:string) {
     if(this.office?.embedded){

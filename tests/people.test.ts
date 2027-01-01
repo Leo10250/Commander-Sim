@@ -8,7 +8,7 @@ import { visibility } from '../src/game/vision'
 import { original } from '../src/game/landscape'
 import type { Vec } from '../src/game/model'
 import { advancePeople, peopleOrder } from '../src/game/people'
-import { adults, bond, guildGender, isRoyal, nextRequest, treaties, type PeopleOrder, type Royal } from '../src/game/peopleRules'
+import { adults, bond, guildGender, isRoyal, nextRequest, requestTarget, treaties, type PeopleOrder, type Royal } from '../src/game/peopleRules'
 import { royalGift } from '../src/game/royalGifts'
 import { rewardChanges } from '../src/view/rewardChanges'
 import { guestOrder } from '../src/game/adventureOrders'
@@ -422,6 +422,41 @@ for(const mode of ['shared','peace','war'] as const)test(mode+' · an outdated t
   })
   assert.equal(t.life!.backing,'harvest')
   assert.deepEqual(t.life!.history.filter(e=>e.event==='supplied').map(e=>e.kind),['harvest',undefined])
+})
+
+test('a neutral errand becomes a personal delivery after an ally raises their flag',()=>{
+  const {g,b,j,t,claim,stock,move,act,people}=fixture('peace')
+  b.creatures=[]
+  const person=adults(t,[]).find(r=>r.role==='local'&&r.craft==='forge')!.id
+  const store=j.wealth.stores[t.id]
+  store.stock={}
+  g.asCaptain(1,()=>{
+    move(t)
+    stock()
+    assert.ok(act({action:'accept',person,offer:'forge'}))
+  })
+  claim()
+  const ownerCoins=j.wealth.crown.coins
+  g.asCaptain(1,()=>{
+    const a=people().family!,q=a.requests[0],bag=j.opening!.estate!.pack
+    const count=bag[q.good]!,coins=j.wealth.crown.coins
+    assert.equal(act({action:'submit',person}),false)
+    assert.equal(act({action:'submit',person,offer:'forge'}),false)
+    assert.equal(act({action:'submit',person,offer:'stock'}),false)
+    assert.equal(a.serial,1)
+    assert.equal(bag[q.good],count)
+    assert.equal(j.wealth.crown.coins,coins)
+    const trail=peopleTrail(unpackExpedition(pack(g)),requestTarget(person))!
+    assert.match(trail.story!,/Plans changed|建设计划已变/)
+    assert.match(trail.story!,/allied town|盟友城镇/)
+    assert.doesNotMatch(trail.story!,/inventory|stock|库存|优先建设|Prioritize/)
+    assert.ok(act({action:'submit',person,offer:'ally'}))
+    assert.equal(bag[q.good],count-1)
+    assert.equal(j.wealth.crown.coins,coins+q.coins)
+    assert.equal(store.stock[q.good],1)
+  })
+  assert.equal(t.life!.backing,undefined)
+  assert.equal(j.wealth.crown.coins,ownerCoins)
 })
 
 test('A marriage ends competing courtship without blocking ordinary requests for that visitor',()=>{

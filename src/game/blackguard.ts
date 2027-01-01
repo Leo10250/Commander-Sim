@@ -5,6 +5,7 @@ import { isTraveller } from './contact'
 import { pursuit } from './fieldCommand'
 import { TYPES, ranged, type Structure } from './content'
 import { enemyKingdom, rivalBuilding } from './kingdomCombat'
+import { cityHostiles, hostileGuard } from './cityWatch'
 import { buildingRadius, contain, fortification, waypoint } from './map'
 import { CAMPS, CAMP_RADIUS, FIELD, SIEGE_RADIUS, clamp, dist2, facing, type Order, type Vec } from './model'
 import { contact, edgeOf, intersects, solid, MAX_HALF_SPAN } from './rampart'
@@ -136,6 +137,7 @@ export class Blackguard {
       for(const v of b.frontier?.view.folk??[])if(v.hp&&v.posted&&dist2(v,p)<=r*r&&
         b.realms?.owner(b.frontier!.towns[v.home])===rival)visit(v,dist2(v,p))
     }
+    if(ally)for(const v of cityHostiles(b,0,m.undead.captain))if(dist2(v,p)<=r*r)visit(v,dist2(v,p))
     for(const v of b.creatures){
       if(!v.hp||Math.abs(v.x-p.x)>r||dist2(v,p)>r*r)continue
       if(v.undead&&!ally)continue
@@ -153,6 +155,8 @@ export class Blackguard {
   }
 
   private seek(m:Dead,s:Mind,r:number,station?:Vec){
+    if(s.target&&'cityGuard' in s.target&&s.target.cityGuard!==undefined&&
+      !hostileGuard(this.b,s.target,0,m.undead.captain))delete s.target
     if(s.scan>this.now&&(!s.target||s.target.hp>0&&dist2(m,s.target)<(r+48)**2&&
         (!station||dist2(station,s.target)<=watchRadius**2)))return s.target
     s.scan=this.now+8+Math.abs(m.id%5)
@@ -193,7 +197,7 @@ export class Blackguard {
     }
     if('formation' in v)b.fight.hurt(v,power,m)
     else if(v.undead?.ally)this.u.damage(v as Dead,power,m)
-    else if(m.undead.ally)b.wild.damage(v,power,0,false,false,undefined,false)
+    else if(m.undead.ally)b.wild.damage(v,power,0,false,false,undefined,false,false,v.cityGuard===undefined?undefined:m)
     else b.wild.clash(v,power,m)
     if(hp<=v.hp)return false
     if(push&&v.hp)b.journey!.sky.carry(v,point(v,facing(m,v),push))
@@ -415,6 +419,7 @@ export class Blackguard {
   }
 
   private focusPoint(m:Dead,v:Target){
+    if('cityGuard' in v&&v.cityGuard!==undefined&&!hostileGuard(this.b,v,0,m.undead.captain))return
     const post='site' in v?v:undefined
     const p=spot(v,m)
     if(dist2(m,p)>400**2)return

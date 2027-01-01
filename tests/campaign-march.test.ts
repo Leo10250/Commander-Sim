@@ -8,10 +8,11 @@ import { raiseLandscape } from '../src/game/landscape'
 import { CAMPS, MARCH_SPEED, MID, RUN_SPEED, SIDES, dist2, foe, neutral, type Side } from '../src/game/model'
 import { reserved } from '../src/game/selection'
 import { updateSquads } from '../src/game/squads'
+import { withEscorts } from './fieldParty'
 
 function campaign(kingdoms?:'peace'|'war',clear=true){
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms,
-    plans:[defaultPlan(),defaultPlan()]},true)
+  const g=withEscorts(new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms,
+    plans:[defaultPlan(),defaultPlan()]},true))
   const b=g.basin!,j=b.journey!,dead=j.unliving
   const origin={x:MID.x-1750,y:CROSSINGS[3]+215}
   // Measure free walking separately from collision, combat and pathfinding.

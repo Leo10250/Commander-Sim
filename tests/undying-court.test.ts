@@ -12,11 +12,13 @@ import { pack, unpackExpedition, unpackSolo } from '../src/game/wire'
 import { fieldActions } from '../src/view/fieldActions'
 import { fieldGroups, fieldMenu, isRite } from '../src/view/fieldEvents'
 import { isUndying } from '../src/view/basinArt'
+import { withEscorts } from './fieldParty'
 
 function scene(mode:'solo'|'shared'|'peace'|'war'='solo'){
   const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,
     kingdoms:mode==='peace'||mode==='war'?mode:undefined,expedition:mode==='solo'?undefined:true,
     plans:[defaultPlan(),defaultPlan()]},true)
+  if(g.partner)withEscorts(g)
   const b=g.basin!,j=b.journey!,u=j.unliving
   u.view.graves.length=0
   const frame=()=>mode==='solo'?unpackSolo(pack(g)):unpackExpedition(pack(g))

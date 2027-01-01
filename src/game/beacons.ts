@@ -3,15 +3,15 @@ import { FIELD, CAMPS, MID, dist2, type Side, type Vec } from './model'
 import type { Basin } from './basin'
 
 export const IGNITE = 115
-let seed=-1
+let key=-1
 let points:Vec[]=[]
 
 // Each watchfire is a permanent lookout for every side that visits it.
 // An independent stream keeps the relic draw and calamity calendar unchanged.
 export function watchfires():readonly Vec[]{
-  if(seed===atlas.seed)return points
-  seed=atlas.seed
-  const random=stream(seed ^ 0x1745aa39)
+  if(key===atlas.key)return points
+  key=atlas.key
+  const random=stream(atlas.seed ^ 0x1745aa39)
   points=[]
   for(let y=0;y<3;y++)for(let x=0;x<5;x++){
     for(let j=0;j<70;j++){

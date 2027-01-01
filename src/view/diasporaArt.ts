@@ -14,9 +14,9 @@ import { kinName, kinColor, stationed } from './kinNames'
 import { originalCraft, WORKSHOP_TICKS, workshopYard } from '../game/workshop'
 import { heldByDead } from './lessonTowns'
 import { say } from '../i18n'
-import { soldierDye } from './companyArt'
+import { companyMark, soldierDye } from './companyArt'
 import { wound } from './enemyHealth'
-import { playerColor, townSeat } from './playerColors'
+import { partnerSeat, playerColor, townSeat } from './playerColors'
 import type { allyOpacity } from './crowdVisibility'
 
 const { round, min, max, sin, cos, PI, abs }=Math, turn=PI*2, sides=[-1,1]
@@ -650,10 +650,10 @@ function foreground(g:Brush,h:Vec,x:number,y:number,w:number,height:number,paint
   const b=layer??=canvas(248,244)
   b.clearRect(0,0,248,244)
   b.save();b.translate(124,175);paint(b)
-  const mask=b.createRadialGradient(u,v-15,14,u,v-15,36)
-  mask.addColorStop(0,'#000e');mask.addColorStop(1,'#0000')
+  const mask=b.createRadialGradient(u,v-15,18,u,v-15,44)
+  mask.addColorStop(0,'#000');mask.addColorStop(1,'#0000')
   b.globalCompositeOperation='destination-out'
-  b.fillStyle=mask;b.fillRect(u-37,v-52,74,74)
+  b.fillStyle=mask;b.fillRect(u-45,v-60,90,90)
   b.restore()
   g.drawImage(b.canvas,round(x)-124,round(y)-175)
 }
@@ -662,7 +662,7 @@ type Figure=Vec&{member:Kin;moving:boolean;attack:boolean;face:number;hp:number;
 type Opacity=ReturnType<typeof allyOpacity>
 function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boolean,labels:Label[],used:Box[],crowd?:Opacity,dense=false){
   const {member:k,x,y,moving,attack,hit,hp}=actor
-  const kind=k.kind,c=tint(kind),enemy=k.side!==0&&!k.resident
+  const kind=k.kind,c=tint(kind)
   const seed=k.guard??k.soldier??k.resident?.id??0
   const a=quiet?0:tick*.115+seed*2.2
   const flight=kind==='skyaxe'||kind==='ironwing'
@@ -672,17 +672,27 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
   const dye=!f.partner ? undefined : k.resident ? townSeat(f.basin?.frontier?.towns[k.town],f.basin?.journey)
     : k.soldier!==undefined && k.side!==undefined ? soldierDye(f,k.side,k.soldier) : undefined
   const uniform=typeof dye==='number'?playerColor(dye):undefined
+  const enemy=(k.side!==0&&!k.resident)||(f.basin?.journey?.realms?.mode==='war'&&dye===partnerSeat(f))
   const color=uniform?.base??(enemy?red:k.resident?gold:mint)
   const ground=y*TILT,top=ground-rise
   g.save()
-  if(crowd&&!enemy)g.globalAlpha*=Math.max(hit?.65:0,crowd(actor,dye,radius,h,rise))
+  if(crowd&&!enemy){
+    const opacity=crowd(actor,dye,radius,h,rise)
+    // Several big wings can overlap this pixel even after each fades.
+    g.globalAlpha*=Math.max(hit?.4:0,dense?opacity*opacity:opacity)
+  }
   pool(g,x,ground,radius,ink+'65',radius*.36)
-  if(enemy||!dense)ring(g,x,ground,radius+2,uniform?color:color+'c2',uniform?2.5:1.6,radius*.42)
-  else if(uniform){
-    // A two-colour foot marker keeps ownership visible without a net
-    // of bright overlapping rings across the commander's weapon.
-    rect(g,ink,x-3,ground+2,7,5)
-    rect(g,color,x-2,ground+3,5,3)
+  if(enemy||!uniform&&!dense)ring(g,x,ground,radius+2,uniform?color:color+'c2',uniform?2.5:1.6,radius*.42)
+  if(uniform){
+    g.save()
+    if(dense)g.globalAlpha*=z&&z<.68?.55:.84
+    // A mounted unit can stand behind the hero while its boot marker
+    // lands on their face. Fade the marker independently of the wings.
+    for(const p of [f.heroes[0],f.partner])if(p?.hp){
+      g.globalAlpha*=sat((max(abs(x-p.x),abs(ground-p.y*TILT+19))-20)/15)
+    }
+    companyMark(g,uniform.seat,x,ground)
+    g.restore()
   }
   if(moving&&!quiet&&!flight)for(let i=0;i<3;i++){
     const q=(a*.26+i*.33)%1
@@ -704,14 +714,11 @@ function drawTroop(g:Brush,actor:Figure,f:Frame,z:number,tick:number,quiet:boole
     ring(g,x,u,r,ice+'8e',1.6,h*.52)
     ring(g,x,u,r,cream,2,h*.52,a,a+1.3)
   }
-  if(z>.4){
+  if(z>.4||z>0&&hp<1){
     // Never cover a companion's face with another fighter's name.
     used.push({x,y:top-h*.5,w:w*.36,h:h*.45})
     const t=top-h-4
-    if(k.veteran){
-      star(g,x,t-4,4,gold)
-      rect(g,cream,x-5,t,11,1)
-    }
+    if(k.veteran)star(g,x,t-4,4,gold)
     if(k.officer){
       const dx=x-18,dy=t-2
       rect(g,ink,dx-1,dy,4,25);rect(g,gold,dx,dy+1,2,22)

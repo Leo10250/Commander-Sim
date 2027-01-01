@@ -24,11 +24,18 @@ export const companyCloth = ([0, 1] as const).map(seat => {
   return { [colors[0]]: c.base, [darks[0]]: c.shade, [lights[0]]: c.light }
 })
 
-// A short pip at the boots remains visible even on beasts and machines
-// with very little fabric. Bake it once per pose, without another sprite.
-export function companyMark(g: Brush, dye: CompanyDye) {
+// The blue diamond and gold pennant keep the two seats distinguishable
+// by shape. Horizontal swatches read like full bars on the next row.
+export function companyMark(g: Brush, dye: CompanyDye, x=0, y=0) {
   const c = dye === 'enemy' ? undefined : playerColor(dye)
-  rect(g, '#10172e', -6, 2, 12, 5)
-  rect(g, c?.base ?? colors[1], -5, 3, 10, 3)
-  rect(g, c?.light ?? lights[1], -4, 3, 8, 1)
+  if(c?.seat===1){
+    for(let i=0;i<=4;i++)rect(g,c.edge,x-4+i,y+1+i,9-2*i,i===4?3:2)
+    for(let i=0;i<=3;i++)rect(g,c.base,x-3+i,y+2+i,7-2*i,i===3?2:1)
+    rect(g,c.light,x-2,y+2,4,1)
+    rect(g,c.shade,x+1,y+4,1,1)
+    return
+  }
+  for(let i=0;i<=3;i++)rect(g,'#10172e',x-i,y+1+i,2*i+1,7-2*i)
+  for(let i=0;i<=2;i++)rect(g,c?.base??colors[1],x-i,y+2+i,2*i+1,5-2*i)
+  rect(g,c?.light??lights[1],x-1,y+3,2,1)
 }

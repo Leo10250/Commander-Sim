@@ -206,7 +206,9 @@ export class SupplyCard {
       ) + '</p>' : `<p>${say('Waves every ', '缺员时每 ') + WAVE_PERIOD + t('sec') + say(' with vacancies · Loss delay ', ' 增援 · 阵亡等待 ') + REPLACEMENT_DELAY + t('sec')}</p>`}`
     const html = `${heading}${recruitment}
       <header>${title}<span>${say('Ordinary troops', '普通部队')}</span></header>
-      ${row(progress, roll.armed + ' / ' + roll.total + join(roll.branch > 0 && say(' · Branch ', ' · 分支 ') + roll.branch))}
+      ${v.journey&&!s&&!roll.total
+        ? '<p>'+say('Recruit soldiers to see their training progress.','招募士兵后，可在这里查看转训进度。')+'</p>'
+        : row(progress, roll.armed + ' / ' + roll.total + join(roll.branch > 0 && say(' · Branch ', ' · 分支 ') + roll.branch))}
       ${roster ? ' <section class="composition">' + roster + '</section>' : ''}
       ${row(say('On assignment', '执行任务中') + ' ' + roll.unavailable, say('Veterans', '老兵') + ' ' + roll.veterans)}
       ${rankRows()}

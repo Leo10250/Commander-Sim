@@ -8,12 +8,13 @@ import { friendlyPost, friendlySite, membersOf } from '../src/game/selection'
 import { disband, updateSquads } from '../src/game/squads'
 import { FieldIntel, liveSight, visibility } from '../src/game/vision'
 import { pack, unpackExpedition } from '../src/game/wire'
+import { withEscorts } from './fieldParty'
 
 function expedition(kingdoms: Kingdoms) {
-  return new Battle(40, 1, {
+  return withEscorts(new Battle(40, 1, {
     seed: 351, growth: true, adventure: true, opening: true, expedition: true,
     plans: [defaultPlan(), defaultPlan()], kingdoms,
-  }, true)
+  }, true))
 }
 
 test('only Unknown World rooms accept the two independent kingdom rules', () => {

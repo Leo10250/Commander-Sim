@@ -6,6 +6,7 @@ import type { PeopleBook, PeopleView } from './peopleRules'
 import { convoyOfficers, type ConvoyOfficer } from './convoy'
 import {Officer} from './officer'
 import { openPass, type MountainPass } from './mountainPass'
+import { ownsVigil } from './roadVigil'
 import { KingdomBanners } from './banners'
 import { Stewards, type StewardView } from './stewards'
 import type { TownMemory } from './townMemory'
@@ -203,6 +204,7 @@ export class Journey implements JourneyView {
         next.forge=s.forge
         next.road=s.road
       }
+      if(s.vigil&&s.road===next.road)next.vigil=s.vigil
       if(s.invited)next.invited=true
       this.pass=next
       this.partnerPass=s
@@ -232,7 +234,7 @@ export class Journey implements JourneyView {
       (event.kind==='tide'&&!['post','follow','regroup'].includes(event.event))
     if(this.b.game.partner&&(!this.b.realms||news)&&!(event.kind==='immortal'&&!event.converted)&&
       !(event.kind==='pass'&&event.result!=='forge'&&event.result!=='post')&&
-      !['promotion','milestone','gear','guards','ally','escort','failed','contract','robbery','reprisal','changed','specialist','missed','duel','horn','crown','firstRite','forage','market','caravanTrade','request','family','rescueTalent','reinforce'].includes(event.kind)){
+      !['promotion','milestone','gear','guards','ally','escort','failed','contract','robbery','changed','specialist','missed','duel','horn','crown','firstRite','forage','market','caravanTrade','request','family','rescueTalent','reinforce'].includes(event.kind)){
       const other=this.partnerReports??=[]
       other.push(this.b.realms&&entry.kind==='tide'?{...entry,support:undefined,credit:undefined}:
         credit?{...entry,credit:undefined}:entry)
@@ -386,7 +388,7 @@ export class Journey implements JourneyView {
     const b=this.b, h=b.game.heroes[0]
     if(town && town.owner===0 && (!b.realms || b.realms.held(town)))return
     const defenders=town && town.owner===0 && b.realms && b.game.kingdoms==='war'?b.realms.defenders(town):0
-    const guards=site>=0?b.wild.guardCount(site):b.wilderness[town!.wild].guards
+    const guards=site>=0?b.wild.guardCount(site):town?.city&&town.owner===-1?town.city.guards:b.wilderness[town!.wild].guards
     const extra=town?(b.frontier!.horde?.guardCount(town.id)??0)+
       (this.guilds?.guarded(town)?this.guilds.garrison(town).length:0):0
     let pressure=site>=0?b.land.pressure(site):undefined
@@ -427,8 +429,9 @@ export class Journey implements JourneyView {
     const g=this.b.game
     const company:number[]=[], partnerCompany:number[]=[],partnerScouts:number[]=[]
     const reserved=this.b.realms?.otherRoad?.guest
-    const pass=reserved&&this.pass?.road?{...this.pass,road:{...this.pass.road,reserved},
+    let pass=reserved&&this.pass?.road?{...this.pass,road:{...this.pass.road,reserved},
       ...(this.pass.expedition?.peace&&{expedition:{...this.pass.expedition,peace:{...this.pass.expedition.peace,reserved}}})}:this.pass
+    if(pass?.vigil?.phase==='offer'&&!ownsVigil(this.b,pass.vigil))pass={...pass,vigil:undefined}
     if (g.partner) for(const u of this.b.units(0)) if(u.hp){
       ((u.captain??0)===g.seatId ? company : partnerCompany).push(u.slot)
       if(!this.b.realms&&!u.away&&u.group&&(u.captain??0)!==g.seatId&&g.partnerSquads?.[u.group-1]?.scout)
@@ -464,7 +467,7 @@ export class Journey implements JourneyView {
     // The journal can hear of a fight or an invitation, even when the
     // remembered town on the map has no up-to-date garrison count.
     return this.founded || this.pledged.length >= 2 ? [] : this.b.frontier!.towns
-      .filter(p => p.owner === -1 && (this.offer(p) || this.b.wilderness[p.wild]?.guards ||
+      .filter(p => !p.city && p.owner === -1 && (this.offer(p) || this.b.wilderness[p.wild]?.guards ||
         this.b.frontier!.horde?.guarded(p.id) || this.guilds?.guarded(p)))
       .map(p => p.id)
   }
@@ -499,7 +502,7 @@ export class Journey implements JourneyView {
   }
 
   private offer(p: FrontierTown) {
-    if (p.owner !== -1 || this.unliving?.occupied(p)) return false
+    if (p.city || p.owner !== -1 || this.unliving?.occupied(p)) return false
     if (p.culture==='orchard' && this.b.frontier!.wagons.some(w=>w.from===p.id && w.escort && !w.escort.road && !w.escort.saved && !w.escort.lost))
       return false
     if (this.defended.has(p.id) || (this.opening?.result==='lost' && this.opening.town===p.id)) return true

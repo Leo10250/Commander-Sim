@@ -1,5 +1,6 @@
 import { deathPin } from './deathMark'
 import { captureReadout } from './capture'
+import { cityAlert, cityNews, cityStatus, knownTown } from './citySigns'
 import { SETTLEMENTS } from '../game/kingdom'
 import { settledProsperity } from '../game/campaignTime'
 import { FIELD, TILT, dist2, clamp, type Frame, type Vec } from '../game/model'
@@ -67,6 +68,7 @@ function headline(f:Frame,town:FrontierTown,ceremony=false) {
   const other=otherTown(town,v.journey), home=town.owner===0&&!other
   const state=town.site>=0?v.sites[town.site]:v.wilderness![town.wild]
   const progress='raising' in state?state.progress:state.claim===-1?0:state.progress
+  if(town.city&&town.owner===-1)return cityNews(f,town)??''
   if(v.journey && visibility(f,0,town)<2)return say('Last seen · Send scouts for news','上次探查 · 派斥候获取消息')
   const sighting=tuskerReport(v)
   if(sighting?.town.id===town.id && !sighting.pack.progress)
@@ -87,7 +89,7 @@ function headline(f:Frame,town:FrontierTown,ceremony=false) {
   }
   if(ceremony)return town.danger?say('Families taking shelter','居民避难中'):''
   if(other)return other==='war'?say('Clear the defenders · F at the flag','击退守军 · 到旗帜旁按 F'):say('At peace','和平共处')
-  if(home && f.soloGrowth && town.wild>=0){
+  if(home && f.soloGrowth && town.wild>=0&&!town.city){
     const kind=wildPlaces()[town.wild].kind, trained=v.wilderness![town.wild].trained
     // Trained survives recapture. An old pledge must never promise a
     // second company or take credit for every recruit the town ever sent.
@@ -256,7 +258,7 @@ export class Realm {
       return
     }
     if(f.basin?.journey){
-      this.ids=v.towns.filter(t=>visibility(f,0,t)).map(t=>t.id)
+      this.ids=v.towns.filter(t=>knownTown(f,t)).map(t=>t.id)
       this.alarm=v.horde?.packs.find(p=>this.ids.includes(p.to)&&dist2(p,v.towns[p.to])<325**2)?.to ??
         v.towns.find(t=>t.orcs && t.changed && f.tick-t.changed<480)?.id
       if(this.active && !this.ids.includes(this.index)) {
@@ -286,13 +288,15 @@ export class Realm {
   }
   private refresh() {
     const q=this.town(),f=this.frame!
+    const free=!!q.city&&q.owner===-1
+    const unseen=!!q.city&&!visibility(f,0,q)
     this.node('[data-realm=observe]').hidden=!f.friendlyLives||!f.count[0]
     const {towns,wagons}=f.basin!.frontier!
     const trip=this.ride
     if(trip)this.ride=wagons.find(w=>w.from===trip.from && w.to===trip.to && w.kind===trip.kind)
     this.wagon=wagons.find(w=>w.from===q.id && w.kind==='refugees') ??
       wagons.find(w=>w.from===q.id) ?? wagons.find(w=>w.to===q.id)
-    if(this.wagon && !this.ids.includes(this.wagon.to))this.wagon=undefined
+    if(this.wagon && (unseen||!this.ids.includes(this.wagon.to)))this.wagon=undefined
     const w=this.ride??this.wagon
     const button=this.node('[data-realm=ride]')
     button.hidden=!w
@@ -301,24 +305,25 @@ export class Realm {
       this.set('[data-realm=ride]',this.ride?say('Skip to town','跳至城镇'):who+' → '+townName(towns[w.to]))
       button.classList.toggle('fleeing',w.kind==='refugees')
     }
-    const remembered=f.basin?.journey?.realms && visibility(f,0,q)!==2
+    const remembered=!free && f.basin?.journey?.realms && visibility(f,0,q)!==2
     const color=mapText(chartTownColor(f,q))
     this.host.style.setProperty('--realm',color)
     this.set('.town-title strong',this.ride?townName(towns[this.ride.from])+' → '+townName(q):townName(q))
     const council=councilTown(f.basin)===q
     this.set('.town-title small',this.ride?say('On the road','在路上'):join(remembered?say('Last seen','上次探查'):
       council?say('Coronation site','加冕地点'):townOwner(q,f.basin?.journey),cultureName(q)))
-    this.set('.town-line i',q.population+say(' residents',' 人'))
+    this.set('.town-line i',unseen?'?':q.population+say(' residents',' 人'))
     const next=SETTLEMENTS[q.rank+1], start=SETTLEMENTS[q.rank]
     const wealth=f.basin?.journey?.memory?settledProsperity(q):q.prosperity
     const rate=next?clamp(Math.floor(100*(wealth-start)/(next-start)),0,100):100
-    this.set('.town-line b',join(townRank(q),!!next&&rate+'% → '+townRank({...q,rank:q.rank+1})))
-    this.node('.town-meter div').style.width=rate+'%'
+    this.set('.town-line b',join(townRank(q),!!next&&!free&&rate+'% → '+townRank({...q,rank:q.rank+1})))
+    this.node('.town-meter div').style.width=(unseen?0:rate)+'%'
     const extra=q.quarter?' + '+townRole({...q,culture:q.quarter}):''
-    const awaiting=q.wild>=0 && f.soloGrowth && q.owner!==0 ?
+    const awaiting=!q.city && q.wild>=0 && f.soloGrowth && q.owner!==0 ?
       availableRecruits(f,wildPlaces()[q.wild].kind)-f.basin!.wilderness![q.wild].trained : 0
     const source=supplier(f,q)
-    this.set('.town-gift',source?.held?join(say('Rival draft','敌军征兵'),sourceGoods(source,!!f.basin?.journey?.conquest?.rival?.convoys)):
+    this.set('.town-gift',unseen?say('Uncharted · Send scouts','未知区域 · 派遣斥候'):
+      source?.held?join(say('Rival draft','敌军征兵'),sourceGoods(source,!!f.basin?.journey?.conquest?.rival?.convoys)):
       join(townRole(q)+(awaiting>0?' × '+awaiting:'')+extra,townTrait(q)))
     const heart=f.basin!.journey?.heart
     const masters=heart&&visibility(f,0,q)===2?heart.homes.filter(a=>a.town===q.id).map(a=>{
@@ -345,7 +350,7 @@ export class Realm {
     this.set('[data-realm=send] span',this.tracking?
       tracked?say('Stop tracking','取消追踪'):drummer?say('Track drummer','追踪鼓手'):say('Track town','追踪城镇'):
       !this.ready?say('No free troops','暂无空闲士兵'):
-      (remembered||f.basin?.journey?.founded===false?say('Send party','派出队伍'):otherTown(q,f.basin?.journey)==='war'?
+      (remembered||f.basin?.journey?.founded===false||free&&cityAlert(q,f.basin?.journey)!=='war'?say('Send party','派出队伍'):otherTown(q,f.basin?.journey)==='war'?
         say('Attack','进攻'):q.owner===0||dest?say('Reinforce','增援'):say('Conquer','征服'))+' · '+this.ready)
     action.disabled=!this.ready && !this.tracking
   }
@@ -376,6 +381,7 @@ export class Realm {
     g.lineWidth=3
     for(const [i,j] of roads) {
       if(!this.ids.includes(i)||!this.ids.includes(j))continue
+      if(!visibility(f,0,towns[i])||!visibility(f,0,towns[j]))continue
       const p=towns[i],q=towns[j]
       g.beginPath()
       const track=f.basin?.journey && linkRoad(i,j,f.basin.journey.walking?.breaches)
@@ -481,10 +487,10 @@ export class Realm {
           const seat=f.partner && visibility(f,0,town)===2 ? townSeat(town,j) : undefined
           const source=remembered||other?undefined:supplier(f,town)
           const supply=source&&(source.held||town.changed&&f.tick-town.changed<480)
-          const name=townName(town)+' · '+(capture?capture.title:other?townOwner(town,j):
+          const name=townName(town)+' · '+(capture?capture.title:town.city&&town.owner===-1?cityStatus(town,j):other?townOwner(town,j):
             supply?rivalCaption(source,false,!!j?.conquest?.rival?.convoys):council?say('Coronation site','加冕地点'):
             near&&!remembered?say('Town','城镇')+' · '+townOwner(town):townRank(town)+' · '+town.population)
-          const h=y-(town.rank<2?124:town.rank<4?158:192)*z-37
+          const h=town.city?Math.max(16,y-246*z-37):y-(town.rank<2?124:town.rank<4?158:192)*z-37
           g.save()
           g.font='800 15px Barlow, "Microsoft YaHei", sans-serif'
           const title=Math.ceil((g.measureText(name).width+(seat===undefined?0:28))/2)+10
@@ -492,13 +498,13 @@ export class Realm {
           g.restore()
           // Keep the name anchored to the roof. If only the second line
           // is crowded, skip routine details. Give a warning both lines.
-          const urgent=capture||town.danger||progress>0||supply||council||town.changed&&f.tick-town.changed<170
+          const urgent=capture||town.danger||progress>0||supply||council||town.city||town.changed&&f.tick-town.changed<170
           const half=Math.max(title,sub)
           let spot:Vec|undefined,detail=false
           if(original){
             spot={x:city?townLabelX(city,x,h,half,innerWidth):x,y:h}
             detail=!!sub
-          }else for(const ty of urgent?[h,h-62]:[h]){
+          }else for(const ty of town.city?[h,h-62,h+62,h+124]:urgent?[h,h-62]:[h]){
             const tx=clamp(city?townLabelX(city,x,ty,half,innerWidth):x,half+6,innerWidth-half-6)
             if(ty<14||!labelFits(used,{left:tx-title,right:tx+title,top:ty-14,bottom:ty+14}))continue
             detail=!!sub&&labelFits(used,{left:tx-sub,right:tx+sub,top:ty+14,bottom:ty+42})

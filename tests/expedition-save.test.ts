@@ -8,6 +8,8 @@ import { migrateIronConvoys } from '../src/game/campaignV1'
 import { defaultPlan, type Scenario } from '../src/game/content'
 import { sendFieldOrder } from '../src/game/fieldCommand'
 import type { Kingdoms } from '../src/game/model'
+import { peopleOrder, peopleView } from '../src/game/people'
+import { adults } from '../src/game/peopleRules'
 import { deployTrial } from '../src/game/warTrial'
 import { pack, unpackExpedition } from '../src/game/wire'
 
@@ -102,6 +104,39 @@ test('two co-rulers can resume the same squad number on different roads, then re
   assert.equal(n.squadsFor(guest)[0],null)
   assert.equal(host.group,1)
   assert.equal(n.squadsFor(host)[0],posted)
+})
+
+test('a guest keeps an allied request overnight and pays from their own pack only once',async()=>{
+  const {g,save}=newRoom('peace')
+  const b=g.basin!,j=b.journey!,town=b.frontier!.towns[1]
+  b.creatures=[]
+  Object.assign(g.heroes[0],{x:town.x,y:town.y})
+  assert.ok(j.found(-1))
+  const person=adults(town,[]).find(r=>r.role==='local'&&r.craft==='forge')!.id
+  j.wealth.stores[town.id].stock={fruit:3,steel:1,timber:3}
+  j.opening!.estate!.pack.steel=4
+  const hostCoins=j.wealth.crown.coins
+  g.asCaptain(1,()=>{
+    Object.assign(g.heroes[0],{x:town.x,y:town.y})
+    j.opening!.estate!.pack.steel=2
+    assert.ok(peopleOrder(b,{action:'accept',person,good:'steel',offer:'ally',serial:0}))
+  })
+  const {save:restored}=await CampaignSave.read(await save.write(client,'expedition'),false,'expedition')
+  const next=restored.battle,n=next.basin!,world=n.journey!
+  next.asCaptain(1,()=>{
+    const q=peopleView(n)!.family!.requests[0],coins=world.wealth.crown.coins
+    assert.equal(q.offer,'ally')
+    assert.equal(peopleOrder(n,{action:'submit',person,offer:'forge',serial:1}),false)
+    assert.ok(peopleOrder(n,{action:'submit',person,offer:'ally',serial:1}))
+    assert.equal(peopleOrder(n,{action:'submit',person,offer:'ally',serial:1}),false)
+    assert.equal(world.wealth.crown.coins,coins+q.coins)
+    assert.equal(world.opening!.estate!.pack.steel,1)
+  })
+  assert.equal(world.wealth.crown.coins,hostCoins)
+  assert.equal(world.opening!.estate!.pack.steel,4)
+  assert.equal(world.wealth.stores[town.id].stock.steel,2)
+  assert.equal(n.frontier!.towns[town.id].life!.backing,undefined)
+  assert.equal(peopleView(n)!.family,undefined)
 })
 
 test('neither a guest command, a solo import nor a changed agreement can open the two-player slot',async()=>{

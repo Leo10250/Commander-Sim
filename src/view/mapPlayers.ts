@@ -3,6 +3,8 @@ import { homeCart } from '../game/mountainRoad'
 import { FIELD, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { soldierDye } from './companyArt'
+import { cityPin } from './cityArt'
+import { cityAlert } from './citySigns'
 import { townColor } from './frontierText'
 import { partnerPin } from './partnerArt'
 import { localSeat, mountainSeat, partnerSeat, playerColor, townSeat, wagonSeat } from './playerColors'
@@ -108,6 +110,10 @@ export function chartTownColor(f: Frame, town: FrontierTown) {
 }
 
 export function townPin(g: Brush, f: Frame, town: FrontierTown, x: number, y: number, r: number) {
+  if(town.city){
+    cityPin(g,x,y,r,town.city.kind,chartTownColor(f,town),cityAlert(town,f.basin?.journey))
+    return
+  }
   g.fillStyle = ink
   g.fillRect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4)
   g.fillStyle = chartTownColor(f, town)

@@ -25,6 +25,7 @@ function raid(patrol:boolean){
 for(const carrier of ['guest','guest squad']){
   test('the '+carrier+' earns the reward for returning stolen cargo when the host killed the thief',()=>{
     const {game,b,v,cart,load,thief,step,renown}=raid(true)
+    if(carrier==='guest squad')assert.ok(game.asCaptain(1,()=>b.journey!.join(game.heroes[0],'shield')))
     step(204)
     b.wild.damage(thief,999,0,true,true)
     step(6)

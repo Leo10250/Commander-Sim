@@ -6,10 +6,10 @@ import { FIELD, dist2, type Vec } from './model'
 export const kinds = ['vale','badlands','taiga','orchard','fen','copper'] as const
 export type Region = typeof kinds[number]
 const nodes:(Vec & {kind:Region})[]=[]
-let seed=-1
+let key=-1
 function populate(){
-  seed=atlas.seed
-  const roll=stream(seed^0x51ea09c2)
+  key=atlas.key
+  const roll=stream(atlas.seed^0x51ea09c2)
   nodes.length=0
   const bag:Region[]=[]
   for(let i=0;i<25;i++){
@@ -23,7 +23,7 @@ function populate(){
   }
 }
 export function region(x:number,y:number):Region{
-  if(seed!==atlas.seed)populate()
+  if(key!==atlas.key)populate()
   const p={
     x:x+135*Math.sin(y/254)+73*Math.sin((y+x)/91)+31*Math.cos(y/33),
     y:y+147*Math.cos(x/366)+80*Math.sin((y-x)/83)+27*Math.cos(x/41),

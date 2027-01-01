@@ -106,23 +106,23 @@ test('A repeat offense against the same town escalates across merchants, without
   assert.ok(!b.creatures.some(m=>m.hp&&party.includes(m.id)))
 })
 
-for(const mode of ['peace','shared'] as const)test('Only the liable captain can settle or be hunted in '+mode+' co-op',()=>{
+for(const mode of ['peace','shared'] as const)test('Claims and embargoes follow the kingdom, pursuit follows the culprit in '+mode+' co-op',()=>{
   const {b,g,j,v,raid,treasury}=world(mode)
   treasury.coins=50
   const guest=g.asCaptain(1,()=>j.nations.crown.view)
   guest.coins=20
   reportCrime(b,{...raid,captain:1})
   const d=v.disputes![0]
-  assert.ok(!settleDispute(b,order(d)))
+  assert.equal(settleDispute(b,order(d)),mode==='shared')
   assert.ok(!settleDispute(b,order(d,'refuse')))
-  assert.ok(g.asCaptain(1,()=>settleDispute(b,order(d))))
+  assert.equal(g.asCaptain(1,()=>settleDispute(b,order(d))),mode==='peace')
   assert.equal(guest.coins,20-d.price)
   assert.equal(treasury.coins,mode==='peace'?50:guest.coins)
   reportCrime(b,{...raid,captain:1,from:raid.town,id:2})
   const claim=v.disputes![1]
   assert.ok(g.asCaptain(1,()=>settleDispute(b,order(claim,'refuse'))))
   assert.equal(guest.coins,20-d.price)
-  assert.ok(!isEmbargoed(b,claim.town))
+  assert.equal(isEmbargoed(b,claim.town),mode==='shared')
   assert.ok(g.asCaptain(1,()=>isEmbargoed(b,claim.town)))
   const host=g.captain(0),other=g.captain(1)
   const hp=host.hp,theirs=other.hp
@@ -134,6 +134,21 @@ for(const mode of ['peace','shared'] as const)test('Only the liable captain can 
   assert.ok(other.hp<theirs)
   assert.equal(host.hp,hp)
   assert.equal(g.seatId,0)
+})
+
+test('A shared kingdom cannot reset a town’s previous complaint by switching captains',()=>{
+  const {b,g,v,raid,treasury}=world('shared')
+  treasury.coins=50
+  reportCrime(b,{...raid,captain:1})
+  const first=v.disputes![0]
+  assert.ok(settleDispute(b,order(first)))
+  const coins=treasury.coins
+  reportCrime(b,{...raid,id:2})
+  assert.equal(v.disputes?.length,1)
+  assert.equal(first.state,'war')
+  assert.equal(first.offenses,2)
+  assert.ok(isEmbargoed(b,first.town)&&g.asCaptain(1,()=>isEmbargoed(b,first.town)))
+  assert.equal(treasury.coins,coins)
 })
 
 test('Campaign saves preserve a pending demand and later resume the same wounded pursuers',async()=>{

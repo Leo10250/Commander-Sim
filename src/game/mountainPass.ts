@@ -22,7 +22,7 @@ import { plot } from './townWorks'
 import { maxHealth, maxStamina } from './vitals'
 import type { Calling } from './settlementTypes'
 import { advanceRoad, mountainRoad, startRoad, type MountainRoad } from './mountainRoad'
-import { decideVigil, type RoadVigil } from './roadVigil'
+import { decideVigil, ownsVigil, type RoadVigil } from './roadVigil'
 
 export const PASS_REACH=190
 export type PassChoice='field'|'friends'|'all'
@@ -334,7 +334,7 @@ function establish(b:Basin,s:MountainPass,t:FrontierTown){
 export function passOrder(b:Basin,order:PassOrder){
   const s=b.journey?.pass
   if(!s||!order||b.game.outcome!==null)return false
-  if(order==='council'&&!s.expedition&&!s.panel&&s.vigil?.phase==='offer'){
+  if(order==='council'&&!s.expedition&&!s.panel&&s.vigil?.phase==='offer'&&ownsVigil(b,s.vigil)){
     b.game.release(0)
     s.panel='veteran'
     return true

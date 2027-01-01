@@ -9,6 +9,7 @@ import {Charters,type CrownTrade, type Decree} from './charters'
 import {setIceFord} from './atlas'
 import {TYPES} from './content'
 import {placeWagon} from './kingsRoad'
+import {routeEmbargoed} from './reprisals'
 
 export const wealthStarts=['arrow','fletcher','ice','bastion','treasure','prince','city','dragon','salvage','empire'] as const
 export type WealthTrial=typeof wealthStarts[number]
@@ -124,6 +125,7 @@ export class Nations {
   take(id:number,to?:number,requested?:Good):Good|undefined{
     const q=this.view.stores[id]
     if(!q||this.crown.closed(id)||to!==undefined&&this.crown.closed(to))return
+    if(to!==undefined&&this.towns[to]&&routeEmbargoed(this.b,this.towns[id],this.towns[to]))return
     const score=(g:Good)=>Math.min(stock(q,g),4)+(g===q.specialty?1:0)+(to===undefined?0:this.want(to,g))
     const g=(requested?[requested]:goods).filter(g=>this.exportable(id,g))
       .sort((a,c)=>score(c)-score(a))[0]
@@ -202,7 +204,8 @@ export class Nations {
     }
     // A neutral supplier can trade with either side. A shipment requested
     // under our banner must turn back if the buyer's square changes hands.
-    const lostBuyer=w.requested&&!this.j.opening?.construction.held(t)
+    const lostBuyer=w.requested&&!this.j.opening?.construction.held(t)||
+      !!this.towns[w.from]&&routeEmbargoed(this.b,this.towns[w.from],t)
     if(lostBuyer||this.crown.closed(t.id)||!open&&!(w.cargo==='quiver'&&t.owner!==1&&!t.orcs&&!this.j.unliving.occupied(t))){
       const dest=w.from
       w.from=w.to

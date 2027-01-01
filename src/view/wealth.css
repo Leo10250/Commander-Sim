@@ -15,3 +15,37 @@
 #paths .trade-orders button[data-decree=wonder]{color:#ffe692;border-color:#e3ad58;background:#653927}
 #paths .trade-orders button:hover:not(:disabled){border-color:white;color:white}
 #paths .trade-orders button:disabled{opacity:.55;cursor:default}
+#field-orders #paths #wealth-key.has-claim:not([aria-pressed=true]){background:#572e36;border-color:#ff9c7f;color:#ffe2bf}
+#paths .city-desk {display:grid;gap:.6em;padding:.72em 1em .9em;background:#101f34;border-bottom:1px solid #496682}
+#paths .city-heading,#paths .city-head {display:flex;gap:.65em;align-items:center;flex-wrap:wrap;color:#89ecda}
+#paths .city-heading b {font-size:1.12em}
+#paths .city-heading small {margin-left:auto;font-size:.98em;color:#ffda87}
+#paths .city-talk {--accent:#74d7c8;display:grid;gap:.48em;min-width:0;background:linear-gradient(122deg,#203c50,#142740);
+  border:1px solid #4c6b84;border-left:3px solid var(--accent);padding:.8em;color:#d8eaf6}
+#paths .city-talk.claim {--accent:#ffd082;background:linear-gradient(122deg,#3c3140,#1c2a40)}
+#paths .city-talk.war {--accent:#ff9986}
+#paths .city-talk .city-head>.ico {width:1.65em;height:1.65em;color:var(--accent)}
+#paths .city-head b {font-weight:900;color:#ffe1a2;font-size:1.16em}
+#paths .city-head small {display:block;line-height:1.25;color:#c3d9ea;font-size:.9em}
+#paths .city-head strong {margin-left:auto;color:var(--accent);font-variant-numeric:tabular-nums}
+#paths .city-talk p {margin:0;overflow-wrap:anywhere}
+#paths .city-buttons {display:flex;flex-wrap:wrap;gap:.5em}
+#field-orders #paths .city-talk button {padding:.56em .8em;white-space:normal;min-width:0;height:auto;gap:.45em}
+#field-orders #paths .city-buttons button {flex:1 1 auto}
+#field-orders #paths .city-talk [data-city-track] {color:#b6ebfc;justify-self:start;background:transparent;border:1px solid #678097;box-shadow:none}
+#field-orders #paths .city-talk [data-city-track][aria-pressed=true],#field-orders #paths .city-talk button.settle {
+  background:#17544f;color:#c1ffee;border-color:#79e0c1}
+#field-orders #paths .city-talk button.hostile {background:#572c36;color:#ffdad0;border-color:#db7966}
+#field-orders #paths .city-talk button:is(:hover,:focus-visible):enabled {border-color:#ffde91;color:white}
+#field-orders #paths .city-talk button:disabled {opacity:.55;cursor:default}
+#paths .city-short {font-size:.96em;color:#ffb8a0}
+#paths .city-review {display:grid;gap:.48em;padding:.6em .72em;border:1px solid #e7bb76;background:#111f34}
+#paths .city-review b {color:#ffdf99}
+@media (max-width:540px){
+  #paths .city-desk {padding:.6em}
+  #paths .city-talk {padding:.64em}
+}
+@media(pointer:coarse){
+  #field-orders #paths .city-talk button {min-height:44px}
+  #paths .city-talk kbd {display:none}
+}

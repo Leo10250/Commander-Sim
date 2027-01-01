@@ -14,6 +14,7 @@ import { CLAIM_RADIUS } from '../src/game/wilderness'
 import { pack, unpackExpedition, unpackSolo } from '../src/game/wire'
 import { captureInteraction, captureReadout } from '../src/view/capture'
 import { interactionHint } from '../src/view/actionFeedback'
+import { withEscorts } from './fieldParty'
 
 function world(kingdoms?:Kingdoms){
   const game=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,
@@ -144,6 +145,7 @@ test('a commander without ground troops can raise a flag, with matching Chinese 
 
 test('the other kingdom’s soldiers do not fill a captain’s quota at an AI flag',()=>{
   const {game,b,j,towns,move,pulse,read}=world('war')
+  withEscorts(game)
   const t=towns[1]
   t.owner=b.sites[t.site].owner=1
   j.founded=true
@@ -253,6 +255,7 @@ test('flying companies do not claim credit for a lone commander or a fading flag
 
 test('remote flags report only the viewing company and never call a different march the captor',()=>{
   const {game,b,j,frame,move,pulse}=world('war')
+  withEscorts(game)
   const id=b.sites.findIndex(s=>s.name==='shrine'), shrine=b.sites[id]
   b.creatures=[]
   j.founded=true

@@ -19,6 +19,7 @@ const alarmCloth={edge:'#ffb87d',silk:'#fa3a40',fold:'#87102b'}
 const cloth={
   offer:   {edge:'#ffe6a6',silk:'#7a4ba7',fold:'#492d74'},
   guarded: {edge:'#9eeaff',silk:'#2079ef',fold:'#153477'},
+  storm:   {edge:'#7de9ff',silk:'#1550a3',fold:'#071731'},
   behind:  {edge:'#fff1a7',silk:'#fa931c',fold:'#873511'},
   attacked:alarmCloth,
   stolen:alarmCloth,

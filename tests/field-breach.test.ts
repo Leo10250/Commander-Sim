@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { withEscorts } from './fieldParty'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { sendFieldOrder } from '../src/game/fieldCommand'
@@ -122,8 +123,8 @@ test('A named building inside a closed ring remains the objective after breaking
 })
 
 for(const kingdoms of ['peace','war'] as const)test(kingdoms+' distinguishes rival gates and posted defenders from friendly ones',()=>{
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms,
-    plans:[defaultPlan(),defaultPlan()]},true)
+  const g=withEscorts(new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms,
+    plans:[defaultPlan(),defaultPlan()]},true))
   const b=g.basin!,town=b.frontier!.towns.find(t=>t.site===1)!,ring=layout(town.site,0)!
   b.creatures=[]
   for(const u of b.units(1))u.hp=0

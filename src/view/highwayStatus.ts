@@ -1,5 +1,6 @@
-import type { Dispute, DisputeRecord, RaidRecord } from '../game/highwayRules'
+import { tradeEmbargoed, type Dispute, type DisputeRecord, type RaidRecord } from '../game/highwayRules'
 import type { Frame } from '../game/model'
+import type { Merchant } from '../game/princes'
 import { say } from '../i18n'
 import { townName } from './frontierText'
 import { itemName } from './treasureText'
@@ -9,10 +10,13 @@ import type { Notice } from './roadReports'
 export const roadCaptain=(f:Frame)=>f.basin?.journey?.realms?.captain??(f.visiting?1:0)
 const disputes=(f:Frame)=>f.basin?.journey?.wealth?.princes.disputes
 
-export const closedToYou=(f:Frame,town:number)=>!!disputes(f)?.some(d=>
-  d.town===town && d.state==='war' && d.until>f.tick && d.captain===roadCaptain(f))
+export function closedToYou(f:Frame,town:number){
+  const t=f.basin?.frontier?.towns[town],j=f.basin?.journey
+  return !!(t&&j?.wealth&&tradeEmbargoed(t,j.wealth.princes,f.tick,j.realms?.captain))
+}
+export const merchantEmbargo=(f:Frame,w:Merchant)=>[w.from,w.to,w.origin??w.from].some(id=>closedToYou(f,id))
 export const pendingClaim=(f:Frame,id?:number)=>disputes(f)?.find(d=>
-  d.state==='claim' && d.until>f.tick && d.captain===roadCaptain(f) && (id===undefined||d.id===id))
+  d.state==='claim' && d.until>f.tick && (!f.basin?.journey?.realms||d.captain===roadCaptain(f)) && (id===undefined||d.id===id))
 export const claimTime=(f:Frame,d:Dispute)=>Math.max(0,Math.ceil((d.until-f.tick)/60))+say('s',' 秒')
 export const coins=(n:number)=>say(n+(n===1?' coin':' coins'),n+' 金币')
 
@@ -35,7 +39,7 @@ export function highwayNews(f:Frame,e:RaidRecord|DisputeRecord,town:string):Noti
   switch(e.state){
     case 'attack':return {title:say('Caravan ambush · ','劫掠商队 · ')+e.name,tone:'danger',
       detail:(e.guards?say('Defeat the guards and stay by the wagon.','击败护卫，留在车旁。'):say('Stay by the wagon.','留在车旁。'))+
-        say(' Watch for witnesses.','留意报信人。')}
+        (e.city===undefined?say(' Watch for witnesses.','留意报信人。'):say(' The city knows.','城邦已获悉袭击。'))}
     case 'escaped':return {title:say('A witness got away','报信人逃走了'),detail:town+say(' will hear of this.',' 将收到消息。'),tone:'danger'}
     case 'reported':return {title:say('The raid was seen','劫掠被目击'),detail:town,tone:'danger'}
     case 'aborted':return {title:say('Raid abandoned','劫掠中止'),detail:e.name+say(' kept the cargo.',' 保住了货物。')}

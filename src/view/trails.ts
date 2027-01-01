@@ -4,6 +4,7 @@ import type { Ware } from '../game/estateRules'
 import { waypoint } from '../game/map'
 import { onRoad } from '../game/ironConvoy'
 import { escortEstimate } from './deedText'
+import { merchantEmbargo } from './highwayStatus'
 import { PLEDGE_RADIUS, type Discovery } from '../game/journey'
 import { chosen } from '../game/heart'
 import { dist2, type Frame, type Vec } from '../game/model'
@@ -13,6 +14,7 @@ import { foundingDeeds, traditions } from '../game/founding'
 import { royalOrder } from './foundingText'
 import { say, t } from '../i18n'
 import { unliving } from './unlivingSigns'
+import { cityRoutes } from './cityDiplomacy'
 import { walkingTrail } from './walkingBook'
 import { harvestTrail } from './harvestBook'
 import { godTrail } from './godBook'
@@ -162,7 +164,7 @@ function escort(f:Frame):Tale|undefined {
   if(!j.opening)return
   const merchants=j.wealth?.princes.merchants
   const cart=merchants?.find(w=>w.contract!==undefined) ??
-    (rescue?.phase==='company' && j.seat<0 ? merchants?.find(w=>w.hiring && w.good && !w.wait) : undefined)
+    (rescue?.phase==='company' && j.seat<0 ? merchants?.find(w=>w.hiring && w.good && !w.wait&&!merchantEmbargo(f,w)) : undefined)
   if(!cart)return
   const dest=townName(towns[cart.to])
   const trade=cart.good?goodName(cart.good)+' → '+dest:dest
@@ -182,7 +184,7 @@ function escort(f:Frame):Tale|undefined {
   return {...base, mark:cue.action,
     title:attacked ? cart.good?say('Break the ambush','击退伏兵'):say('Recover the cargo','夺回货物'):
       say('Escort ','护送')+cart.name, place:cue.target,urgent:attacked,
-    hint:attacked?(f.count[0]?say('3 Charge · 1 Regroup','3 冲锋 · 1 归队'):say('J Attack · E Rush','J 攻击 · E 冲锋')):
+    hint:cue.state==='storm'?cue.action:attacked?(f.count[0]?say('3 Charge · 1 Regroup','3 冲锋 · 1 归队'):say('J Attack · E Rush','J 攻击 · E 冲锋')):
       cart.unguarded?(f.count[0]?say('Catch up or send troops','跟上商车或派兵护送'):say('Catch up to the cart','追上商车')):trade+say(' · Stay close',' · 跟紧商车'),
     story:trade+say('. Protect the cart on the road and at the gate. Your party can guard it for you.',
       '。沿途保护商车，直到抵达城门。也可以派队伍代为护送。')}
@@ -467,6 +469,7 @@ export function tales(f:Frame, pinned?:string, home=pinned, source?:string):Tale
   return [
     { kind:'kingdom', ...main },
     ...warFronts(f),
+    ...(pinned?.startsWith('city/')?cityRoutes(f).filter(route=>route.target===pinned):[]),
     ...supportRoutes(f).filter(route=>route.target===pinned),
     ...memorialTrails(f),
     ...(rival?[rival]:[]),
@@ -600,7 +603,8 @@ export class TrailTracker {
     }
     if(!this.pin)return
     const {kind,target}=this.pin
-    const path:Tale|undefined=target?.startsWith('partner-company/')?supportRoutes(f).find(p=>p.target===target):
+    const path:Tale|undefined=target?.startsWith('city/')?cityRoutes(f).find(p=>p.target===target):
+      target?.startsWith('partner-company/')?supportRoutes(f).find(p=>p.target===target):
       target?.startsWith('tide/')?
       (rival?.tide&&rival.tide.ended===undefined?tideRoutes(f,rival.tide).find(p=>p.target===target):undefined):
       target?.startsWith('memorial/')?memorialTrails(f).find(p=>p.target===target):

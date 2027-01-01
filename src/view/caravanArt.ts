@@ -2,7 +2,7 @@ import { canvas, rect, stamp, type Brush } from './art'
 
 const ink='#211830', gold='#ffb530', light='#fff2a5', bronze='#ae512b', ivory='#fffce1'
 
-// The five houses keep their device on the tent when an escort or
+// Trading houses keep their device on the tent when an escort or
 // a battle signal takes the place of their trading pennant.
 const devices=[
   ['..www..','..w.w..','..www..','...w...','ww.w.ww','.wwwww.','..www..'],
@@ -10,6 +10,8 @@ const devices=[
   ['...w...','..www..','.w.w.w.','wwwwwww','.w.w.w.','..www..','...w...'],
   ['..www..','.ww.ww.','ww...ww','ww.w.ww','ww...ww','.ww.ww.','..www..'],
   ['w..w..w','wwwwwww','.wwwww.','..www..','...w...','...w...','.wwwww.'],
+  ['...w...','..ww.w.','..ww.ww','.www.ww','wwwwwww','.......','.wwwww.'],
+  ['w..w..w','wwwwwww','wwwwwww','ww...ww','w.....w','w.....w','ww...ww'],
 ]
 
 const roofs=new Map<number,HTMLCanvasElement>()

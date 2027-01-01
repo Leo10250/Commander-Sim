@@ -28,7 +28,10 @@ export const MARCH_SPEED = 60
 export const DASH = 128
 export const CAMP_RADIUS = 66
 export const SIEGE_RADIUS = 132
-export const FIELD = { width: 8600, height: 7600 }
+export const CLASSIC_FIELD = { width: 8600, height: 7600 } as const
+export const BORDERLANDS_FIELD = { width: 10240, height: 9216 } as const
+// Keep the shared object alive when the host or viewer changes maps.
+export const FIELD: { width: number; height: number } = { ...CLASSIC_FIELD }
 export const MID = { x: FIELD.width / 2, y: FIELD.height / 2 }
 export const CAMPS: Pair<Vec> = [
   { x: 210, y: MID.y },

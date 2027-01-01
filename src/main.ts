@@ -516,11 +516,11 @@ function planning(panel: DecisionPanel, open: boolean) {
 
 hud.issue = cmd => {
   if (!active() || tactics.active || controls.choosing) return
-  if (hud.office?.embedded && expedition && 'works' in cmd && cmd.works) {
+  if (hud.office?.deskOrder && expedition && 'works' in cmd && cmd.works) {
     input({ ...neutral(), auto: settings.auto, works: cmd.works })
     return
   }
-  if ((decision === 'office' || hud.office?.embedded) && !room && frame?.soloGrowth && 'works' in cmd && cmd.works) {
+  if ((decision === 'office' || hud.office?.deskOrder) && !room && frame?.soloGrowth && 'works' in cmd && cmd.works) {
     const id = ++nextWorksId
     hud.office?.track(id, cmd.works)
     engineMessage({ type: 'works', round, id, life: frame.heroes[side].life, works: cmd.works })
@@ -914,6 +914,7 @@ function present(data: ArrayBuffer, reconnect = data) {
   if(f.basin?.gauntlet)updateGauntlet(hudRoot,f.basin.gauntlet,action=>engineMessage({type:'practice',round,action}),f)
   if(f.basin?.onslaught)updateOnslaught(hudRoot,f,toggle=>engineMessage({type:'onslaught',round,toggle}))
   if(command.paths)command.paths.onTrade=(decree,town)=>engineMessage({type:'decree',round,decree,town})
+  if(command.paths)command.paths.onDiplomacy=order=>engineMessage({type:'diplomacy',round,order})
   sound.frame(f, side)
   if(saves.id&&f.outcome===null&&f.tick>=saves.next&&!saves.replacing)void saveKingdom(false)
   if (f.outcome !== null) {
@@ -1061,6 +1062,9 @@ function run(match: ArmySetting, id: number, ms: number,restored?:Resumed) {
         ...(room && { look, otherLook }),
         expedition,
         kingdoms,
+        // Only newly generated campaigns change their geography. A saved
+        // world (including a guest reconnect) carries its own survey.
+        borderlands: campaign()&&!drill&&!trial ? true : undefined,
         adventure: campaign() && !drill && trial!=='ford' ? true : undefined,
         opening: campaign() && !drill && (!trial||trial==='teacher'||trial==='council'||trial==='glass'||campaignTrial(trial)) ? true : undefined,
         growth,

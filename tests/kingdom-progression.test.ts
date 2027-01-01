@@ -100,6 +100,7 @@ test('the guest can found first, earn a private charter and advance while the ri
 
 test('first finder keeps the chest, rewards and own muster count in both projections', () => {
   const {g,b,j,r,frame} = world('peace')
+  for(const id of [0,1] as const)assert.equal(frame(id).count[0],0)
   const chest = wildPlaces().find((p,i)=>p.kind==='cache' && j.treasures.cache(i).length)!
   j.treasures.open(chest,g.captain(1))
   j.treasures.open(chest,g.captain(0))
@@ -114,9 +115,10 @@ test('first finder keeps the chest, rewards and own muster count in both project
   assert.ok(r.team(1).points > initial)
   for (const id of [0,1] as const) {
     const f = frame(id)
-    assert.equal(f.count[0],2+id)
-    assert.equal(f.basin!.teams[0].muster!.entered,2+id)
-    assert.equal(f.basin!.journey!.company!.length,2+id)
+    const recruits=id===1?1:0
+    assert.equal(f.count[0],recruits)
+    assert.equal(f.basin!.teams[0].muster!.entered,recruits)
+    assert.equal(f.basin!.journey!.company!.length,recruits)
   }
 })
 
@@ -133,14 +135,14 @@ test('allies cannot take an empty town or spend its stores and its graduates joi
   }
   drill(15)
   assert.deepEqual(j.pledged,[])
-  assert.equal(r.population(),2)
+  assert.equal(r.population(),0)
   const post=()=>frame(1).basin!.journey!.banners!.posts.find(p=>p.town===12)!
   assert.equal(post().stationed,0)
   assert.equal(post().seconds,3)
   drill(3)
   assert.equal(post().stationed,1)
   assert.equal(g.basin!.units(0)[post().slots[0]].captain,1)
-  assert.equal(frame(1).count[0],4)
+  assert.equal(frame(1).count[0],2)
   g.withPartner(() => assert.deepEqual(j.pledged,[12]))
 })
 

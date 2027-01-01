@@ -24,7 +24,7 @@ export const PROJECTS = [...LANDMARKS, ...FINALS, ...TECHNIQUES] as const
 export type Project = (typeof PROJECTS)[number]
 export type ProjectOrder = { action: Project; target: number; raised?: number }
 export const isProject = (k: unknown): k is Project => PROJECTS.includes(k as Project)
-export type Scenario = { plans: Pair<Loadout>; look?: number; otherLook?: number; seed: number; drill?: EventName; crisis?: true; intro?: boolean; growth?: true; adventure?: true; opening?: true; staged?: true; expedition?: true; kingdoms?: Kingdoms }
+export type Scenario = { plans: Pair<Loadout>; look?: number; otherLook?: number; seed: number; borderlands?:true; drill?: EventName; crisis?: true; intro?: boolean; growth?: true; adventure?: true; opening?: true; staged?: true; expedition?: true; kingdoms?: Kingdoms }
 export const family = (path: Path) => FAMILIES[Math.floor(PATHS.indexOf(path) / 2)]
 export const defaultPlan = (): Loadout => ({
   weapon: 'sword',
@@ -584,6 +584,9 @@ export type Mob = Vec & {
   openUntil?: number
   jointUntil?: number
   militia?: { town:number; slot:number; friendly:boolean }
+  cityGuard?: number
+  cityRaid?: Side
+  citySwing?: number
   undead?: import('./afterlife').DeadMark
   citadel?:'body'|'left'|'right'
   hardware?:import('./harvesters').Hardware
@@ -644,6 +647,7 @@ export type BasinView = {
   frontier?: import('./frontier').FrontierView
   empire?: EmpireReport
   worldSeed?: number
+  borderlands?: true
   wilderness?: import('./wilderness').WildState[]
   record?:Pair<BattleRecord>
   teams: Pair<TeamView>

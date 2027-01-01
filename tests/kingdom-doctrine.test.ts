@@ -11,6 +11,7 @@ import { pack, unpackExpedition } from '../src/game/wire'
 import { lead } from '../src/view/basinFX'
 import { reward } from '../src/view/expedition'
 import { wagonCard } from '../src/view/signals'
+import { withEscorts } from './fieldParty'
 
 function expedition(kingdoms?: Kingdoms, seed = 351) {
   const game = new Battle(40, 1, {
@@ -33,8 +34,7 @@ function expedition(kingdoms?: Kingdoms, seed = 351) {
   }
   const promote = (size = 10) => {
     b.creatures = []
-    // Start with established rulers at the first era boundary, keeping each
-    // captain's original shield and archer. Let the normal clock unlock choices.
+    // Fill each company at the first era boundary without discarding veterans.
     for (const seat of SIDES) game.asCaptain(seat, () => {
       j.founded = true
       const present = b.units(0).filter(u => u.hp && u.captain === seat).length
@@ -100,6 +100,7 @@ test('only the ruler of a productive town can maintain a second ram', () => {
 
 test('crossing 80 recruits between two kingdoms does not double either training wave', () => {
   const { game, b, j, promote, nextEra, tick, company } = expedition('war')
+  withEscorts(game)
   promote(40)
   game.asCaptain(1, () => assert(j.join(game.heroes[0], 'warrior')))
   const regulars = (seat: Side) => company(seat).filter(k => k === 'warrior').length
@@ -125,6 +126,7 @@ for (const mode of ['peace', 'war', undefined] as const)
     // Seed 13 offers both one-time refits. Eleven recruits qualify for one
     // conversion each, while a shared roster of 22 qualifies for two.
     const { game, b, promote, tick, frame, company } = expedition(mode, 13)
+    withEscorts(game)
     const smithy = b.sites.findIndex(p => p.name === 'smithy')
     const wagon = b.sites.findIndex(p => p.name === 'wagon')
     const expected = mode ? 1 : 2
@@ -174,6 +176,7 @@ function clearWagon(mode?: Kingdoms) {
 // while the other commander watches from closer to the wagon.
 function rescue(mode: Kingdoms | undefined, claimant: Side) {
   const { game, b, j, frame, tick, i, site } = clearWagon(mode)
+  withEscorts(game)
   for (const seat of SIDES) game.asCaptain(seat, () => {
     j.founded = true
     Object.assign(game.heroes[0], { x: site.x, y: site.y + (seat === claimant ? -350 : 180) })
@@ -261,6 +264,7 @@ test('a guest clearing the wagon guards cannot earn participation for the rival 
 
 test('two wagon camps on opposite banks give each kingdom one family and one rider', () => {
   const { game, b, frame } = expedition('peace', 92)
+  withEscorts(game)
   const wagons = b.sites.flatMap((p, i) => p.name === 'wagon' ? [i] : [])
   assert.equal(wagons.length, 2)
   for (const seat of SIDES) game.asCaptain(seat, () => {

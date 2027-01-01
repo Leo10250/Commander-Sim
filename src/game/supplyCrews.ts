@@ -4,6 +4,7 @@ import { queuedUnits } from './buildCosts'
 import { tribute } from './charters'
 import { materials, priceAt, SQUARE_REACH, wares, type DispatchOrder, type Estate, type EstateNews, type Material, type SupplyCrew, type SupplyLoad, type SupplyPause, type Ware } from './estateRules'
 import type { FrontierTown, FrontierWagon } from './frontier'
+import { tradeEmbargoed } from './highwayRules'
 import { roadPoint } from './kingsRoad'
 import { landmarks, original, type Landmark } from './landscape'
 import { MID, dist2, facing, type Frame, type Vec } from './model'
@@ -124,9 +125,7 @@ export function supplyQuote(f:Frame,town:number,good:Ware,preview=0):SupplyQuote
   if(pending&&(stored+pending>=STORE_LIMIT||goal>stored&&stored+pending>=goal))return {blocked:'incoming'}
   const request=goal>stored?{goal,count:goal-stored-pending,...(queued>=goal?{queued:true as const}:{})}:undefined
   const data=b.teams[0].explored??'',towns=b.frontier!.towns
-  const captain=j.realms?.captain??(f.visiting?1:0)
-  const closed=(id:number)=>w.crown.embargo===id||w.princes.disputes?.some(d=>
-    d.town===id&&d.state==='war'&&d.until>f.tick&&d.captain===captain)
+  const closed=(id:number)=>w.crown.embargo===id||tradeEmbargoed(towns[id],w.princes,f.tick,j.realms?.captain)
   const friendly=(t:FrontierTown)=>!t.danger&&!t.orcs&&t.owner!==1&&!closed(t.id)&&
     (t.owner===0?o.offers.some(p=>p.town===t.id):exploredCell(data,t))&&
     !j.afterlife?.bells.some(q=>q.state==='black'&&dist2(q,t)<4)

@@ -1,6 +1,6 @@
 import { homeCart } from './mountainRoad'
 import { wildPlaces, type WildState } from './wilderness'
-import { atlas } from './atlas'
+import { atlas, onFieldResize, worldKey } from './atlas'
 import { SETTLEMENTS } from './kingdom'
 import { siteOutput } from './siteYield'
 import { lightWatchfires,watchfires } from './beacons'
@@ -11,9 +11,14 @@ import { CAMPS, FIELD, MID, dist2, foe, type Frame, type Side, type Unit, type V
 // Discovery belongs to each seat, including in the host's reconnect snapshots.
 // Live sight is rebuilt from positions. Only the explored bit needs persistence.
 export const CELL = 64
-export const COLS = Math.ceil(FIELD.width / CELL)
-export const ROWS = Math.ceil(FIELD.height / CELL)
-const N = COLS * ROWS
+export let COLS = Math.ceil(FIELD.width / CELL)
+export let ROWS = Math.ceil(FIELD.height / CELL)
+let N = COLS * ROWS
+onFieldResize(() => {
+  COLS = Math.ceil(FIELD.width / CELL)
+  ROWS = Math.ceil(FIELD.height / CELL)
+  N = COLS * ROWS
+})
 const digits = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 const index = (p:Vec) => p.x<0 || p.x>=FIELD.width || p.y<0 || p.y>=FIELD.height ? -1 :
   Math.floor(p.y/CELL)*COLS + Math.floor(p.x/CELL)
@@ -101,6 +106,10 @@ export class Survey {
   known(p:Vec){return !!this.chart[index(p)]}
   live(p:Vec){return this.chart[index(p)]===2}
   refresh(b:Basin,s:Side){
+    if(this.chart.length!==N){
+      this.chart=new Uint8Array(N)
+      this.encoded=''
+    }
     if(!s && b.realms && !b.game.visitingPartner)b.game.withPartner(()=>b.survey[0].refresh(b,0))
     const a=this.chart,t=b.teams[s]
     // The founders know the road to Ashwick. Mark the terrain as memory
@@ -140,7 +149,7 @@ export function tuskerReport(v:BasinView) {
 export function sight(f:Frame, s:Side): Uint8Array {
   let pair=views.get(f)
   if(!pair){pair={};views.set(f,pair)}
-  if(pair[s])return pair[s]!
+  if(pair[s]?.length===N)return pair[s]!
   const a=pair[s]=new Uint8Array(N)
   if(!f.basin || f.outcome!==null)return a.fill(2)
   const data=f.basin.teams[s].explored??''
@@ -202,7 +211,7 @@ function reports(a:Uint8Array,b:BasinView,s:Side,tick:number) {
 const projected = new WeakMap<BasinView, {seat:Side; cells:Uint8Array}>()
 export function targetSight(v:BasinView,s:Side) {
   const view=projected.get(v)
-  if(view)return (p:Vec)=>view.seat===s && view.cells[index(p)]===2
+  if(view)return (p:Vec)=>view.seat===s && view.cells.length===N && view.cells[index(p)]===2
   if(!('game' in v))return // Unprojected simulation snapshots.
   return liveSight(v as Basin,s)
 }
@@ -240,8 +249,11 @@ export class FieldIntel {
   project(f:Frame, s:Side){
     const b=f.basin
     if(!b||f.outcome!==null)return
-    if(b.worldSeed!==this.lastSeed || f.round!==this.round) {
-      this.lastSeed=b.worldSeed
+    // A classic save already stores its raw seed here. Keep those sightings
+    // when restoring it after an expanded campaign with the same seed.
+    const key=b.worldSeed===undefined?undefined:worldKey(b.worldSeed,b.borderlands)
+    if(key!==this.lastSeed || f.round!==this.round) {
+      this.lastSeed=key
       this.round=f.round
       this.wild=[]
       this.posts=[]

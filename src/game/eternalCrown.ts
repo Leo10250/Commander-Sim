@@ -3,6 +3,7 @@ import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { TYPES, type Mob } from './content'
 import { enemyKingdom, isSummon } from './kingdomCombat'
+import { cityHostiles } from './cityWatch'
 import { dist2, type Fighter, type Side, type Vec } from './model'
 import { healHero, maxHealth, maxStamina } from './vitals'
 import { ground } from './raids'
@@ -261,6 +262,7 @@ export class EternalCrown {
       if(killed)this.hero.kills++
     }
     for(const m of b.creatures)touch(m)
+    for(const m of cityHostiles(b,0))touch(m)
     b.game.army.nearby(w,175,touch,1)
     if(rival!==undefined){
       for(const m of this.dead.enemiesOf(b.game.seatId))touch(m)

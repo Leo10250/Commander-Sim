@@ -69,6 +69,7 @@ export class WorldClock {
 // Re-anchor the camera too, so the player never flies across the old map.
 export function continuousView(f: Frame, prior: Frame | undefined, side: Side) {
   if (!prior || prior.round !== f.round || prior.basin?.worldSeed !== f.basin?.worldSeed ||
+      prior.basin?.borderlands !== f.basin?.borderlands ||
       f.tick < prior.tick || f.tick - prior.tick > 18) return false
   const h = f.heroes[side], before = prior.heroes[side]
   const pass = f.basin?.journey?.pass, last = prior.basin?.journey?.pass

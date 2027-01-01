@@ -188,7 +188,7 @@ export class ForcePicker {
   update(f:Frame, field:number[], scope:Selection, selected:number[], total:number, order?:Order) {
     const journey = f.basin?.journey
     const summons=fieldSummons(journey?.banners)
-    const active = !!(journey?.opening && (journey.company || field.length || journey.banners?.posts.length || summons ||
+    const active = !!(journey?.opening && (journey.company?.length || field.length || journey.banners?.posts.some(p=>p.slots.length) || summons ||
       journey.standard?.companies?.some(c=>c.members.length)))
     if (active !== this.active) {
       this.active = active

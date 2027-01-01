@@ -20,7 +20,7 @@ import {
   isProject,
 } from './content'
 
-import { atlas, BANK, riverRoutes, crossingWidth, FROST, PIERS, configureWorld } from './atlas'
+import { atlas, BANK, riverRoutes, crossingWidth, FROST, PIERS, configureWorld, worldKey } from './atlas'
 import { obstaclesNear } from './landscape'
 import { onFootbridge } from './crossing'
 import { targetSight } from './vision'
@@ -50,15 +50,19 @@ export function townRecruitment(v: BasinView, s: Side) {
 // though both human rulers use the blue side of the battlefield.
 export function foreignPlot(v: BasinView, s: Side, site: number, slot?: number) {
   if (s) return false
+  if (site === AT_HOME) return !hasCamp(v, s)
   const realms = (v as import('./basin').Basin).realms
   if (realms) {
     const t = site >= 0 && v.frontier?.towns.find(t => t.site === site)
     if (t && !realms.held(t)) return true
+    const owner = !t && site >= 0 ? realms.siteOwner(site) : undefined
+    if (owner !== undefined && owner !== (v as import('./basin').Basin).game.seatId) return true
     const p = slot !== undefined && v.buildings[slot]
     return !!p && realms.buildingOwner(p) !== (v as import('./basin').Basin).game.seatId
   }
   const other = v.journey?.realms
-  return !!other && ((site >= 0 && other.otherTowns.some(i => v.frontier?.towns[i]?.site === site)) ||
+  return !!other && ((site >= 0 && (other.otherSites?.includes(site) ||
+    other.otherTowns.some(i => v.frontier?.towns[i]?.site === site))) ||
     (slot !== undefined && other.otherPosts.includes(slot)))
 }
 // Give the pledge and the council first refusal on F. A traveler may
@@ -318,8 +322,8 @@ export function contain(pos: Vec, world: Battlefield, side: number) {
   }
 }
 
-export function makeSites(seed: number, intro = false, crossing = false): Site[] {
-  configureWorld(seed)
+export function makeSites(seed: number, intro = false, crossing = false, borderlands = false): Site[] {
+  configureWorld(seed, atlas.key === worldKey(seed, borderlands) && atlas.expandedTowns, borderlands)
   const sites = atlas.sites.map(p => ({ ...p }))
   if (intro && !sites.some(site => site.name === 'wagon')) {
     for (const s of SIDES) {

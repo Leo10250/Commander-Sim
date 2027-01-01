@@ -6,14 +6,16 @@ import type { Culture, FrontierTown, FrontierWagon } from './frontier'
 import { advanceRaids } from './highway'
 import type { Dispute, RaidView } from './highwayRules'
 import { advanceWagon, placeWagon, roadLength, trunk } from './kingsRoad'
+import { stormStops } from './stormRules'
 import { MID, dist2, facing, type Side, type Vec } from './model'
-import { advanceDisputes } from './reprisals'
+import { advanceDisputes, isEmbargoed, routeEmbargoed } from './reprisals'
 import type { Find } from './treasures'
 import type { Good } from './wealth'
 import { raiderCamp, withdraw, type Raider } from './raiders'
 
 export type Merchant = FrontierWagon & {
   id:number; name:string; tier:0|1|2|3; purse:number; sales:number; guards:number[]
+  city?:number
   good?:Good; wait:number; contract?:number; robbed?:number; thief?:number; underFire?:number
   hiring?:boolean
   voyage?:number; origin?:number; domestic?:boolean; challenged?:boolean
@@ -43,6 +45,8 @@ type Journey = {
 const pos=(p:Vec)=>({x:p.x,y:p.y})
 const by=(p:Vec)=>(a:Vec,b:Vec)=>dist2(p,a)-dist2(p,b)
 const houses=['Darya','Kestrel','Miko','Jin','Laleh']
+const cityHouses={harbor:'Nerina',citadel:'Halvar'}
+export const MERCHANT_LIMIT=houses.length+Object.keys(cityHouses).length
 const keepsakes:Find[]=['fox','wasp','moth','drumling','wisp']
 export const harborName=['','Jetty','Lantern Wharf','Gold Meridian','City of Ten Thousand Flags']
 // A refused load may cross several towns before a sale. Protect the original
@@ -50,6 +54,12 @@ export const harborName=['','Jetty','Lantern Wharf','Gold Meridian','City of Ten
 export function foreignWagon(w:Merchant,towns:readonly FrontierTown[]){
   const source=towns[w.origin??w.from],from=towns[w.from]
   return !!source && !!from && !w.domestic && w.bannerSeat===undefined && from.owner!==0 && source.owner!==0
+}
+// A rejected sale keeps the original supplier and its political protection
+// across further legs. Once a city falls its ordinary banner rules apply.
+export function independentSupplier(w:Merchant,towns:readonly FrontierTown[]){
+  const town=towns[w.origin??w.from]
+  return town?.city&&town.owner===-1?town:undefined
 }
 export function tradingWagon(v:PrincesView,w:Merchant,relicMerchant?:number){
   return w.from!==w.to && w.kind==='trade' && w.load===1 && !!w.good && w.good!=='quiver' &&
@@ -88,7 +98,7 @@ export class Princes {
   dawn(){
     const r=trunk()
     if(!r)return
-    const starts=[r.from,r.to,...this.towns.filter(t=>t.id!==r.from&&t.id!==r.to&&t.id!==0&&!t.orcs&&
+    const starts=[r.from,r.to,...this.towns.filter(t=>t.id!==r.from&&t.id!==r.to&&t.id!==0&&!t.orcs&&!t.city&&
       this.destinations(t).some(dest=>!dest.orcs))
       .sort(by(this.hero)).map(t=>t.id)]
     for(let id=0;id<houses.length&&id<starts.length;id++){
@@ -98,6 +108,14 @@ export class Princes {
         tier:0,purse:0,sales:0,guards:[],wait:60+id*38})
       this.trips.push({paid:0,accompanied:0,origin:from,dangerUntil:0,robbers:[]})
       if(hiring)this.view.merchants[id].hiring=true
+    }
+    for(const town of this.towns){
+      if(!town.city||!this.destinations(town).length)continue
+      const id=this.view.merchants.length,from=town.id
+      if(id>=MERCHANT_LIMIT)break
+      this.view.merchants.push({...pos(town),id,name:cityHouses[town.city.kind],city:from,kind:'trade',
+        load:0,from,to:from,dir:0,tier:1,purse:1,sales:0,guards:[86],wait:2})
+      this.trips.push({paid:0,accompanied:0,origin:from,dangerUntil:0,robbers:[]})
     }
   }
   private open(t:FrontierTown){
@@ -165,7 +183,13 @@ export class Princes {
   }
   private depart(w:Merchant,t:Journey){
     const here=this.towns[w.to],r=trunk()!
-    const choices=this.destinations(here).filter(dest=>this.open(dest))
+    // An independent house takes local produce out, then physically
+    // returns for the next load. No restock on the road or free imports.
+    const home=w.city===undefined?undefined:this.towns[w.city]
+    const city=home?.city&&home.owner===-1?home:undefined
+    const returning=city&&city!==here
+    const choices=this.destinations(here).filter(dest=>this.open(dest)&&
+      (returning?dest===city:!routeEmbargoed(this.b,here,dest)))
     if(!choices.length){
       w.wait=this.tick+120
       if(w.contract!==undefined){
@@ -185,23 +209,27 @@ export class Princes {
       // River courier, foreign trader, guild supplier, city outfitter and
       // smuggler. The houses differ even when they read the same prices.
       const bid=[distant?7:0,dest.culture!==here.culture?2:0,dest.culture==='forge'?2:0,dest.rank,
-        dest.culture==='raider'?3:0][w.id]
+        dest.culture==='raider'?3:0][w.id]??0
       const charter=this.bourse.crown.view.charter===dest.id?3:0
       const best=Math.max(0,...available.map(g=>this.bourse.want(dest.id,g)))
       const safePassage=this.b.journey!.travelers.protects(dest.id)?3:0
       return charter+best+safePassage-risk-rivals-len/2300+bid+(dest.id===w.from?-1:0)
     }
     const dest=choices.sort((a,b)=>score(b)-score(a))[0]
-    if(!w.good&&this.open(here)){
+    if(!returning&&!w.good&&this.open(here)){
       // Rerouting a rejected load keeps the original stock and both players'
       // purchases. Only a new consignment reopens the till.
       delete w.traded
-      w.good=this.bourse.take(here.id,dest.id)
+      w.good=this.bourse.take(here.id,dest.id,city?this.bourse.view.stores[here.id].specialty:undefined)
       this.loadSpare(w,here.id,dest.id,w.good)
       t.origin=here.id
       delete w.challenged
       delete w.domestic
       delete w.bannerSeat
+    }
+    if(city&&!returning&&!w.good){
+      w.wait=this.tick+120
+      return
     }
     w.from=here.id
     w.to=dest.id
@@ -254,7 +282,7 @@ export class Princes {
     w.stopped=true
     w.wait=this.tick+165
     if(!w.good)return
-    if(!this.open(dest)){
+    if(!this.open(dest)||routeEmbargoed(this.b,this.towns[t.origin],dest)){
       // The company promised passage to this gate. The trader still
       // owns the cargo and must find a different buyer without them.
       if(this.b.journey?.opening)this.payEscort(w,t,3,true)
@@ -348,7 +376,7 @@ export class Princes {
       delete w.thief
     }
     if(t.thief&&!t.thief.body.hp)recover()
-    if(!t.robbers.length&&w.good&&!w.wait&&this.tick>=t.dangerUntil){
+    if(!t.robbers.length&&w.good&&!w.wait&&!w.storm&&this.tick>=t.dangerUntil){
       const camp=this.towns.find(q=>q.culture==='raider'&&q.id>1&&q.wild>=0&&q.id!==w.from&&dist2(w,q)<395**2)
       if(camp)this.hunt(w,t,camp)
     }
@@ -519,7 +547,8 @@ export class Princes {
     const b=this.b,h=this.hero,j=b.journey!,w=this.view.merchants[id]
     if(!h.hp||h.back||h.slot!==-1||j.dragon.mounted||j.walking.aboard||j.harvest.flight!==undefined||
       !w||w.wait||w.challenged||w.to!==town||!w.good||w.good!==cargo||dist2(w,h)>=156**2||
-      this.view.merchants.some(m=>m.contract!==undefined))return false
+      this.view.merchants.some(m=>m.contract!==undefined)||
+      [w.from,w.to,this.origin(w)].some(t=>isEmbargoed(b,t)))return false
     w.contract=this.tick
     this.trips[w.id].signer=b.game.seatId
     delete w.unguarded
@@ -540,6 +569,8 @@ export class Princes {
     const b=this.b,road=trunk()!
     if(this.tick%12===0)this.quays()
     for(const w of this.view.merchants){
+      if(!w.wait&&!w.hiring&&stormStops(b.event,w.from,w.to))w.storm=true
+      else if(w.storm)delete w.storm
       if(this.view.raids?.some(r=>r.merchant===w.id))continue
       const t=this.trips[w.id]
       // A later Winterglass handoff must always reopen the escort offer.
@@ -551,10 +582,10 @@ export class Princes {
         const gift=keepsakes[w.id],j=b.journey!
         w.quote={price:this.open(this.towns[w.to])?this.price(w.to,w.good):3,
           deed:b.deeds?.available('tradeRun',this.route(w)),
-          gift:!t.paid&&!j.treasures.claimed(gift)&&!j.relics.away(gift)?gift:undefined}
+          gift:gift&&!t.paid&&!j.treasures.claimed(gift)&&!j.relics.away(gift)?gift:undefined}
       }else delete w.quote
       if(waiting)continue
-      if(t.sortie!==undefined && this.tick>=t.sortie) {
+      if(!w.storm&&t.sortie!==undefined && this.tick>=t.sortie) {
         delete t.sortie
         // The ambush costs Redwake two of its own defenders. If they get
         // away with the fruit, the same wounded robbers return to camp.
@@ -566,7 +597,9 @@ export class Princes {
         this.robbery(w,t)
         // Let the pennant report the exact credit check, including party
         // protection. The renderer sees interpolated positions, not captives.
-        if(w.contract!==undefined){
+        // A storm never grants escort credit for standing beside an idle
+        // wagon. Existing combat still resolves and trading remains possible.
+        if(w.contract!==undefined&&!w.storm){
           w.unguarded=!this.protected(w)
           if(!w.unguarded)t.accompanied+=6
         }else delete w.unguarded
@@ -575,7 +608,7 @@ export class Princes {
         if(this.tick>=w.wait)this.depart(w,t)
         continue
       }
-      if(w.stopped)continue
+      if(w.stopped||w.storm)continue
       // The basin moves every other battle tick. Even a guild
       // caravan stays slower than a running escort.
       advanceWagon(w,(111+w.tier*12)/30,b.journey!.walking.breaches)

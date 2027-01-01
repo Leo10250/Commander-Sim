@@ -33,12 +33,15 @@ import {
   ALL_SITES,
   catalog,
   kingdomCatalog,
+  localMilitary,
   locate,
+  militaryName,
   own,
   upgrades,
   locations,
   localSite,
   occupied,
+  type Destination,
   type Row,
   type Tab,
 } from './worksList'
@@ -68,6 +71,7 @@ export type FieldCommand = Pick<Input, 'works' | 'dispatch' | 'discover'>
 type Task = FieldCommand | undefined
 type Mode = 'normal' | 'protect' | 'manage' | 'upgrade' | 'explore'
 type ConstructionDesk = { element: HTMLElement; leave: () => void }
+type TownReport = (frame: Frame, message: string, pending: boolean) => void
 const available = (n: number) => say('Upgrade', '升级') + ' ↑ ' + n
 const jobKey = (job: Task) => (job ? JSON.stringify(job) : '')
 const siteTag = (f: Frame, i: number) => siteName(f.basin!, i)
@@ -96,7 +100,8 @@ export class Office {
   planning?: (open: boolean) => void
   constructionDesk?: (site: number) => ConstructionDesk | undefined
   private desk?: ConstructionDesk
-  private destination?: { key: string; site: number }
+  private destination?: Destination
+  private townReport?: TownReport
   private box: HTMLElement
   private hub: HTMLElement
   private nodes = new Map<string, HTMLElement>()
@@ -154,10 +159,45 @@ export class Office {
   get embedded() {
     return !!this.desk
   }
+  // Both views of the construction desk use the same live or paused ticket.
+  // A direct local order keeps the city open without mounting the other view.
+  get deskOrder() {
+    return this.embedded || (this.issuing && !!this.townReport)
+  }
+  orderAtTown(id: number, reviewed: Row, report: TownReport) {
+    const f = this.f
+    if (!f || this.open) return
+    if (this.ticket) return report(f, say('Wait for the previous order.', '请等待上一条命令确认。'), false)
+    const town = f.basin!.frontier?.towns[id]
+    const current = town && localMilitary(f,town).find(r => r.site === reviewed.site && r.key === reviewed.key)
+    if (!current || current.existing !== reviewed.existing || jobKey(current.task) !== jobKey(reviewed.task))
+      return report(f, t('changedSite'), false)
+    if (!current.task) {
+      // Opening maintenance or the replacement preview spends nothing.
+      if (current.service) this.go(current.site, 'service', 'p' + current.existing)
+      else if (current.swap) {
+        this.go(current.site, 'build', current.key)
+        this.press('replace')
+      }
+      else report(f, current.button, false)
+      return
+    }
+    this.townReport = report
+    this.launch(current.task)
+    this.notifyTown()
+  }
+  private notifyTown() {
+    const report = this.townReport
+    if (!this.ticket) this.townReport = undefined
+    if (report && this.f) report(this.f, this.lastFeedback, !!this.ticket)
+  }
   kingdom(site?: number) {
     if (!this.f || this.open) return
     this.go(ALL_SITES, 'build')
-    if (site !== undefined && site >= 0) this.press('place/' + site)
+    if (site !== undefined && site >= 0 && own(this.f.basin!, this.s, site)) {
+      this.destination = { site, raised: this.f.basin!.sites[site].raisedAt ?? 0 }
+      this.draw()
+    }
   }
   get marker(): Vec | undefined {
     if (!this.open || !this.f) return
@@ -196,13 +236,14 @@ export class Office {
     const { site, action } = ticket.order
     const kind = WORKSHOPS.find(k => k === action)
     this.lastFeedback = result === 'working' && kind
-      ? join(siteTag(this.f, site), t(kind), t(result))
+      ? join(siteTag(this.f, site), militaryName(this.f.basin!, kind), t(result))
       : result === 'ok' ? say('Order received', '已收到命令') : t(result)
     this.feedbackUntil = this.f.tick + 145
     // The worker sent the updated snapshot before this receipt, on the
     // same paused tick. Refresh even though the usual six ticks haven't run.
     this.seenTick = -100
     this.update(this.f)
+    this.notifyTown()
   }
   private node(name: string) {
     let el = this.nodes.get(name)
@@ -432,7 +473,7 @@ export class Office {
         const options = this.current?.destinations
         if (options?.length) {
           const index = options.indexOf(this.current!.site)
-          this.press('place/' + options[(index + d + options.length) % options.length])
+          this.press('place/' + options[index < 0 ? (d > 0 ? 0 : options.length - 1) : (index + d + options.length) % options.length])
           return true
         }
         const all = [ALL_SITES, ...this.leftToRight]
@@ -505,9 +546,14 @@ export class Office {
     if (what === 'close') return void this.close()
     if (what === 'all' || what === 'reviewBack') return this.go(ALL_SITES)
     if (what === 'kingdom') return this.go(ALL_SITES, 'build')
-    if (what === 'local') return this.go(this.current?.site ?? localSite(f, s), 'build', this.subject)
+    if (what === 'local') {
+      const selected = this.current?.site ?? ALL_SITES
+      const local = selected === ALL_SITES ? localSite(f, s) : selected
+      const site = local === ALL_SITES ? locations(v,s).find(i => own(v,s,i)) : local
+      return this.go(site ?? ALL_SITES, site === undefined ? 'service' : 'build', this.subject)
+    }
     if (what === 'place' && this.current?.destinations?.includes(Number(key))) {
-      this.destination = { key: this.current.key, site: Number(key) }
+      this.destination = { site: Number(key), raised: v.sites[Number(key)]?.raisedAt ?? 0 }
       this.follow()
       this.shortcut = ''
       this.draw()
@@ -560,7 +606,6 @@ export class Office {
       if (!this.rows.some((r) => r.key === key)) return
       this.follow()
       this.confirm = this.shortcut = ''
-      if (this.destination) this.destination.key = key
       this.subject = key
       this.draw()
       const desc = this.node('work-details').firstElementChild
@@ -646,6 +691,7 @@ export class Office {
       this.close()
       this.last = undefined
       this.ticket = this.feedbackUntil = 0
+      this.townReport = undefined
       this.resume = false
     }
     // The minimap, context buttons and hotkeys all use this snapshot.
@@ -653,6 +699,8 @@ export class Office {
     this.hub.toggleAttribute('hidden', !canBuild(f.basin!, this.s))
     if (this.hub.hidden) {
       this.close()
+      this.townReport = undefined
+      this.ticket = 0
       this.f = undefined
       return
     }
@@ -664,6 +712,7 @@ export class Office {
       this.ticket = 0
       this.lastFeedback = result && result !== 'ok' ? t(result) : say('Order received', '已收到命令')
       this.feedbackUntil = f.tick + 145
+      this.notifyTown()
       if (this.open && !this.embedded) this.planning?.(true)
     } else if (!(this.open && this.planning) && this.seenTick <= f.tick && f.tick - this.seenTick < 6) return
     this.seenTick = f.tick
@@ -779,6 +828,7 @@ export class Office {
       if (expedition) return this.expedition()
       return this.management(support)
     }
+    if (kingdom && this.embedded) this.destination ??= { site: ALL_SITES, raised: 0 }
     const list = (this.rows = kingdom ? kingdomCatalog(f, s, this.destination) :
       canBuild ? catalog(f, s, i, this.tab, this.swap) : [])
     // An upgrade's preview becomes a live project at the same slot.
@@ -816,11 +866,12 @@ export class Office {
     if (ferry) this.ferry()
     else if (chosen) this.card(chosen)
     else {
-      const text = all ? say('Nothing needs work', '所有工作已完成') : say('No buildings here', '此处尚无建筑')
+      const text = kingdom ? say('Claim a military site to build here.', '占领有军用地块的据点后即可建造。') :
+        all ? say('Nothing needs work', '所有工作已完成') : say('No buildings here', '此处尚无建筑')
       this.detail(
         '<b>' + text + '</b> ' + art(all ? 'capital' : 'outpost', era, s),
         say('Choose a building', '选择建筑'),
-        true,
+        !kingdom,
         '',
         'tab/build',
       )
@@ -877,7 +928,7 @@ export class Office {
       actions.length = 0
       actions.push(place(say('Cancel', '取消'), 'back'))
     }
-    const title = join(all ? siteName(v, row.site) : row.category, row.title)
+    const title = join(all && !row.chooseSite ? siteName(v, row.site) : row.category, row.title)
     const progress = active ? Math.round(100 * (active.work ?? active.progress)) : 0
     const time =
       row.duration && row.point
@@ -890,7 +941,7 @@ export class Office {
             )
           : ''
     const header = this.confirm
-      ? say('Permanently remove ', '永久拆除') + t(v.buildings[this.swap].kind)
+      ? say('Permanently remove ', '永久拆除') + militaryName(v, v.buildings[this.swap].kind)
       : title
     const desc =
       `<strong>${header}</strong>` +

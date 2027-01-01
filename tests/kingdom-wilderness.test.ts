@@ -6,6 +6,7 @@ import { defaultPlan } from '../src/game/content'
 import type { Kingdoms, Side, Vec } from '../src/game/model'
 import { localStarfall, wildPlaces, type WildPlace } from '../src/game/wilderness'
 import { pack, unpackExpedition } from '../src/game/wire'
+import { withEscorts } from './fieldParty'
 
 function scene(kind:WildPlace['kind'], kingdoms:Kingdoms='peace') {
   const game = new Battle(40,1,{
@@ -30,7 +31,8 @@ function scene(kind:WildPlace['kind'], kingdoms:Kingdoms='peace') {
 
 for(const mode of ['peace','war'] as const){
   test(mode+' · only the claimant and their troops heal at the spring',()=>{
-    const {host,guest,move,rank,hold,realms,i}=scene('spring',mode)
+    const {game,host,guest,move,rank,hold,realms,i}=scene('spring',mode)
+    withEscorts(game)
     move(guest,40)
     hold(15)
     move(host)
@@ -46,6 +48,7 @@ for(const mode of ['peace','war'] as const){
 
   test(mode+' · a distant company secures relic, drake and starfall for its ruler',()=>{
     const {game,b,i,frontier,realms,host,guest,move,rank,hold}=scene('caldera',mode)
+    withEscorts(game)
     move(rank(1))
     move(host,185)
     move(guest,340)
@@ -82,6 +85,7 @@ test('claiming a deserted den starts fresh and teaches just the new owner',()=>{
 
 test('an AI stockade captured by a detached company credits only its own kingdom',()=>{
   const {b,i,realms,host,guest,move,rank,hold}=scene('stockade')
+  withEscorts(b.game)
   const town = b.frontier!.towns.find(t=>t.wild===i)!
   town.owner=b.wilderness[i].owner=1
   move(host,240)

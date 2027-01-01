@@ -10,6 +10,8 @@ import { SEAL_RADIUS, SEAL_SECONDS, SEAL_STEPS } from './stormRules'
 import { MAX_HALF_SPAN, contact, edgeOf, flatDistance, intersects, solid } from './rampart'
 import type { Basin } from './basin'
 import type { Infantry } from './army'
+import { cityGuardCount, hostileGuard } from './cityWatch'
+import { kingdomOf } from './kingdomCombat'
 import { FIELD, MID, SIDES, dist2, facing, sign, type Fighter, type Side, type Vec } from './model'
 import {
   TYPES,
@@ -97,7 +99,7 @@ export class Encounters {
   private get threat() {
     return threatSize(this.b.game, this.b.event)
   }
-  private create(kind: Creature, p: Vec, approach: Side, site = -1, lane = 0, guard?: WildGuard) {
+  private create(kind: Creature, p: Vec, approach: Side, site = -1, lane = 0, guard?: WildGuard, roster=this.b.creatures) {
     const hp = vitality(kind, this.threat, this.b.event?.stage ?? 0, site >= 0)
     const m: Mob = {
       x: p.x,
@@ -111,7 +113,7 @@ export class Encounters {
       hit: 0,
       mark: -1,
     }
-    this.b.creatures.push(m)
+    roster.push(m)
     const memory: Memory = {
       home: { x: p.x, y: p.y },
       approach,
@@ -144,6 +146,12 @@ export class Encounters {
   roamer(kind: Creature, p: Vec, hp: number) {
     const m = this.create(kind, p, p.x < MID.x ? 0 : 1, TRAVELLER)
     m.hp = m.max = hp
+    return m
+  }
+  cityGuard(town:number,p:Vec,hp:number){
+    const m=this.create('guard',p,p.x<MID.x?0:1,TRAVELLER,0,undefined,this.b.cityGuards??=[])
+    m.cityGuard=town
+    m.hp=m.max=hp
     return m
   }
   retireRoamer(m: Mob) {
@@ -215,7 +223,7 @@ export class Encounters {
   }
   // Duels between independent factions never award either army a kill.
   clash(m: Mob, amount: number, source?:Vec) {
-    if (!m.hp) return
+    if (!m.hp || m.cityGuard!==undefined) return
     if(m.hybrid&&this.b.journey)amount=this.b.journey.guilds.damage(m,amount,false)
     if(m.divinity&&this.b.journey)amount=this.b.journey.gods.damage(m,amount,source??m,false)
     if(m.hardware&&this.b.journey){
@@ -596,6 +604,7 @@ export class Encounters {
   damage(m: Mob, amount: number, s: Side, interrupt = false, hero = false, soldier?: Infantry, personal=true, projectile=false, origin?:Vec): boolean {
     if (!m.hp) return false
     const game=this.b.game
+    if(m.cityGuard!==undefined&&!hostileGuard(this.b,m,s,soldier?.captain??kingdomOf(this.b,origin)??game.actingCaptain))return false
     if (!s && game.partner && soldier && (soldier.captain??0)!==game.seatId)
       return game.asCaptain(soldier.captain??0,()=>this.damage(m,amount,s,interrupt,hero,soldier,personal,projectile,origin))
     const b = this.b,
@@ -658,6 +667,10 @@ export class Encounters {
         this.rescue(m.id, s, soldier,personal)
     }
     if (m.hp) return false
+    if(m.cityGuard!==undefined){
+      const t=b.frontier!.towns[m.cityGuard]
+      if(t.city)t.city.guards=cityGuardCount(b,t)
+    }
     if (!s && hero && !soldier && personal && m.kind !== 'zombie') b.deeds?.vanquish('mob', m.id)
     b.journey?.nations?.rush.fall(m)
     const kind = m.kind
@@ -1247,6 +1260,17 @@ export class Encounters {
     this.frontier.advance(b, (kind, p, guard) =>
       this.create(kind, p, p.x < MID.x ? 0 : 1, b.sites.length + guard.place, 0, guard))
     for (const m of b.creatures) if (m.hp) this.act(m)
+    if(b.cityGuards){
+      for(const m of b.cityGuards){
+        if(m.hp)this.act(m)
+        else{
+          if(!this.state.get(m)?.returning)b.journey?.unliving?.death(m)
+          this.state.delete(m)
+          b.fight.stop(m)
+        }
+      }
+      if(b.cityGuards.some(m=>!m.hp))b.cityGuards=b.cityGuards.filter(m=>m.hp)
+    }
     if (this.outbreak.size) this.spaceTide()
     for (const m of b.creatures)
       if (!m.hp) {

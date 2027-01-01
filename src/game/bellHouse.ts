@@ -74,7 +74,8 @@ export class BellHouses{
     return this.j.walking.breaches.some(g=>g.y===h.bridge)
   }
   private depart(h:BellHouse,p:Patient,watch?:Watch){
-    const kind=this.service()
+    const g=this.b.game,owner='life' in p?g.ownerOf(p):p.captain??0
+    const kind=this.b.realms?g.asCaptain(owner,()=>this.service()):this.service()
     if(kind!=='ember'&&(p.x<=MID.x+28&&this.broken(h)||this.b.navigation.separated(h,p,0)))return
     h.stores--
     h.lit=this.now
@@ -95,12 +96,13 @@ export class BellHouses{
       !!u.hp&&!u.away&&!u.captive&&!u.recovering&&!machine(u.kind)&&this.b.game.armyLeader(0,u).slot!==u.slot&&dist2(w,u)<560**2
   }
   private listen(h:BellHouse){
-    if(!this.j.founded||h.hostile||!h.stores||h.stage===1||h.lit!==undefined&&this.now-h.lit<360)return
+    if(!this.b.realms&&!this.j.founded||h.hostile||!h.stores||h.stage===1||h.lit!==undefined&&this.now-h.lit<360)return
     // The families remember the rescue. A critical wound brings them
     // out for either captain, even if both horns were spent elsewhere.
     if(h.sheltered){
       const wounded=this.b.game.fighters
-        .filter(u=>!u.side&&u.hp&&!u.back&&u.slot===-1&&u.hp<=maxHealth(u)*.35&&dist2(h,u)<540**2)
+        .filter(u=>!u.side&&u.hp&&!u.back&&!u.away&&u.slot===-1&&u.hp<=maxHealth(u)*.35&&dist2(h,u)<540**2&&
+          (!this.b.realms||this.b.realms.founded(this.b.game.ownerOf(u))))
         .sort((a,c)=>a.hp-c.hp||dist2(h,a)-dist2(h,c))
       for(const u of wounded){
         this.depart(h,u)
@@ -109,6 +111,7 @@ export class BellHouses{
     }
     const w=this.j.patrol.view.watch
     if(!w||w.y!==h.bridge||w.ended!==undefined)return
+    if(this.b.realms&&!this.b.realms.founded(w.owner??this.b.units(0)[w.captain].captain??0))return
     const patient=this.b.units(0).filter(p=>this.posted(h,w,p)&&p.hp<max(p)*.8)
       .sort((a,c)=>a.hp/max(a)-c.hp/max(c))[0]
     if(patient)this.depart(h,patient,w)
@@ -152,8 +155,8 @@ export class BellHouses{
       healed+=hp
       if(e.watch&&'group' in p&&j.patrol.onDuty(p,h.bridge)===e.watch)watchHelped=true
     }
-    for(const hero of b.game.fighters)if(!hero.side&&hero.hp&&!hero.back&&hero.slot===-1)help(hero)
-    for(const u of b.units(0))if(u.hp&&!u.captive&&!u.recovering&&this.hero.slot!==u.slot&&!machine(u.kind))help(u)
+    for(const hero of b.game.fighters)if(!hero.side&&hero.hp&&!hero.back&&!hero.away&&hero.slot===-1)help(hero)
+    for(const u of b.units(0))if(u.hp&&!u.away&&!u.captive&&!u.recovering&&b.game.armyLeader(0,u).slot!==u.slot&&!machine(u.kind))help(u)
     e.used=true
     h.aid={...point(r),at:this.now,kind:r.kind,healed,watch:!!e.watch,fromFamilies:e.fromFamilies,radius}
     j.stand.emit('mend',e.patient,r,r,0,44,20,radius,0)

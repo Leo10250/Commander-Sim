@@ -22,7 +22,7 @@
 .town-desk .build-schedule:has([data-queue=toggle][aria-expanded=true]) .queue-details {
   display:grid;grid-template-columns:minmax(0,1fr);gap:.6em;padding:.7em .8em
 }
-#field-orders #road-modal .town-desk article:has([data-queue=toggle][aria-expanded=true])>:is(.town-plans,.town-preview),
+#field-orders #road-modal .town-desk article:has([data-queue=toggle][aria-expanded=true])>:is(.town-plans,.town-preview,.local-group,.local-army),
 #field-orders #road-modal .town-desk:has([data-queue=toggle][aria-expanded=true])>footer {display:none}
 .town-desk .queue-row {border-top:1px solid #ffffff1c;padding-top:.34em}
 .town-desk .queue-row:first-child {border:0;padding-top:0}

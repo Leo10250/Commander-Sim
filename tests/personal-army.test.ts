@@ -10,10 +10,52 @@ import { disband, membersOf, sendSquad } from '../src/game/squads'
 import { deployTrial } from '../src/game/warTrial'
 import { fieldForce } from '../src/game/fieldRoles'
 import { pack, unpackExpedition } from '../src/game/wire'
+import { withEscorts } from './fieldParty'
+
+for(const kingdoms of [undefined,'peace','war'] as const)
+  test((kingdoms??'shared')+' · both captains start alone and the guest can recruit first',()=>{
+    const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,kingdoms,
+      plans:[defaultPlan(),defaultPlan()]},true)
+    const b=g.basin!,j=b.journey!,roster=()=>b.units(0).filter(u=>u.hp)
+    const frame=(id:Side)=>g.asCaptain(id,()=>unpackExpedition(pack(g)))
+    const march=(id:Side,slot:number)=>g.asCaptain(id,()=>{
+      const h=g.heroes[0]
+      return sendFieldOrder(b,0,[slot],{mission:'guard',site:-1,post:-1,x:h.x+240,y:h.y})
+    })
+    assert.equal(roster().length,0)
+    for(let tick=0;tick<6;tick++)g.advance()
+    for(const id of SIDES){
+      const f=frame(id),v=f.basin!.journey!
+      assert.equal(v.followers,0)
+      assert.deepEqual(v.company,[])
+      assert.deepEqual(v.partnerCompany,[])
+      assert.deepEqual(fieldForce(f),[])
+      assert.equal(march(id,0),'empty')
+    }
+    // The issuing player owns a recruit, even at the other captain's feet.
+    assert.ok(g.asCaptain(1,()=>j.join(g.captain(0),'shield')))
+    assert.equal(roster().length,1)
+    const [guest]=roster()
+    assert.equal(guest.captain,1)
+    assert.deepEqual(fieldForce(frame(1)),[guest.slot])
+    assert.deepEqual(fieldForce(frame(0)),[])
+    assert.equal(frame(0).basin!.journey!.followers,0)
+    assert.equal(march(0,guest.slot),'empty')
+    assert.equal(march(1,guest.slot),1)
+    assert.ok(g.asCaptain(0,()=>j.join(g.captain(1),'archer')))
+    assert.equal(roster().length,2)
+    const host=roster().find(u=>u.captain===0)!
+    assert.equal(host.kind,'archer')
+    assert.equal(march(1,host.slot),'empty')
+    assert.equal(march(0,host.slot),1)
+    assert.equal(guest.group,1)
+    assert.notEqual(b.squadsFor(host)[0],b.squadsFor(guest)[0])
+    for(const id of SIDES)assert.equal(frame(id).basin!.journey!.followers,1)
+  })
 
 function expedition() {
-  const g=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,
-    plans:[defaultPlan(),defaultPlan()]},true)
+  const g=withEscorts(new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,
+    plans:[defaultPlan(),defaultPlan()]},true))
   const b=g.basin!, j=b.journey!, army=j.banners!, units=b.units(0)
   const step=(n:number)=>{for(let i=0;i<n;i++)g.advance()}
   const own=(id:Side)=>units.filter(u=>u.hp&&u.captain===id)

@@ -16,7 +16,7 @@ export type VigilReport={
   sent:number;left:number;foes:number;keeper?:boolean;assisted?:boolean;fallen?:boolean
 }
 export type RoadVigil=Vec&Soldier&{
-  town:number;name:string;kind:Kind;deed:'pass'|'banner';kills:number
+  town:number;name:string;kind:Kind;deed:'pass'|'banner';kills:number;owner?:Side
   phase:'offer'|'march'|'battle'|'held'|'lost';order?:Choice
   available:number;reason?:'busy'|'few'|'squad'
   sent:number;left:number;startFoes:number;foes:number
@@ -68,7 +68,7 @@ function survivors(b:Basin,side:Side,d:Detachment){
 export function freeForRoad(b:Basin,u:Infantry,allowEngine=false){
   if(!u.side&&b.game.partner&&u.captain!==b.game.seatId)return false
   const team=b.teams[u.side]
-  return u.hp>0&&!u.group&&!u.duty&&!u.captive&&!u.recovering&&!TYPES[u.kind].major&&
+  return u.hp>0&&!u.away&&!u.group&&!u.duty&&!u.captive&&!u.recovering&&!TYPES[u.kind].major&&
     (allowEngine||!machine(u.kind))&&!TYPES[u.kind].air&&u.slot!==team.crew&&u.slot!==team.assetSlot
 }
 
@@ -93,25 +93,50 @@ function muster(b:Basin,v:RoadVigil){
   return group
 }
 
-// One raid after a completed round trip. Muster on the enemy's side of
-// the map and march the whole distance, using the rival's recon slot.
-function begin(b:Basin,s:MountainPass){
-  const r=s.road!,flag=b.journey!.legion.view,team=b.teams[1]
-  if(!r.trips||r.phase!=='rest'||r.progress<12*60||r.stopped||!flag||flag.captain<0||
-    team.squads[1]&&!team.squads[1].scout||b.game.exposed[1])return
+export function ownsVigil(b:Basin,v:RoadVigil){
+  return !b.game.partner||(v.owner??b.units(0)[v.slot]?.captain??0)===b.game.seatId
+}
+
+function volunteer(b:Basin,s:MountainPass){
+  const flag=b.journey!.legion.view
+  if(!flag||flag.captain<0)return
   const u=b.units(0)[flag.captain]
-  if(!u?.hp)return
+  if(!u?.hp||u.away||b.game.partner&&(u.captain??0)!==b.game.seatId)return
   const old=s.log?.veteran
   // Old campaign saves recorded a name before they recorded roster IDs.
   const pass=old?.name===flag.name&&(old.serial===undefined||old.serial===u.serial&&old.slot===u.slot)
+  return {u,name:flag.name,veteran:pass?old:undefined}
+}
+
+// The pass survivor gets first refusal. If both officers have the same
+// claim, ask the ruler who commissioned the wagon. There is only one raid.
+function begin(b:Basin,s:MountainPass){
+  const r=s.road!,team=b.teams[1],g=b.game
+  if(!r.trips||r.phase!=='rest'||r.progress<12*60||r.stopped||
+    team.squads[1]&&!team.squads[1].scout||g.exposed[1])return
+  const local=volunteer(b,s)
+  if(g.partner&&!b.realms){
+    const other=g.withPartner(()=>volunteer(b,b.journey!.pass!))
+    if(other&&(!local||other.veteran&&!local.veteran||
+      !!other.veteran===!!local.veteran&&r.bannerSeat===other.u.captain))
+      return g.withPartner(()=>launch(b,b.journey!.pass!,other))
+  }
+  if(local)launch(b,s,local)
+}
+
+// Muster on the enemy's side of the map and march the whole distance,
+// using the rival's recon slot.
+function launch(b:Basin,s:MountainPass,officer:NonNullable<ReturnType<typeof volunteer>>){
+  const {u,name,veteran}=officer,r=s.road!,team=b.teams[1]
   const site=ground(b,xy(roadPoint(r.path,Math.min(320,r.length*.35))))
   const rivals=b.units(1).filter(m=>freeForRoad(b,m)&&!rivalStation(b,m)&&TYPES[m.kind].attack!=='heal')
     .sort((a,c)=>dist2(a,site)-dist2(c,site)).slice(0,16)
   if(rivals.length<6)return
   if(team.squads[1])disband(b,1,2)
   const raid=sendDetachment(b,1,2,rivals,site)
-  const v:RoadVigil={...site,...identity(u),name:flag.name,kind:u.kind,town:r.town,
-    deed:pass?'pass':'banner',kills:pass?old.kills:0,phase:'offer',available:0,
+  const v:RoadVigil={...site,...identity(u),name,kind:u.kind,town:r.town,
+    ...(b.game.partner&&{owner:b.game.seatId}),
+    deed:veteran?'pass':'banner',kills:veteran?.kills??0,phase:'offer',available:0,
     sent:0,left:0,startFoes:rivals.length,foes:rivals.length,point:xy(u),
     column:center(rivals,site),raid,occupied:0,elapsed:0}
   muster(b,v)
@@ -124,7 +149,7 @@ function begin(b:Basin,s:MountainPass){
 }
 
 export function decideVigil(b:Basin,v:RoadVigil,order:Choice){
-  if(v.phase!=='offer')return false
+  if(v.phase!=='offer'||!ownsVigil(b,v))return false
   if(order==='delegate'){
     const group=muster(b,v)
     if(v.reason)return false
@@ -197,6 +222,11 @@ export function advanceVigil(b:Basin,s:MountainPass){
   const captain=b.units(0)[v.slot]
   v.point=alive(captain,v)?xy(captain):undefined
   if(v.phase==='held'||v.cleared!==undefined)return
+  if(!ownsVigil(b,v))return b.game.withPartner(()=>advanceWatch(b,v,captain))
+  advanceWatch(b,v,captain)
+}
+
+function advanceWatch(b:Basin,v:RoadVigil,captain:Infantry){
   if(v.phase!=='lost'&&!v.point)v.fallen=true
   const h=b.game.heroes[0]
   if(v.phase==='offer'){
@@ -211,14 +241,15 @@ export function advanceVigil(b:Basin,s:MountainPass){
     else v.left=survivors(b,0,v.watch).length
   }
   const engaged=rivals.some(u=>u.hurt>0||u.swing>0)
-  if(v.phase!=='lost'&&h.hp&&(engaged||v.contact)&&rivals.some(u=>dist2(u,h)<440**2))v.assisted=true
+  const heroes=b.game.partner&&!b.realms?[h,b.game.partner]:[h]
+  if(v.phase!=='lost'&&(engaged||v.contact)&&heroes.some(p=>p.hp&&!p.away&&rivals.some(u=>dist2(u,p)<440**2)))v.assisted=true
   if(v.foes<=Math.floor(v.startFoes*.2))return lift(b,v)
   v.column=center(rivals,v)
   if(v.phase==='lost')return
   v.elapsed+=vigilInterval
   const onRoad=rivals.some(u=>dist2(u,v)<170**2)
   if(v.phase==='march'&&(onRoad||engaged&&v.contact))v.phase='battle'
-  const defended=h.hp&&dist2(h,v)<310**2||!!b.game.army.closest(0,v,310)
+  const defended=heroes.some(p=>p.hp&&!p.away&&dist2(p,v)<310**2)||!!b.game.army.closest(0,v,310)
   // Occupation requires bodies on the road and time without opposition.
   // Delays while the player is in the pass cannot resolve a frozen battle.
   v.occupied=onRoad&&!defended&&!engaged?v.occupied+vigilInterval:0

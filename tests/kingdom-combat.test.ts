@@ -5,12 +5,13 @@ import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { castLegend, tickLegend } from '../src/game/legendCombat'
 import { foe, SIDES, type Side } from '../src/game/model'
+import { withEscorts } from './fieldParty'
 
 function encounter(kingdoms?: 'peace' | 'war') {
-  const game = new Battle(40, 1, {
+  const game = withEscorts(new Battle(40, 1, {
     seed: 351, growth: true, adventure: true, opening: true, expedition: true, kingdoms,
     plans: [defaultPlan(), defaultPlan()],
-  }, true)
+  }, true))
   const b = game.basin!
   const { x, y } = game.captain(0)
   const guards = (id: Side) => b.units(0).filter(u => u.hp && u.captain === id)

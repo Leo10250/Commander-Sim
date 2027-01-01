@@ -11,9 +11,9 @@ async function checkpoint(p:Page,setup:string){
     const ready=/trialStep\s*=\s*(?:void 0|undefined);/
     expect(source).toMatch(start)
     expect(source).toMatch(ready)
-    await route.fulfill({response,body:source
+    await route.fulfill({response,body:"import { withEscorts } from '/tests/fieldParty.ts'\n"+source
       .replace(start,'msg.scenario.seed=351; $&')
-      .replace(ready,`$& {const b=battle.basin,h=battle.heroes[0]; ${setup}}`)})
+      .replace(ready,`$& {withEscorts(battle); const b=battle.basin,h=battle.heroes[0]; ${setup}}`)})
   })
 }
 

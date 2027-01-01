@@ -7,18 +7,36 @@ import { SIDES, type Fighter, type Frame } from '../src/game/model'
 import { pack, unpackExpedition } from '../src/game/wire'
 import { colors, type Brush } from '../src/view/art'
 import { basinAtlas } from '../src/view/basinArt'
-import { soldierDye } from '../src/view/companyArt'
+import { companyMark, soldierDye } from '../src/view/companyArt'
 import { saddle } from '../src/view/dragonNest'
 import { commanderPointer, commanderRing } from '../src/view/fieldMarks'
 import { dragon } from '../src/view/greatDragon'
 import { partnerMark } from '../src/view/partnerArt'
 import { localSeat, partnerSeat, playerColor } from '../src/view/playerColors'
 import { deadFigure } from '../src/view/unlivingFigures'
+import { withEscorts } from './fieldParty'
+
+test('company symbols remain distinct by silhouette without any health-like strip',()=>{
+  const profile=(seat:0|1)=>{
+    const pixels=new Set<string>()
+    const g={fillStyle:'',fillRect(x:number,y:number,w:number,h:number){
+      for(let i=x;i<x+w;i++)for(let j=y;j<y+h;j++)pixels.add(i+','+j)
+    }}
+    companyMark(g as unknown as Brush,seat)
+    const rows=Array.from({length:8},(_,y)=>[...pixels].filter(s=>s.endsWith(','+y)).length)
+    assert.ok(Math.max(...rows)<=9)
+    return rows
+  }
+  const diamond=profile(0),pennant=profile(1)
+  assert.ok(diamond[1]<diamond[4]&&diamond[4]>diamond[7])
+  assert.ok(pennant[1]>pennant[4]&&pennant[4]>pennant[7])
+})
 
 for (const kingdoms of [undefined,'peace','war'] as const) {
   test((kingdoms??'shared')+' · both clients render each company in its server seat colour',()=>{
     const game=new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,
       plans:[defaultPlan(),defaultPlan()],kingdoms},true)
+    withEscorts(game)
     const troops=game.basin!.units(0).filter(u=>u.hp)
     assert.ok(SIDES.every(s=>troops.some(u=>u.captain===s)))
     for(const viewer of SIDES){

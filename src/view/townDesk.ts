@@ -1,9 +1,11 @@
 import { buildSchedule, queueAction } from './buildQueueDesk'
-import { constructionHeader } from './construction'
+import { constructionHeader, facilities, militaryDetails, militarySection } from './construction'
+import { localMilitary, type Row } from './worksList'
+import type { Office } from './office'
 import type { BuildItem } from '../game/buildQueue'
 import { guideButton, materialGuide, type MaterialGuide } from './materialGuide'
 import { crewButton, crewSummary, dispatchAction } from './supplyCrewDesk'
-import { supplyRows, townTradeSummary, tradeHeader, tradeTraffic } from './marketLedger'
+import { reserved, supplyRows, townTradeSummary, tradeHeader, tradeTraffic } from './marketLedger'
 import './marketLedger.css'
 import './workshopCompare.css'
 import { familyPlans, familyTowns, peopleKey, residentOffer } from './peopleDesk'
@@ -20,7 +22,7 @@ import type { FieldAction } from './fieldActions'
 import { homeland, projectArt } from './estateArt'
 import { farmCost, options, specs, volume, type Pack, type Price, type Improvement, type Upgrade, type Ware } from '../game/estateRules'
 import { benefit, upgradeName } from './estateText'
-import { farmPlans, improvement, levelTag, marketTown, supplyPlans } from './estatePlans'
+import { bagAt, farmPlans, improvement, levelTag, marketTown, supplyPlans } from './estatePlans'
 import { compareTraining, controlsWorkshop, trainingComparison, trainingGrid } from './workshopTraining'
 import { townName, townOwner, townRank } from './frontierText'
 import { icon } from './icons'
@@ -58,7 +60,9 @@ function delivery(f:Frame,town:number,cargo:Good):Pick<Plan,'action'|'info'>{
 
 export function buildPlan(f:Frame,o:TownOffer):Plan{
   const {kind,site,town,cost,project,reason}=o
-  const label=building(kind), name=cost?goodName(cost):''
+  const label=f.basin!.journey!.founded && kind==='tower'?say('Town Watchtower','城镇箭塔'):
+    f.basin!.journey!.founded && kind==='barracks'?say('Guard Barracks','守城兵营'):building(kind)
+  const name=cost?goodName(cost):''
   const time=o.seconds+say('s','秒')
   const plan:Plan={art:projectArt(kind,project?.level,homeland(f)),label,site,description:purpose(kind,!cost&&!project),
     status:cost?name+' ×1 · '+time:say('Town funded · ','城镇出资 · ')+time,info:''}
@@ -86,7 +90,7 @@ export function buildPlan(f:Frame,o:TownOffer):Plan{
     if(reason==='site')plan.site=undefined
     if(reason==='reserved')plan.need=cost as Ware
   }else{
-    plan.info=cost?(o.carried&&(!o.stock||f.basin!.journey!.wealth!.crown.gate?.town===town)?
+    plan.info=cost?(o.carried&&(!o.stock||reserved(f,town,cost))&&!f.basin!.journey!.opening!.queue?.towns[town]?.items.length?
       say('Use ','使用行囊里的')+name+say(' from your pack.','。'):''):say('Prepare for a counterattack.','建成后准备迎敌。')
     plan.action={id:kind,label:say('Build ','建造')+label,message:{type:'commission',town,kind,round:f.round,cost,site:{x:site.x,y:site.y}}}
   }
@@ -130,7 +134,11 @@ export class TownDesk {
   private header=''
   private focusWare?:Ware
   private focusPrice?:Price
-  constructor(private host:HTMLElement,private f:Frame,private done:(action?:FieldAction)=>void,town?:number,workshop:TownPage=false,focus?:number|Ware){
+  private military:Row[]=[]
+  private militaryKey?:string
+  private militaryNote?:{town:number;key:string;message:string;pending:boolean;until:number}
+  constructor(private host:HTMLElement,private f:Frame,private done:(action?:FieldAction)=>void,town?:number,workshop:TownPage=false,focus?:number|Ware,
+    private army?:Pick<Office,'orderAtTown'|'embedded'>){
     const b=f.basin!,o=b.journey!.opening!,h=f.heroes[0]
     this.towns=b.frontier!.towns.filter(t=>o.offers.some(x=>x.town===t.id))
       .sort((a,b)=>dist2(a,h)-dist2(b,h))
@@ -156,10 +164,10 @@ export class TownDesk {
       if(index>0)this.pick(index)
     }
   }
-  refresh(f:Frame){
+  refresh(f:Frame,force=false){
     // Live co-op updates can rebuild the whole page between pointerdown and
     // click. Let the press finish on its original button and quote.
-    if(f.partner&&this.host.querySelector('button:active'))return
+    if(!force&&f.partner&&this.host.querySelector('button:active'))return
     if(this.visiting){
       const id=this.towns[this.index]?.id
       if(id===undefined||!canMeet(f,f.basin!.frontier!.towns[id]))return this.done()
@@ -193,20 +201,27 @@ export class TownDesk {
     const t=this.towns[this.index]
     if(!t||!['build','farm'].includes(this.page))return
     const before=this.f.basin!.journey!.opening!,after=f.basin!.journey!.opening!
+    if(!after.offers.some(a=>a.town===t.id))return this.done()
     const pending=this.pending
     const rejected=pending&&(f.basin!.journey!.reports?.some(e=>e.id>pending.report&&e.kind==='changed')||
       f.tick-pending.tick>180)
     const received=pending&&(after.queue?.towns[pending.town]?.revision??0)!==pending.revision
     if(received||rejected)this.pending=undefined
-    const changed=before.queue?.towns[t.id]?.revision!==after.queue?.towns[t.id]?.revision||
+    const changed=force||before.queue?.towns[t.id]?.revision!==after.queue?.towns[t.id]?.revision||
+      before.offers.length!==after.offers.length||
+      this.f.basin!.buildings.length!==f.basin!.buildings.length||
+      this.f.basin!.sites[t.site]?.raisedAt!==f.basin!.sites[t.site]?.raisedAt||
+      this.f.basin!.teams[0].available!==f.basin!.teams[0].available||
       before.works.length!==after.works.length||before.estate?.serial!==after.estate?.serial
     if(!changed&&!received&&!rejected&&(!f.partner||Math.floor(this.f.tick/60)===Math.floor(f.tick/60)))return
-    if(!after.offers.some(a=>a.town===t.id))return this.done()
     const pane=this.host.querySelector('article')!,offset=pane.scrollTop
     const side=this.host.querySelector('aside')!,left=side.scrollLeft,top=side.scrollTop
     const expanded=this.queueOpen
     this.f=f
-    this.towns=this.towns.map(a=>f.basin!.frontier!.towns[a.id])
+    const towns=f.basin!.frontier!.towns,shop=marketTown(f)
+    this.towns=this.towns.map(a=>towns[a.id]).filter(a=>a===shop||after.offers.some(o=>o.town===a.id))
+    for(const a of towns)if(after.offers.some(o=>o.town===a.id)&&!this.towns.includes(a))this.towns.push(a)
+    this.index=this.towns.indexOf(towns[t.id])
     this.render(true)
     if(expanded)this.setQueue(true)
     if(rejected&&pending?.town===t.id)this.host.querySelector('article>nav')?.insertAdjacentHTML('afterend',
@@ -327,6 +342,7 @@ export class TownDesk {
     if(key==='KeyG')return this.tab('farm')
     if(key==='KeyS')return this.tab('supplies')
     if(key==='KeyX'||key==='KeyZ'){
+      if(this.militaryKey)return
       const p=this.plans[this.selected]?.upgrade,choices=p?options(p):[]
       if(choices.length===2)this.pick(this.selected,choices[key==='KeyX'?1:0])
       return
@@ -347,15 +363,28 @@ export class TownDesk {
       return
     }
     if(this.towns.length&&(key==='ArrowLeft'||key==='ArrowRight'))return this.change(this.index+(key==='ArrowRight'?1:-1))
-    if(key==='ArrowUp'||key==='ArrowDown')return this.pick(this.selected+(key==='ArrowDown'?1:-1))
+    if(key==='ArrowUp'||key==='ArrowDown'){
+      const count=this.plans.length+this.military.length
+      if(!count)return
+      const current=this.militaryKey?this.plans.length+this.military.findIndex(r=>r.key===this.militaryKey):this.selected
+      const i=(current+(key==='ArrowDown'?1:-1)+count)%count
+      return this.plans[i]?this.pick(i):this.pickMilitary(this.military[i-this.plans.length])
+    }
     if(/^(Digit|Numpad)[1-9]$/.test(key)){
       const i=Number(key.slice(-1))-1
       if(this.plans[i])this.pick(i)
+      else if(this.military[i-this.plans.length])this.pickMilitary(this.military[i-this.plans.length])
     }
     if(['KeyF','Enter','NumpadEnter'].includes(key))this.confirm()
   }
   click(button:HTMLButtonElement){
     const {town,plan,desk,branch,need,link,queue,row}=button.dataset
+    if(button.dataset.crossWorks)return this.office()
+    if(button.dataset.military){
+      const item=this.military.find(r=>r.key===button.dataset.military&&r.site===Number(button.dataset.site))
+      if(item)this.pickMilitary(item)
+      return
+    }
     if(button.dataset.family)return this.browseFamily(button.dataset.family==='locals')
     if(button.dataset.familyTown)return this.browseFamily(true,button.dataset.familyTown==='next'?1:-1)
     if(queue==='toggle')return this.setQueue(!this.queueOpen)
@@ -402,9 +431,23 @@ export class TownDesk {
     if(plan!==undefined)return this.pick(+plan)
     if(desk==='confirm')return this.confirm()
     if(desk==='office')return this.office()
+    if(desk==='town'&&this.queueOpen)return this.setQueue(false)
     if(desk&&this.tabs.includes(desk as Page))this.tab(desk as Page)
   }
   private confirm(){
+    if(this.militaryKey){
+      const item=this.military.find(r=>r.key===this.militaryKey)
+      if(!item||this.militaryNote?.pending||!(item.task||item.swap||item.service))return
+      const town=this.towns[this.index].id
+      const shell=this.host.querySelector('.town-desk')
+      this.army?.orderAtTown(town,item,(f,message,pending)=>{
+        this.militaryNote={town,key:item.key,message,pending,until:f.tick+145}
+        if(this.army?.embedded||this.page!=='build'||!shell?.isConnected||
+          shell!==this.host.querySelector('.town-desk')||town!==this.towns[this.index]?.id)return
+        this.refresh(f,true)
+      })
+      return
+    }
     const a=this.current
     if(a)this.perform(a)
   }
@@ -454,21 +497,24 @@ export class TownDesk {
   private office(){
     if(this.visiting||this.towns[this.index]?.owner!==0||!this.f.basin!.journey!.founded)return
     if(this.page!=='build')this.tab('build')
-    this.done({id:'office',town:this.towns[this.index].site,label:''})
+    const site=this.towns[this.index].site
+    this.done({id:'office',town:site>=0?site:undefined,label:''})
   }
   private tab(page:Page){
     if(!this.tabs.includes(page))return
     this.familyTown=undefined
     this.decision=undefined
     if(page!=='supplies'){this.focusWare=undefined;this.focusPrice=undefined}
-    else if(!this.focusWare&&(this.page==='build'||this.page==='farm')){
+    else if(!this.militaryKey&&!this.focusWare&&(this.page==='build'||this.page==='farm')){
       const plan=this.plans[this.selected],choices=plan?.upgrade?options(plan.upgrade):[]
       const target=this.branch??(choices.length===1?choices[0]:undefined)
       this.focusPrice=target?specs[target].cost:this.page==='farm'&&plan?.need?farmCost:undefined
     }
+    this.militaryKey=undefined
     this.page=page;this.selected=0;this.render()
   }
   private change(i:number){
+    this.militaryKey=undefined
     this.focusWare=undefined
     this.focusPrice=undefined
     this.index=(i+this.towns.length)%this.towns.length
@@ -480,7 +526,38 @@ export class TownDesk {
     this.selected=0
     this.render()
   }
+  private pickMilitary(row:Row,refresh=false){
+    const town=this.towns[this.index]
+    if(this.page!=='build'||town.site!==row.site||row.site<0)return
+    this.militaryKey=row.key
+    this.branch=this.current=this.decision=this.enqueue=undefined
+    this.links=[]
+    this.host.querySelector('[data-supply-stale]')?.remove()
+    this.host.querySelectorAll<HTMLButtonElement>('[data-plan],[data-military]').forEach(button=>
+      button.setAttribute('aria-pressed',String(button.dataset.military===row.key)))
+    const preview=this.host.querySelector<HTMLElement>('.town-preview')!
+    const note=this.militaryNote
+    const message=note?.town===town.id&&note.key===row.key&&(note.pending||note.until>this.f.tick)?note.message:undefined
+    preview.innerHTML=militaryDetails(this.f,town,row,message)
+    const links=this.host.querySelector('.town-links')!
+    links.innerHTML=''
+    let button=this.host.querySelector<HTMLButtonElement>('[data-desk=confirm]')!
+    const key=JSON.stringify([town.id,row.key,row.task,row.existing,row.swap,row.service])
+    if(button.dataset.localOrder!==key){
+      const next=button.cloneNode(false) as HTMLButtonElement
+      next.dataset.localOrder=key
+      button.replaceWith(next)
+      button=next
+    }
+    button.hidden=!(row.task||row.swap||row.service)
+    button.disabled=button.hidden||!!note?.pending
+    const label='<kbd>F</kbd>'+row.button+(row.task?' · '+townName(town):'')
+    if(button.innerHTML!==label)button.innerHTML=label
+    if(!refresh)preview.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
   private pick(i:number,branch?:Upgrade,refresh=false){
+    this.militaryKey=undefined
+    this.host.querySelector('[data-military][aria-pressed=true]')?.setAttribute('aria-pressed','false')
     const previous=this.current
     this.host.querySelector('[data-supply-stale]')?.remove()
     this.decision=undefined
@@ -556,8 +633,9 @@ export class TownDesk {
     }
     let b=this.host.querySelector<HTMLButtonElement>('[data-desk=confirm]')!
     // A changed quote needs a fresh target, even when its label is identical.
-    if(refresh&&JSON.stringify(previous)!==JSON.stringify(this.current)){
+    if(b.dataset.localOrder||refresh&&JSON.stringify(previous)!==JSON.stringify(this.current)){
       const next=b.cloneNode(false) as HTMLButtonElement
+      delete next.dataset.localOrder
       b.replaceWith(next)
       b=next
     }
@@ -596,8 +674,10 @@ export class TownDesk {
   private render(refresh=false){
     const f=this.f,b=f.basin!,j=b.journey!,o=j.opening!,t=this.towns[this.index]
     const tradeLabel=say('Supplies & trade','物资与贸易')
-    const title=!t&&!this.visiting?tradeLabel:this.visiting?say('Residents','居民'):this.page==='build'?say('Construction','城镇建设'):say('Towns','城镇')
-    const head=this.page==='build'&&t?.owner===0&&!this.visiting&&j.founded?constructionHeader():
+    const title=!t&&!this.visiting?tradeLabel:this.visiting?say('Residents','居民'):this.page==='build'?say('Construction','建设'):say('Towns','城镇')
+    const unified=this.page==='build'&&t?.owner===0&&!this.visiting&&j.founded
+    this.military=unified?localMilitary(f,t):[]
+    const head=unified?constructionHeader():
       '<header><h2 id="road-title">'+icon('hold')+title+'</h2><button data-road="close">'+say('Back','返回')+' <kbd>Esc</kbd></button></header>'
     if(!t&&!this.visiting){
       this.plans=supplyPlans(f)
@@ -650,14 +730,16 @@ export class TownDesk {
         <aside><strong>${this.visiting?townOwner(t,j):say('Towns','城镇')+' · '+this.towns.length}</strong>
         <nav>${this.towns.map((a,i)=>`<button data-town="${i}" aria-pressed="${i===this.index}"><span>${townName(a)}<small>${summary(a)}</small></span></button>`).join('')}</nav>
           <div class="town-produce">${context}</div></aside>
-        <article class="${family?'resident-page family-page':residents?'resident-page':this.page+'-page'}">
+        <article class="${family?'resident-page family-page':residents?'resident-page':this.page+'-page'}${unified?' by-place':''}">
           ${directory?this.familyHeading(t,place):`<div class="town-heading"><strong>${townName(t)}${details?' · '+details:''}</strong><span>${this.page==='supplies'||this.page==='farm'?
             say('Coins ','金币 ')+j.wealth!.crown.coins+' · '+say('Pack ','行囊 ')+volume(o.estate?.pack):
             t.population+' '+say('residents','居民')+' · '+(residents?townRank(t):strength)}</span></div>`}
           ${captain||residents||this.page==='supplies'||this.page==='workshop'?'':'<div class="town-stock"><b>'+say('Stores','库存')+'</b>'+stockpile+'</div>'}
           ${tabs}
           ${this.page==='build'||this.page==='farm'?buildSchedule(f,t):''}
+          ${unified?facilities(!!bagAt(f,t),!!o.queue?.towns[t.id]?.items.length):''}
           ${this.planList()}
+          ${unified?militarySection(f,t,this.military,this.plans.length):''}
           ${residents?'<div class="resident-preview" aria-live="polite">'+empty+'</div>'+(family||foreign?'':localHistory(f,t)):captain?'<div class="captain-preview" aria-live="polite"></div>'+residentHalls(f,t):
             '<div class="town-preview" aria-live="polite"></div>'}
           ${this.page==='supplies'?tradeHeader(f,t)+tradeTraffic(f,t):''}
@@ -676,7 +758,9 @@ export class TownDesk {
     this.host.querySelector<HTMLElement>('[data-town][aria-pressed=true]')!.scrollIntoView({block:'nearest'})
     const selected=this.plans[this.selected]?.upgrade
     const branch=refresh&&this.branch&&selected&&options(selected).includes(this.branch)?this.branch:undefined
-    this.pick(this.selected,branch,refresh)
+    const military=this.military.find(r=>r.key===this.militaryKey)
+    if(military)this.pickMilitary(military,refresh)
+    else this.pick(this.selected,branch,refresh)
     if(this.page==='build'||this.page==='farm')this.host.querySelector('article')!.scrollTop=0
   }
 }

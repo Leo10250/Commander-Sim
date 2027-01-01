@@ -7,6 +7,8 @@ import { online } from '../game/map'
 import { say, join } from './insight'
 import { t } from '../i18n'
 import { chartTownColor, mapText, townPin } from './mapPlayers'
+import { cityNews, cityStatus, knownTown, relations } from './citySigns'
+import { townName, townOwner } from './frontierText'
 import { playerColor, wildSeat } from './playerColors'
 import { kingdomBanner } from './townFlags'
 import { wildArt } from './wildArt'
@@ -63,7 +65,8 @@ export function wildRewardText(f:Frame,s:Side,kind:Kind,trained?:number,relic=tr
   return say(`${role}s joined · ${trained}/${size}`,`${role}加入 · ${trained}/${size}`)
 }
 export const wildAt=(f:Frame,s:Side,p:Vec)=>wildPlaces().findIndex((q,i)=>
-  !!f.basin?.wilderness?.[i] && dist2(q,p)<=CLAIM_RADIUS**2 && visibility(f,s,q)>0)
+  !!f.basin?.wilderness?.[i] && dist2(q,p)<=CLAIM_RADIUS**2 && (visibility(f,s,q)>0||
+    (!s&&!!relations(f.basin.frontier?.towns.find(t=>t.wild===i),f.basin.journey)?.known)))
 
 function guarded(kind:Kind,state:WildState,live:boolean){
   return state.owner<0 && (live ? state.guards>0 : wildTier[kind]>0)
@@ -96,6 +99,13 @@ export function wildReport(f:Frame,s:Side,i:number){
   const live=visibility(f,s,p)===2
   const t=v.teams[s]
   const other=live && otherClaim(f,s,i)
+  const town=v.frontier?.towns.find(t=>t.city&&t.wild===i)
+  if(town){
+    if(!knownTown(f,town,s))return {label:say('Uncharted','未知区域'),benefit:'',note:''}
+    const independent=town.owner===-1
+    return {label:townName(town),benefit:independent?cityStatus(town,v.journey):
+      live?townOwner(town,v.journey):say('Last seen','上次探查'),note:cityNews(f,town)??''}
+  }
   if (!live && d.owner===0 && v.journey?.realms)return {
     label:say('Last seen','上次探查'),benefit:say('Send scouts for news','派斥候获取消息'),note:''}
   if(other)return {
@@ -162,8 +172,13 @@ export function wildMarks(g:CanvasRenderingContext2D,f:Frame,s:Side,w:number,h:n
   }
   for(const [i,p] of wildPlaces().entries()){
     const d=v.wilderness[i], seen=visibility(f,s,p)
-    if(!seen||!d)continue
+    if(!d)continue
     const town=v.frontier?.towns.find(t=>t.wild===i)
+    if(town?.city){
+      if(knownTown(f,town,s))townPin(g,f,town,p.x*sx,p.y*sy,mini?5:13)
+      continue
+    }
+    if(!seen)continue
     const live=seen===2,c=town ? chartTownColor(f,town) : color(f,i,p,d,s,live)
     const x=Math.round(p.x*sx),y=Math.round(p.y*sy)
     g.save()

@@ -1,9 +1,10 @@
-import { configureWorld, travelFactor } from './atlas'
+import { atlas, configureWorld, travelFactor } from './atlas'
 import { adventureReturn } from './revival'
 import { advancePass, advancePasses } from './mountainPass'
 import { advanceRoad } from './mountainRoad'
 import { updateDecision } from './sharedDecision'
 import { enemyKingdom, enemySummons, rivalBuilding } from './kingdomCombat'
+import { cityHostiles } from './cityWatch'
 import { advanceVigil, vigilInterval } from './roadVigil'
 import { giantSlam, isBlockade } from './giants'
 import { Inbox, mutation, PROTOCOL, WINDOW, type Packet } from './delivery'
@@ -153,7 +154,8 @@ export class Battle {
     if (scenario?.expedition) this.kingdoms = scenario.kingdoms
     this.round = round
     const basin = !!scenario && !!size
-    if (scenario && size) configureWorld(scenario.seed)
+    if (scenario && size) configureWorld(scenario.seed,false,!!scenario.borderlands)
+    else if(!size||atlas.borderlands)configureWorld(0)
     this.army = new Army(size, basin, this.growth, !!scenario?.adventure && this.soloGrowth)
     this.heroes = [spawn(0, !size), spawn(1, !size)]
     if (!scenario?.staged && validLook(scenario?.look)) this.heroes[0].look = scenario.look
@@ -622,6 +624,7 @@ export class Battle {
             consider(u, 4000 + u.slot)
       }
       for (const m of this.basin.creatures) if (m.hp) consider(m, 10000 + m.id, 6)
+      for (const m of cityHostiles(this.basin,h.side,this.ownerOf(h))) consider(m,10000+m.id,6)
       for (const m of enemySummons(this.basin,h.side,this.seatId)) if (m.hp) consider(m, 20000 + m.id, 6)
       for (const [i, b] of this.basin.buildings.entries())
         if (b.hp && (b.owner === other || rivalBuilding(this.basin, b, rival)))

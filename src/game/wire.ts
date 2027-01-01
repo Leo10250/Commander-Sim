@@ -4,6 +4,8 @@ import { SKILLS } from './skillRules'
 import { validProgress } from './heroGrowth'
 import { maxHealth, maxStamina } from './vitals'
 import {
+  BORDERLANDS_FIELD,
+  CLASSIC_FIELD,
   FIELD,
   validArmy,
   CAMP_HP,
@@ -152,7 +154,7 @@ export function cleanInput(v: Partial<Input> | null | undefined, soloGrowth = fa
   }
 }
 
-function fighter(h: Fighter, expedition = false) {
+function fighter(h: Fighter, expedition = false, field = FIELD) {
   return (
     !!h &&
     Number.isInteger(h.life) && h.life >= 0 && h.life <= ARMY_DURATION * 60 &&
@@ -189,12 +191,12 @@ function fighter(h: Fighter, expedition = false) {
     h.stamina <= maxStamina(h) &&
     h.back >= 0 &&
     h.x >= 0 &&
-    h.x <= FIELD.width &&
+    h.x <= field.width &&
     h.y >= 0 &&
-    h.y <= FIELD.height &&
+    h.y <= field.height &&
     (h.lastDeath === undefined || (!!h.lastDeath &&
-      Number.isFinite(h.lastDeath.x) && h.lastDeath.x >= 0 && h.lastDeath.x <= FIELD.width &&
-      Number.isFinite(h.lastDeath.y) && h.lastDeath.y >= 0 && h.lastDeath.y <= FIELD.height)) &&
+      Number.isFinite(h.lastDeath.x) && h.lastDeath.x >= 0 && h.lastDeath.x <= field.width &&
+      Number.isFinite(h.lastDeath.y) && h.lastDeath.y >= 0 && h.lastDeath.y <= field.height)) &&
     (h.weapon === undefined || WEAPONS.includes(h.weapon)) &&
     (h.kind === undefined || (KINDS.includes(h.kind) && !TYPES[h.kind].air && h.hp<=TYPES[h.kind].hp && h.back>0 && h.slot>=0 && !h.weapon)) &&
     (h.kind!==undefined || (h.reload===undefined && h.stun===undefined && h.wind===undefined && h.failure===undefined)) &&
@@ -204,8 +206,8 @@ function fighter(h: Fighter, expedition = false) {
     (h.reload === undefined || (Number.isFinite(h.reload) && h.reload>=0 && h.reload<=60)) &&
     (h.failure===undefined || ['patient','capacity','blocked'].includes(h.failure)) &&
     (h.guide===undefined || (!!h.guide && typeof h.guide.target==='boolean' &&
-      Number.isFinite(h.guide.x) && h.guide.x>=0 && h.guide.x<=FIELD.width &&
-      Number.isFinite(h.guide.y) && h.guide.y>=0 && h.guide.y<=FIELD.height &&
+      Number.isFinite(h.guide.x) && h.guide.x>=0 && h.guide.x<=field.width &&
+      Number.isFinite(h.guide.y) && h.guide.y>=0 && h.guide.y<=field.height &&
       Number.isFinite(h.guide.radius) && h.guide.radius>=0 && h.guide.radius<=420))
   )
 }
@@ -544,11 +546,14 @@ function validExpedition(s: Summary) {
   const b = s?.basin
   const j = b?.journey
   const towns = b?.frontier?.towns
+  // On the first packet the guest may still have the previous campaign's
+  // atlas. Validate against the requested preset before switching terrain.
+  const field = b?.borderlands === true ? BORDERLANDS_FIELD : CLASSIC_FIELD
   if (!s || s.protocol !== PROTOCOL || s.size !== OPENING || s.growth !== true ||
       'coop' in s || !Number.isSafeInteger(s.round) || s.round < 1 ||
       !Number.isSafeInteger(s.tick) || s.tick < 0 || !validAck(s.ack, s.tick) ||
       ![null, 'draw', 0, 1].includes(s.outcome) ||
-      !s.partner || s.partner.side !== 0 || !fighter(s.partner,true) ||
+      !s.partner || s.partner.side !== 0 || !fighter(s.partner,true,field) ||
       !b || !j?.opening || !Number.isInteger(b.worldSeed) || b.worldSeed! < 0 || b.worldSeed! > 0xffffffff ||
       !Array.isArray(towns) || !towns.length || towns.length > 64 ||
       !towns.every((t, id) => t?.id === id && Number.isFinite(t.x) && Number.isFinite(t.y)) ||
@@ -588,7 +593,7 @@ function validExpedition(s: Summary) {
     const hero = s.heroes[side]
     const team = b.teams[side]
     const muster = team?.muster
-    if (!fighter(hero,!side) || hero.side !== side || !Number.isInteger(hero.slot) ||
+    if (!fighter(hero,!side,field) || hero.side !== side || !Number.isInteger(hero.slot) ||
         (!side && !validProgress(hero,team)) ||
         hero.slot < -1 || hero.slot >= GROWTH_SLOTS || !team || !Array.isArray(team.squads) ||
         !muster || (muster.expanded !== undefined && (muster.expanded !== true || side !== 0 || realm?.mode === 'war')) ||
@@ -616,14 +621,16 @@ function decodeFrame(data: ArrayBuffer, soloGrowth: boolean, expedition = false)
   const s: Summary = expand(JSON.parse(raw))
   if (expedition && !validExpedition(s)) throw new Error('Bad world frame')
   // Rampart validation must use the same seeded geometry on both seats.
-  const seed=s?.basin?.worldSeed, previous=atlas.seed, expanded=atlas.expandedTowns
+  const seed=s?.basin?.worldSeed, previous=atlas.seed, expanded=atlas.expandedTowns, large=atlas.borderlands
+  if(s?.basin?.borderlands!==undefined&&(!soloGrowth||s.basin.borderlands!==true||!s.basin.journey?.opening))
+    throw new Error('Bad campaign geography')
   if (seed !== undefined && Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)
-    configureWorld(seed,soloGrowth && !!s.basin?.journey?.opening)
+    configureWorld(seed,soloGrowth && !!s.basin?.journey?.opening,!!s.basin?.borderlands)
   // Local orders can change a roster between ticks. The peer schema assumes
   // a settled tick and bounds all timestamps and event IDs to one round.
   const accepted = soloGrowth ? s?.growth === true && !!s.basin : valid(s)
   if (!accepted || data.byteLength !== length + offset + rosterBytes(s)) {
-    if (atlas.seed !== previous || atlas.expandedTowns !== expanded) configureWorld(previous,expanded)
+    if (atlas.seed !== previous || atlas.expandedTowns !== expanded||atlas.borderlands!==large) configureWorld(previous,expanded,large)
     throw new Error('Bad frame')
   }
   const armies: Pair<Unit[]> = [[], []]

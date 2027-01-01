@@ -52,9 +52,11 @@ test('old campaigns keep their original training boundary and all their paid liv
 for(const kingdoms of [undefined,'peace','war'] as const)test('both captains receive the complete '+(kingdoms??'shared')+' roster',()=>{
   const g=new Battle(40,1,{...scenario(),expedition:true,kingdoms},true)
   const b=g.basin!, j=b.journey!, perSeat=kingdoms==='war'?125:135
+  assert.equal(b.teams[0].muster!.entered,0)
   for(const seat of SIDES)g.asCaptain(seat,()=>{
+    assert.deepEqual(unpackExpedition(pack(g)).basin!.journey!.company,[])
     b.teams[0].era=3
-    for(let i=2;i<perSeat;i++)assert(j.join(g.heroes[0],'shield'))
+    for(let i=0;i<perSeat;i++)assert(j.join(g.heroes[0],'shield'))
     if(kingdoms)assert(!j.join(g.heroes[0],'shield'))
   })
   for(const seat of SIDES)g.asCaptain(seat,()=>{

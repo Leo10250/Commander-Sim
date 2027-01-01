@@ -5,6 +5,7 @@ import { hireTarget, receivingSquad, workshopYard } from '../game/workshop'
 import { kinArt } from './kinFigures'
 import { rites, hornOffer } from './crownChoices'
 import { highwayChoices } from './highwayChoices'
+import { merchantEmbargo } from './highwayStatus'
 import { merchantChoices } from './merchantChoices'
 import { complete } from '../game/forgotten'
 import { rushHands, rushOffer, rushPrizes, rushReward, rushTarget } from '../game/goldrush'
@@ -28,6 +29,8 @@ import { stationed, kinName, kinSkill } from './kinNames'
 import type { Find } from '../game/treasures'
 import { description, itemName } from './treasureText'
 import { goodName } from './wealthNames'
+
+import {cityActions} from './cityDiplomacy'
 
 export type FieldAction = {
   id: string
@@ -113,6 +116,10 @@ function trade(f: Frame): FieldAction | undefined {
       detail:say('Transfer the port to your kingdom','商港归入你的王国'),confirm:say('Claim port','占领商港')}
   const merchant=patron(w.princes,h)
   if (merchant?.good && !w.princes.merchants.some(m=>m.contract!==undefined)) {
+    if(merchantEmbargo(f,merchant))return {spot:merchant,id:'embargo/'+merchant.id,
+      label:merchant.name+say(' · Trade suspended',' · 停止交易'),unavailable:true,
+      detail:say('Resolve the dispute before trading or accepting an escort contract.','请先与对方和解，再交易或接护送委托。'),
+      confirm:say('Back','返回')}
     const town=townName(towns[merchant.to])
     const q=merchant.quote, item=q?.gift
     const pay=q?escortEstimate(q):say('Earn civilization points','获得文明点')
@@ -186,6 +193,8 @@ export function fieldActions(f: Frame): FieldAction[] {
     {id:'citadel:patrol',label:say('Leave and send a rescue patrol','下城并派出救援队'),detail:patrol,message:rescue},
   ]
 
+  for(const t of b.frontier.towns)if(t.city&&t.owner===-1&&dist2(h,t)<240**2)
+    actions.push(...cityActions(f,t))
   if (!hireBlock(f)) for (const person of b.frontier.folk??[]) {
     if (person.role!=='wanderer' || !person.hp || (person.inviteUntil??0)<=f.tick ||
         dist2(person,h)>GREETING_RADIUS**2) continue

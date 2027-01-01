@@ -7,6 +7,7 @@ import { guestOrder } from '../src/game/adventureOrders'
 import { hireTarget, trainingOptions, trainingTarget } from '../src/game/workshop'
 import { wildPlaces } from '../src/game/wilderness'
 import { pack, unpackExpedition } from '../src/game/wire'
+import { withEscorts } from './fieldParty'
 
 function world(kingdoms: Kingdoms = 'peace') {
   const g = new Battle(40,1,{seed:351,growth:true,adventure:true,opening:true,expedition:true,
@@ -87,6 +88,7 @@ for (const id of [0,1] as const) {
 
   test(`captain ${id} gets unique equipment, their soldier's finds and the later rush recruit`,()=>{
     const {g,j,move,troop} = world()
+    assert.ok(g.asCaptain(id,()=>j.join(g.heroes[0],'shield')))
     const h=g.captain(other), bag=j.treasures, rush=j.nations.rush
     move(id,h)
     const site={x:h.x,y:h.y,id:91,at:g.tick,kind:'dragon' as const,stage:0 as const,
@@ -143,6 +145,7 @@ for (const id of [0,1] as const) {
 
   test(`captain ${id}'s followers defend against a wolf biting behind the line despite a closer decoy`,()=>{
     const {g,b,troop,move} = world()
+    withEscorts(g)
     const h=g.captain(id)
     move(id,h,400)
     const band=troop(id)
@@ -162,7 +165,7 @@ for (const id of [0,1] as const) {
     const h=move(id,den,-150)
     h.invuln=0
     g.asCaptain(id,()=>{
-      for(let i=2;i<18;i++)assert.ok(j.join(h,i%3?'shield':'archer'))
+      for(let i=0;i<18;i++)assert.ok(j.join(h,i%3?'shield':'archer'))
     })
     const band=troop(id)
     band.forEach((u,i)=>Object.assign(u,{x:h.x+24*Math.cos(i),y:h.y+24*Math.sin(i)}))

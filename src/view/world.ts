@@ -203,10 +203,10 @@ export class World {
   prepare(duel: boolean) {
     if(duel)configureWorld(0)
     // The first accepted frame provides the host's world seed.
-    if (!duel && this.landSeed !== atlas.seed) {
+    if (!duel && this.landSeed !== atlas.key) {
       const old=this.lands.get(false)
       if(old){this.floor.texture=Texture.EMPTY;old.destroy(true);this.lands.delete(false)}
-      this.landSeed=atlas.seed
+      this.landSeed=atlas.key
     }
     if (!this.lands.has(duel)) {
       const tex = Texture.from(terrain(duel))
@@ -274,7 +274,7 @@ export class World {
   accept(f: Frame) {
     setIceFord(f.basin?.journey?.wealth?.frost.ice?.y)
     const highway=f.basin?.journey?.road
-    if(f.basin && (!this.current||this.landSeed!==atlas.seed)){
+    if(f.basin && (!this.current||this.landSeed!==atlas.key)){
       if(this.highway!==!!highway)this.landSeed=-1
       this.highway=!!highway
       resetLandscape()

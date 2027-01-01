@@ -7,7 +7,7 @@ import { advanceConvoys } from '../src/game/convoy'
 import { estate } from '../src/game/estates'
 import { trips } from '../src/game/kingsRoad'
 import { contain, isWater } from '../src/game/map'
-import { planMission, verifyMission } from '../src/game/mission'
+import { planMission, previewMission, verifyMission } from '../src/game/mission'
 import { dist2, type Side, type Vec } from '../src/game/model'
 import { advanceRoad, homeCart, mountainRoad, startRoad } from '../src/game/mountainRoad'
 import { MOUNTAIN_SOURCE } from '../src/game/wealth'
@@ -15,6 +15,7 @@ import { atSeal } from '../src/game/roadStorm'
 import { sendSquad } from '../src/game/squads'
 import { stormStops } from '../src/game/stormRules'
 import { pack, unpackExpedition } from '../src/game/wire'
+import { withEscorts } from './fieldParty'
 
 type Mode='solo'|'shared'|'peace'|'war'
 function world(mode:Mode='solo',seed=351){
@@ -157,6 +158,7 @@ test('A brief visit gives no personal credit. Full stores put the reward in the 
 
 test('A real ground dispatch can seal a public marker and return. Captive, airborne and absent units never count',()=>{
   const {g,b,start,step,news}=world('shared')
+  withEscorts(g)
   const e=start(),p=e.points[0],h=g.captain(1)
   const u=b.units(0).find(u=>u.captain===1&&u.hp&&!TYPES[u.kind].air)!
   assert.ok(u)
@@ -194,6 +196,32 @@ test('A real ground dispatch can seal a public marker and return. Captive, airbo
   })
 })
 
+test('The shared overview never promises a seal dispatch using the other player’s troops',()=>{
+  const {g,b,j,start}=world('shared')
+  const e=start(),p=e.points[0]
+  assert.ok(g.asCaptain(0,()=>j.join({x:p.x+120,y:p.y},'shield')))
+  const review=()=>g.asCaptain(1,()=>{
+    const frame=unpackExpedition(pack(g))
+    return previewMission(frame,0,p)
+  })
+  assert.equal(review().blocked,'empty')
+  g.asCaptain(1,()=>{
+    assert.equal(planMission(b,0,p).blocked,'empty')
+    assert.ok(j.join({x:p.x-320,y:p.y},'archer'))
+  })
+  const plan=review()
+  assert.equal(plan.blocked,undefined)
+  assert.deepEqual(plan.units.map(u=>u.kind),['archer'])
+  g.asCaptain(1,()=>{
+    sendSquad(b,g.heroes[0],plan.order,0)
+    assert.equal(b.teams[0].squads[0]?.seal,e.serial)
+  })
+  const host=b.units(0).find(u=>u.hp&&!u.captain)!
+  const guest=b.units(0).find(u=>u.hp&&u.captain===1)!
+  assert.ok(!host.group)
+  assert.equal(guest.group,1)
+})
+
 test('Frosthaven trade keeps the same passenger, escort and cargo through a storm and unloads only once',()=>{
   const {b,j,f,start,step,move}=world('shared')
   step(6)
@@ -213,6 +241,7 @@ test('Frosthaven trade keeps the same passenger, escort and cargo through a stor
   const e=start()
   assert.equal(e.storm![0].from,MOUNTAIN_SOURCE)
   assert.equal(e.storm![0].town,town.id)
+  const total=e.points.length
   step(66)
   assert.ok(e.active&&road.storm)
   const pos=homeCart(road)!,distance=road.progress,wait=escort.wait
@@ -225,7 +254,8 @@ test('Frosthaven trade keeps the same passenger, escort and cargo through a stor
   assert.equal(road.guest,'Runa')
   move(0,e.points[0])
   step(240)
-  assert.equal(e.remaining,0)
+  assert.equal(e.remaining,total-1)
+  assert.equal(stormStops(e,MOUNTAIN_SOURCE,town.id),false)
   move(0,homeCart(road)!)
   advanceConvoys(b)
   assert.ok(!escort.paused)
@@ -237,4 +267,33 @@ test('Frosthaven trade keeps the same passenger, escort and cargo through a stor
   assert.equal(road.deliveries,1)
   assert.equal(road.convoy,undefined)
   assert.equal(town.life!.residents.filter(r=>r.name==='Runa').length,1)
+})
+
+test('A named merchant on an escort contract waits on the same route and keeps the same load and contract',()=>{
+  const {b,j,f,start,step,move}=world()
+  step(138)
+  f.wagons.length=0
+  const guild=j.nations.princes
+  const w=guild.view.merchants.find(w=>w.good&&w.load&&!w.wait&&!w.hiring&&!w.stopped)!
+  assert.ok(w)
+  move(0,w)
+  assert.ok(guild.sign(w.id,w.to,w.good))
+  const e=start()
+  assert.equal(e.storm![0].from,w.from)
+  assert.equal(e.storm![0].town,w.to)
+  const before=trips.get(w)!.at
+  step(66)
+  assert.ok(e.active&&w.storm)
+  const at=trips.get(w)!.at,contract=w.contract,good=w.good,purse=w.purse
+  assert.ok(at>before)
+  step(144)
+  assert.equal(trips.get(w)!.at,at)
+  assert.equal(w.contract,contract)
+  assert.equal(w.good,good)
+  assert.equal(w.purse,purse)
+  e.left=.1
+  step(18)
+  assert.equal(b.event,null)
+  assert.ok(!w.storm&&trips.get(w)!.at>at)
+  assert.equal(w.contract,contract)
 })

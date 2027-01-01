@@ -139,7 +139,8 @@ export class WildDepartures {
   accept(f: Frame, prev: Frame | undefined, s: Side) {
     const state = f.basin?.wilderness
     if (!state || !f.soloGrowth || !prev?.basin?.wilderness || prev.round !== f.round ||
-        prev.basin.worldSeed !== f.basin?.worldSeed || f.tick < prev.tick || f.tick - prev.tick > 90) {
+        prev.basin.worldSeed !== f.basin?.worldSeed || prev.basin.borderlands !== f.basin?.borderlands ||
+        f.tick < prev.tick || f.tick - prev.tick > 90) {
       this.calls = []
       return
     }

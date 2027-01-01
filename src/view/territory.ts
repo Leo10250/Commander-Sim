@@ -31,9 +31,9 @@ let wagonCrossing = false
 let zones: Sector[] = []
 export function sectors(sites: readonly Site[]): readonly Sector[] {
   const trial=sites.some(p=>Math.abs(p.x-MID.x)===180)
-  if (surveyed === atlas.seed && wagonCrossing===trial) return zones
+  if (surveyed === atlas.key && wagonCrossing===trial) return zones
   wagonCrossing=trial
-  surveyed = atlas.seed
+  surveyed = atlas.key
   zones = sites.map((a,site)=>{
     const bridge = site===2 || site===3
     const d = a.x < MID.x ? -1 : 1

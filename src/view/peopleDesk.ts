@@ -141,7 +141,7 @@ function quest(f:Frame,t:FrontierTown,r:Adult,q:Request,active:boolean,button:Bu
   if(!active)action+=find()
   const increase=Math.min(FAVOR_REWARD,100-bond(a,person).favor)
   return card(task(q.stage,q.road)+(active?say(' · Accepted',' · 已接取'):''),cost,
-    '“'+requestLine(q,r)+'”'+(source&&!source.path?'<small class="people-short">'+source.label+'</small>':'')+
+    '“'+requestLine(q,r,foreign)+'”'+(source&&!source.path?'<small class="people-short">'+source.label+'</small>':'')+
     (supply?'<small>'+supply+'</small>':'')+'<small>'+payout(q.coins,q.points)+(increase?say(' · Affection +',' · 好感 +')+increase:'')+'</small>',action)
 }
 const townsperson=(r:Adult)=>!isRoyal(r.role)&&r.role!=='guild'
