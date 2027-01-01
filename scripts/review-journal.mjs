@@ -36,6 +36,7 @@ function review(file){
     if(w){
       console.log('  主世界存活采样',p.seconds,'秒 · 敌军在附近',p.rivalSeconds,'秒 · 首次接近',time(p.firstRival),
         '· 可劫商队在附近',p.nearRaidSeconds,'秒')
+      if(p.wolfHuntSeconds!==undefined)console.log('  480 范围内出现巡猎狼群',p.wolfHuntSeconds,'秒 · 巡猎飞龙',p.drakeHuntSeconds,'秒')
       console.log('  首次记录交手',time(p.firstContact),'· 最长未记录交手',time(p.longestQuiet),
         '· 名册进 / 出',p.rosterIn,'/',p.rosterOut)
       console.log('  山隘关键目标伤害 · 英雄 / 士兵',p.personalDamage,'/',p.troopDamage)

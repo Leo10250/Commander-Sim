@@ -1,6 +1,6 @@
 import { CAMP_BOW_RANGE } from '../game/perimeter'
 import { healingField } from './supportArt'
-import { wildPlaces, wildTier, wildRecruits, wildReward, localStarfall, CLAIM_RADIUS, SPRING_RADIUS, WILD_AGGRO, type WildPlace, type WildState } from '../game/wilderness'
+import { huntingFrom, wildPlaces, wildTier, wildRecruits, wildReward, localStarfall, CLAIM_RADIUS, SPRING_RADIUS, WILD_AGGRO, WILD_ID, type WildPlace, type WildState } from '../game/wilderness'
 import { CAMPS, FIELD, TILT, dist2, foe, type Frame, type Side, type Vec } from '../game/model'
 import { visibility } from '../game/vision'
 import { hasCamp, online } from '../game/map'
@@ -249,6 +249,47 @@ function siteGlow(n:number,c:string){
   return tile
 }
 
+// One warning per visible hunting party. Never draw a line to an uncharted
+// den or publish the next stop of a hunter that slipped back into fog.
+function huntingSigns(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,ox:number,oy:number,w:number,h:number){
+  const v=f.basin!,places=wildPlaces(v),hero=f.heroes[s]
+  const nearest=new Map<number,typeof v.creatures[number]>()
+  for(const m of v.creatures){
+    const i=huntingFrom(m,places)
+    if(i===undefined||visibility(f,s,m)!==2)continue
+    const x=m.x*z+ox,y=m.y*TILT*z+oy
+    if(x<0||x>w||y<0||y>h)continue
+    const first=nearest.get(i)
+    if(!first||dist2(m,hero)<dist2(first,hero))nearest.set(i,m)
+  }
+  for(const m of nearest.values()){
+    const dragon=m.kind==='drake',x=m.x*z+ox,y=m.y*TILT*z+oy
+    const close=dist2(m,hero)<340**2
+    const name=dragon?say('Hunting drake','巡猎飞龙'):say('Wolf pack','巡猎狼群')
+    const advice=close?dragon?say('Sidestep the dive','侧移躲开俯冲'):say('Turn as they crouch','伏低时转向'):
+      say('Wait or detour','等它离开或绕行')
+    const label=join(name,advice)
+    g.save()
+    g.font='bold 13px system-ui'
+    g.textAlign='center'
+    const half=Math.ceil(g.measureText(label).width/2)+11
+    const dx=Math.max(half+4,Math.min(w-half-4,x))-x
+    g.translate(m.x+dx/z,m.y*TILT)
+    g.scale(1/z,1/z)
+    g.translate(0,y<100?48:-(dragon?83:62))
+    g.beginPath()
+    g.roundRect(-half,-13,2*half,25,9)
+    g.fillStyle=ink+'ed'
+    g.fill()
+    g.strokeStyle=dragon?'#ff9e71':'#ffdb78'
+    g.lineWidth=1
+    g.stroke()
+    g.fillStyle=g.strokeStyle
+    g.fillText(label,0,4)
+    g.restore()
+  }
+}
+
 // Rings show the actual reach of ambushes. A guarded site never displays
 // a capture countdown before the last defender falls.
 export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,reduced:boolean,ox:number,oy:number,w:number,h:number){
@@ -375,7 +416,11 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     g.fillText(label,0,3)
     if(!spent && dist2(p,f.heroes[s])<410**2){
       const t=v.teams[s]
-      const reward=seat ? say('Fight here to earn their pledge','在此作战赢得效忠') : wildRewardText(f,s,p.kind,undefined,!t.relic&&!t.legend)
+      const returning=armed&&v.borderlands&&seen===2&&dist2(p,f.heroes[s])<=WILD_AGGRO**2&&
+        (p.kind==='lair'||p.kind==='caldera'||p.kind==='roost')&&
+        v.creatures.filter(m=>m.hp&&Math.floor((m.id-WILD_ID)/5)===i&&dist2(m,p)<=WILD_AGGRO**2).length<d.guards
+      const reward=returning?say('Stay here to draw the hunters home','留在巢边，引巡猎守卫回防'):
+        seat ? say('Fight here to earn their pledge','在此作战赢得效忠') : wildRewardText(f,s,p.kind,undefined,!t.relic&&!t.legend)
       g.font='bold 13px system-ui'
       const span=Math.ceil(g.measureText(reward).width)+14
       g.fillStyle=ink+'df'
@@ -385,6 +430,7 @@ export function wildEffects(g:CanvasRenderingContext2D,f:Frame,s:Side,z:number,r
     }
     g.restore()
   }
+  if(v.borderlands&&v.journey?.opening)huntingSigns(g,f,s,z,ox,oy,w,h)
   const crown = v.teams[s].crown
   if (crown && f.soloGrowth) crownEffects(g, f.heroes[s], crown, f.tick, z, reduced)
   if (f.partner && v.journey?.partnerCrown) crownEffects(g, f.partner, v.journey.partnerCrown, f.tick, z, reduced)

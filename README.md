@@ -20,11 +20,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**IV.5.1 · Reconstruct a campaign** is available locally. Start an ordinary solo or two-player campaign, then use **P → Export log**. The host can see enemy recruitment, failed mobilizations and the two co-rulers’ separate rosters. Gameplay remains at the [previous playtest](docs/campaign-integration-playtest.zh-CN.md) settings.
+**IV.5.2 · Hunters on the road** is playable locally in ordinary solo and two-player campaigns on the expanded map. Wolves and drakes leave their dens for trade roads. Watch for the warning, detour, wait or fight. Wounds and losses follow the pack home. Use **P → Export log** to check time near hunters.
 
-Both players enjoyed building towns and exploring apart. On their shared map they rarely met a dangerous army. The rival fell at 49:42, before their mountain victory.
+Both players enjoyed building towns and exploring apart. In the [last playtest](docs/campaign-integration-playtest.zh-CN.md), even travelling alone felt too safe. The rival fell at 49:42, before their mountain victory. Rival campaigns are a separate experiment.
 
-**Next question** — On the road to a second town, what would make you turn back? What could a captain or co-ruler do to let you keep going? [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
+**Next question** — Did a hunt make you change your route to a second town or a crossing? Could you see a way through before the first hit? [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
 
 **Chapter V direction** — The finale combines a war among kingdoms, hard choices about what to save and extraordinary powers earned through the campaign. Players who build and sustain towns can wield supernatural powers of their own. In separate kingdoms, both rulers can pursue different and even incompatible endings. [The Last War](CAMPAIGN.md#chapter-v--the-last-war)
 

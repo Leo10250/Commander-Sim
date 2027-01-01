@@ -9,6 +9,7 @@ import { TYPES, type BasinView, type Creature, type Mob, type Owner, type Zone }
 import { CAMPS, FIELD, MID, SIDES, clamp, dist2, facing, homeSign, type Fighter, type Side, type Vec } from './model'
 import { healHero } from './vitals'
 import { enemyHeroes, enemyTroops } from './kingdomCombat'
+import { hunting, huntingRoads, scoutSlot } from './roadHunts'
 
 export const CLAIM_RADIUS = 118
 export const WILD_AGGRO = 390
@@ -168,11 +169,19 @@ export function localStarfall(v:BasinView|undefined, s:Side) {
 }
 
 type Target = Fighter | Infantry
-export type WildGuard = { place: number; slot: number; target?: Target; next: number }
+export type WildGuard = { place: number; slot: number; target?: Target; next: number; contact?:Vec; regroup?:number }
 // Derive the matriarch's crest from the same stable ID on both screens,
 // including a rejoin in the middle of combat. The encounter stream is separate.
 export const WILD_ID = 80000
 export const wildId = (guard: WildGuard) => WILD_ID + guard.place * 5 + guard.slot
+// Stable IDs and positions already travel on both seats' ordinary frames.
+// A migration drake, a mount or a roaming event wolf has no den to patrol.
+export function huntingFrom(m:Mob,sites:readonly WildPlace[]){
+  if(!m.hp||m.id<WILD_ID||(m.kind!=='wolf'&&m.kind!=='drake')||!scoutSlot(m.kind==='drake',m.id%5))return
+  const i=Math.floor((m.id-WILD_ID)/5),p=sites[i]
+  if(!p||(m.kind==='wolf'?p.kind!=='lair':p.kind!=='roost'&&p.kind!=='caldera'))return
+  if(dist2(m,p)>(WILD_AGGRO+70)**2)return i
+}
 export const raiderBow = (id: number) => id >= WILD_ID && id % 5 < 2
 export const matriarch = (id: number) => id >= WILD_ID && id % 5 === 0 &&
   wildPlaces()[(id - WILD_ID) / 5]?.kind === 'caldera'
@@ -220,10 +229,39 @@ export class Wilderness {
     }
   }
 
-  // A pack defends its own patch. The last survivor will return injured if
-  // a force disengages. Crossing a different trail never starts a pursuit.
+  // Use the normal pounce, dive and stun logic. Hold the encounter at the
+  // point of contact so retreating beyond the patrol actually breaks pursuit.
+  private patrol(b:Basin,m:Mob,guard:WildGuard,home:WildPlace,move:(to:Vec,speed:number)=>void){
+    const dragon=m.kind==='drake'
+    if(!b.borderlands||!b.deeds||(!dragon&&m.kind!=='wolf')||!scoutSlot(dragon,guard.slot))return false
+    const route=huntingRoads(b,this.places).get(guard.place)
+    if(!route)return false
+    const out=hunting(route,b,home)
+    const nearHome=dist2(m,home)<125**2
+    if(!out&&nearHome&&!guard.contact)return false
+    if(!guard.regroup||b.game.tick>=guard.regroup||m.hit>0){
+      const anchor=guard.contact??{x:m.x,y:m.y}
+      const fighting=dragon?defendAerie(b,m,{...anchor,kind:home.kind},guard.slot,330):
+        b.journey!.war.defend(m,guard,anchor,305,move)
+      if(fighting){
+        guard.contact=anchor
+        return true
+      }
+      if(guard.contact){
+        // Give a runner who escaped the first attack a real head start.
+        guard.regroup=b.game.tick+3*60
+        delete guard.contact
+      }
+    }
+    const goal=out?route.goal:home
+    const angle=guard.place+guard.slot*2.09+b.game.tick/150
+    move({x:goal.x+86*Math.cos(angle),y:goal.y+86*Math.sin(angle)},route.speed)
+    return true
+  }
+
   engage(b: Basin, m: Mob, guard: WildGuard, move: (to: Vec, speed: number) => void) {
     const p = this.places[guard.place], now = b.game.tick
+    if(this.patrol(b,m,guard,p,move))return
     const ranged = m.kind === 'drake' || (m.kind === 'raider' && raiderBow(m.id))
     // The raider militia screens the camp itself. Even a small company
     // gets a chance to reach the square and plant its standard.
@@ -412,6 +450,7 @@ export class Wilderness {
 
   advance(b: Basin, spawn: Spawn) {
     if (b.game.tick % 6) return
+    const hunts=b.borderlands&&b.deeds?huntingRoads(b,this.places):undefined
     for (const [i, p] of this.places.entries()) {
       const state = this.state[i]
       const settlement = b.game.soloGrowth && (p.kind === 'camp' || p.kind === 'stockade')
@@ -424,7 +463,8 @@ export class Wilderness {
         continue
       }
       if (state.guards && this.awake.has(i)) continue
-      if (settlement && state.guards) {
+      const route=hunts?.get(i)
+      if (state.guards && (settlement || (route&&hunting(route,b,p)))) {
         this.awaken(b, i, spawn)
         continue
       }

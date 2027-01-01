@@ -29,7 +29,7 @@ const measures = new Set((
   'damageTaken peakArmy mobilize availableRanks passArmy enemyLosses homeHp defender width height '+
   'troopDamage personalDamage hits firstContact regionTick bossHp rosterIn rosterOut peaceAt foundedAt '+
   'hostiles strongEnemies rivalSeconds threatSeconds nearRaidSeconds seconds gearDamage squad route denied '+
-  'people slots waveLimit firstRival'
+  'people slots waveLimit firstRival wolfHuntSeconds drakeHuntSeconds'
 ).split(' '))
 const labels = new Set(['state','foe','order','unit','gear','weapon','source','target','region','cause','event','armor','familiar','flag','item'])
 

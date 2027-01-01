@@ -7,12 +7,13 @@ import { foreignWagon, raidWagon } from './princes'
 import { rivalRanks } from './rivalEconomy'
 import type { RoadRecord } from './roadRecord'
 import { maxHealth } from './vitals'
+import { huntingFrom, wildPlaces } from './wilderness'
 
 function totals(){
   return {
     attacks:0,hits:0,damageTaken:0,gearDamage:0,personalDamage:0,troopDamage:0,
     rosterIn:0,rosterOut:0,seconds:0,threatSeconds:0,rivalSeconds:0,nearRaidSeconds:0,
-    firstRival:-1,firstContact:-1,lastCombat:-1,longestQuiet:0,
+    firstRival:-1,firstContact:-1,lastCombat:-1,longestQuiet:0,wolfHuntSeconds:0,drakeHuntSeconds:0,
   }
 }
 type Totals=ReturnType<typeof totals>
@@ -190,6 +191,7 @@ export class CampaignDiagnostics extends JournalHistory {
       const rival=b.units(1).filter(u=>u.hp)
       this.peakArmy=Math.max(this.peakArmy,g.army.count(g.heroes[1]))
       const market=j.nations.princes.view
+      const sites=wildPlaces(b),hunters=b.borderlands?b.creatures.filter(m=>huntingFrom(m,sites)!==undefined):[]
       for(const s of this.seats){
         const h=g.captain(s)
         // Arrival/training notices are deliberately throttled. Compare
@@ -200,6 +202,8 @@ export class CampaignDiagnostics extends JournalHistory {
         t.seconds++
         // Proximity samples count time near units, not line of sight or hits.
         const close=(v:Vec)=>dist2(h,v)<=480**2
+        if(hunters.some(m=>m.kind==='wolf'&&close(m)))t.wolfHuntSeconds++
+        if(hunters.some(m=>m.kind==='drake'&&close(m)))t.drakeHuntSeconds++
         const red=rival.some(close)||g.heroes[1].hp>0&&close(g.heroes[1])
         if(red){
           t.rivalSeconds++

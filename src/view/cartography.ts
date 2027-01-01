@@ -7,7 +7,7 @@ import { godColor } from './godNames'
 import { visibility } from '../game/vision'
 import { rivalSighting, siegeCaptain } from './initiativeFront'
 import { settlementRank } from '../game/kingdom'
-import { wildPlaces } from '../game/wilderness'
+import { huntingFrom, wildPlaces } from '../game/wilderness'
 import { wildAt, wildMarks, rankedName, riskColor } from './wildGuide'
 import { watchfires } from '../game/beacons'
 import { mapFog, chartFire, lit, fireMarks } from './mapFog'
@@ -449,6 +449,7 @@ export class CampaignMap {
       g.lineWidth = 1
       g.stroke()
     }
+    const dens=v.borderlands&&v.journey?.opening?wildPlaces(v):undefined
     for (const m of v.creatures) {
       if(m.cityGuard!==undefined){
         const city=v.frontier?.towns[m.cityGuard]
@@ -463,6 +464,10 @@ export class CampaignMap {
       }
       if(m.hybrid){
         this.marker(m,'#ff6353',4,true)
+        continue
+      }
+      if(dens&&huntingFrom(m,dens)!==undefined){
+        this.marker(m,m.kind==='drake'?'#ff9e71':'#ffdb78',m.kind==='drake'?5:3,true)
         continue
       }
       const a = this.xy(m)

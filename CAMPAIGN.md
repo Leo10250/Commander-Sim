@@ -1,6 +1,6 @@
 # Commander Sim · Campaign roadmap
 
-**Playable locally · IV.5.1 — Reconstruct a campaign.** Use **P → Export log** during an ordinary solo or hosted game. The previous Campaign Integration Playtest — From Wanderer to King included 7.3 and 9.1–9.15 through [#10](https://github.com/Leo10250/Commander-Sim/pull/10). Its verified build is `171b4dc17734` at `86dcdc3`. [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Playable experiments](#playable-experiments) · [Planned experiments](#planned-experiments)
+**Playable locally · IV.5.2 — Hunters on the road.** Try an ordinary solo or two-player campaign on the expanded map. The previous Campaign Integration Playtest — From Wanderer to King included 7.3 and 9.1–9.15 through [#10](https://github.com/Leo10250/Commander-Sim/pull/10). Its verified build is `171b4dc17734` at `86dcdc3`. [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Playable experiments](#playable-experiments) · [Planned experiments](#planned-experiments)
 
 **Playtest question** — Can a rival force a decision about defending home while a second company still has time to form, fight and meet that rival again? On the latest shared map, the rival fell at 49:42. The players rarely met its army, even while exploring separately. Test ordinary solo and shared journeys before treating a two-front war or an enemy recovery as reliable. [World and battle investigation](docs/world-threat-investigation.zh-CN.md) · [Integration notes](docs/campaign-integration-playtest.zh-CN.md)
 
@@ -23,11 +23,17 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 
 ## Playable experiments
 
+### IV.5.2 · Hunters on the road
+
+**Local playtest.** Travelling alone felt safe even when the two rulers split up. Existing wolf packs and drakes now [hunt along roads](src/game/roadHunts.ts) between their duties at the den. A pack can cross a traveller's path, lose members and retreat. Approaching the den calls its hunters back. Solo, shared and separate kingdoms use the same routes for a given seed. The smaller legacy map keeps its old rules.
+
+**Question for play.** Did you change course on the way to a second town, a ford or a forge? Did you have time to choose? Compare both seats with **P → Export log** and [the five reference seeds](bench/roadHunts.ts). Geography and time near a hunter cannot tell us whether the encounter mattered.
+
 ### IV.5.1 · Reconstruct a campaign
 
 **Local diagnostics, unchanged balance.** Follow an ordinary journey through the first two towns, coronation, rival campaigns and the mountain crossing. Compare solo, co-rulers travelling apart, co-rulers fighting together and separate kingdoms. The host records recruitment, mobilization checks, column stages, individual rosters in a shared kingdom and changes of scene. A guest exports their own view. History follows local saves from the first recorded tick. Run `node scripts/review-journal.mjs game.json` to summarize a download.
 
-**Next experiments under consideration.** First test threats along travel routes. Then isolate rival recruitment, assembly and survival on the march. Finally examine the visible consequences of defending a town, captain progression and the aftermath of victory. Keep farming, strong rewards and independent play. Compare one change at a time against the preserved baseline. Mobile work is deferred. Chapter V remains a design direction while we test whether ordinary journeys produce decisions worth remembering.
+**Next experiments under consideration.** Isolate rival recruitment, assembly and survival on the march. Then examine the visible consequences of defending a town, captain progression and the aftermath of victory. Keep farming, strong rewards and independent play. Compare one change at a time against the preserved baseline. Mobile work is deferred. Chapter V remains a design direction while we test whether ordinary journeys produce decisions worth remembering.
 
 The original **Unknown World** builds established the foundations. Build 1 clarified the first town and early rewards. Build 2 connected teachers, workshops and recruitment. Build 3 gave the council a civilization choice at coronation. Build 4 brought enemy expansion, world threats and conquest into focus.
 
