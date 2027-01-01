@@ -22,7 +22,10 @@ export function fieldRole(k: Kind): FieldRole {
 // The field selection and the order handler must agree even when a
 // captain has just left or the player is still reading the briefing.
 export function independentCompanies(rival?:RivalView){
+  const guard=rival?.siege?.occupation
   return [rival?.raid??rival?.stagedRaid,rival?.siege?.active??rival?.siege?.staged,
+    rival?.offensive?.detachment,rival?.tide?.detachment,
+    guard?.outcome||guard?.recalled?undefined:guard,guard?.relief,
     ...rival?.initiative?.active.filter(r=>!r.side)??[]]
 }
 

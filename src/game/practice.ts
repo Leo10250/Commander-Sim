@@ -444,6 +444,7 @@ export class Practice {
     // Leave one order free while the watch covers a shipment. Existing
     // patrols still finish their route, even if help has to wait for them.
     const war=b.journey?.conquest?.rival,initiative=war?.initiative,officer=initiative?.officer
+    if(war?.tide?.phase==='rally')return
     const standby=officer&&initiative?.watch?.[officer.slot]?.serial===officer.serial&&!initiative.active.some(r=>r.side)&&
       (war?.convoys?.some(c=>c.state==='moving'||c.state==='contested')||
        b.frontier?.towns.some(town=>town.owner===1&&town.danger))

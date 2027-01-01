@@ -1,4 +1,5 @@
 import { onRoad } from '../game/ironConvoy'
+import { enemyFiles } from './enemyBook'
 import type { Frame } from '../game/model'
 import { MANEUVER_SECONDS, OBSERVE_SECONDS, type Marshal } from '../game/marshal'
 import type { RivalSource, RivalView } from '../game/rivalEconomy'
@@ -226,6 +227,7 @@ export function rivalBook(page:HTMLElement,f:Frame,pin?:string){
     say('No troops ready to march.','暂无可出征的士兵。')
   page.innerHTML=`<div class="rival-book">
     ${siege}
+    ${enemyFiles(f)}
     ${leadWithRoad?convoys:''}
     ${profile}
     <div class="rival-muster"><img alt="" src="${muster(r)}"><div>

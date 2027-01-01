@@ -6,6 +6,8 @@ import { postName } from './reinforcementText'
 import { ForcePicker, type Force } from './forcePicker'
 import { companyBadge, companyName } from './companyIdentity'
 import { WatchTarget } from './watchTarget'
+import { wingStatus } from './offensiveText'
+import { supportOrder } from './tideBook'
 import { fieldForce, fieldRole } from '../game/fieldRoles'
 import { ORDERS, type Order } from '../game/model'
 import { rosterSize, type BannerOrder } from '../game/bannerRules'
@@ -226,7 +228,11 @@ export class Command {
       const button = (e.target as Element).closest('button')
       if (!button || button.disabled || !this.f) return
       button.blur()
-      if (button.dataset.site) {
+      if(button.hasAttribute('data-offensive-orders'))this.paths?.show()
+      else if(button.dataset.pinCompany!==undefined&&this.realm){
+        const color=Number(button.dataset.pinCompany),watch=this.realm.watch
+        watch.pinned=watch.pinned?.color===color?undefined:WatchTarget.standard(this.f,color)
+      }else if (button.dataset.site) {
         this.send(this.siteGoal(Number(button.dataset.site)))
       } else if (button.dataset.direct) this.action(button.dataset.direct)
     }
@@ -368,6 +374,11 @@ export class Command {
       const staged=plan?.staged?.group===i+1&&plan.staged.ordered===q.ordered&&q.captain===plan.staged.ranks[0].slot
       const unit=v.journey?.standard?.companies?.find(c=>c.members.length &&
         (siege||staged||raid||standby ? c.primary : c.captain?.slot===q.captain))
+      const operation=v.journey?.conquest?.rival?.offensive
+      const tide=v.journey?.conquest?.rival?.tide
+      const wing=tide&&tide.ended===undefined&&unit&&unit.color===tide.supportColor&&tide.post!==undefined?supportOrder(f,tide):
+        operation?.phase==='active'&&operation.supportColor===unit?.color&&
+        operation.wing!=='overridden'&&operation.wing!=='return'?wingStatus(f,operation):undefined
       const crest=unit ? String(unit.color) : ''
       if((button.dataset.crest??'')!==crest){
         button.dataset.crest=crest
@@ -382,18 +393,22 @@ export class Command {
         captain?say('Pass','山隘'):patrol?townName(patrol):(v.ford && fordTarget(q))??squadTarget(f,0,q)
       button.classList.toggle('fighting',q.state==='combat')
       button.classList.toggle('charged',ready)
-      button.title=(unit?companyName(unit.color)+' · ':'')+[name,squadState(q.state),mission,target].join(' · ')
+      button.title=(unit?companyName(unit.color)+' · ':'')+[name,squadState(q.state),wing??mission+' · '+target].join(' · ')
       if(ready)button.title+=say(' · Thunderstep ready',' · 可雷霆降临')
       const squad=siege??relief??raid
       write(button.querySelector('b')!,name+' · '+(squad?squad.left+'/'+squad.sent:q.left))
       const raidDetail=raid?.phase!=='battle'?target:raid.remainingAtBend!==undefined?
         say('Patrol of '+raid.foes,'巡逻队 '+raid.foes+' 人'):say(raid.foes+(raid.foes===1?' guard':' guards'),raid.foes+' 名护卫')
-      write(button.querySelector('small')!,standby||staged?target:raid?mission+(raid.phase==='return'||raid.handoff!==undefined?'':' · '+raidDetail):
-        v.ford?target+' · '+squadState(q.state):mission+(siege?.phase==='retreat'?' · ':' → ')+target)
+      write(button.querySelector('small')!,wing??(standby||staged?target:raid?mission+(raid.phase==='return'||raid.handoff!==undefined?'':' · '+raidDetail):
+        v.ford?target+' · '+squadState(q.state):mission+(siege?.phase==='retreat'?' · ':' → ')+target))
       this.pins[i].title=button.title
     })
     this.root.classList.toggle('deployed',deployed)
     this.realm?.update(f,this.realm.active?this.reserve().length:0)
+    const live=this.realm?.watch.pinned?.color
+    if(live===undefined){
+      if(this.hud.dataset.liveCompany!==undefined)delete this.hud.dataset.liveCompany
+    }else if(this.hud.dataset.liveCompany!==String(live))this.hud.dataset.liveCompany=String(live)
     this.front?.update(f,this.open || !!this.realm?.active)
     if(this.open) this.refresh()
     else this.updateForce()
@@ -731,15 +746,21 @@ export class Command {
     if(this.bannerOrder){
       const o=this.bannerOrder,v=f.basin?.journey?.banners
       this.bannerOrder=undefined
-      if(o.action==='siege'||o.action==='recallSiege'){
+      if(o.action==='siege'||o.action==='recallSiege'||o.action==='recallGuard'){
         const ok=result==='banners'
         const msg=!ok?say('Orders changed · Check the target and available troops','军情有变 · 请检查目标和可用兵力'):
+          o.action==='recallGuard'?say('Guard recalled · The town must hold alone','已召回守军 · 城镇将独自防守'):
           o.action==='recallSiege'?say('Siege called off · Survivors resume their duties','已取消围城 · 幸存者返回原岗位'):
           postName(f,o.town)+' · '+(o.wait?say('Waiting for scouts to confirm an opening','等待侦察兵确认出击时机'):
             say('Siege ordered','已下令攻城'))
         if(ok)this.chime(false)
         if(this.open)this.tell(msg+say(' · Tab to resume',' · Tab 继续'))
         else if(!ok)this.realm?.note(msg)
+        return
+      }
+      if(o.action==='offensive'||o.action==='tide'){
+        if(result==='banners')this.chime(false)
+        else this.force?.confirm(say('Orders changed · P → Legion','军情有变 · P → 军团战史'))
         return
       }
       if(o.action==='raid'||o.action==='recallRaid'){

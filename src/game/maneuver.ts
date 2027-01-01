@@ -194,8 +194,11 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
   const nearby = !ford && g.growth && charging && hero.hp > 0 ? breachTarget(b,s,hero) : undefined
   const war=b.journey?.conquest
   const invasion=s?war?.invasion:undefined
+  const counter=s?war?.rival?.siege?.occupation?.counter:undefined
+  const counterGroup=counter&&(counter.phase==='march'||counter.phase==='battle')&&
+    team.squads[counter.group-1]?.ordered===counter.ordered?counter.group:undefined
   const marshal=war?.rival?.marshal
-  const approaching=marshal?.hits&&(war?.invasion?.stage==='march'||war?.invasion?.stage==='battle')
+  const approaching=(marshal?.hits||war?.invasion?.counter)&&(war?.invasion?.stage==='march'||war?.invasion?.stage==='battle')
   // A countercharge meets the visible attacking ranks first. Otherwise
   // Charge fans out toward the distant capital and misses the column.
   const intercept=!s&&approaching&&charging&&!nearby&&b.units(1)
@@ -203,7 +206,7 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     .sort((a,c)=>dist2(a,hero)-dist2(c,hero))[0]
   const screen=invasion?.stage==='battle'&&g.tick-invasion.since<60*18&&
     b.units(s).some(v=>v.hp&&v.group===3&&TYPES[v.kind].attack==='ram')
-  const assaults = (!s||invasion) && g.soloGrowth && b.journey?.opening && !ford ?
+  const assaults = (!s||invasion||counterGroup) && g.soloGrowth && b.journey?.opening && !ford ?
     campaignAssaults(b,charging,nearby,s) : undefined
   const breach = assaults?.[0]?.entry?.face ?? nearby
   const opening = breach && !breach.hp ? edgeOf(breach) : undefined
@@ -471,10 +474,11 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
       (segment?.banner || segment?.convoy!==undefined&&!mark || post) && !closeToLine ? 2.1 : 1
     // Keep horse, foot and siege engines together on the long march.
     // Contact frees each soldier to fight at their usual speed.
-    const column=invasion&&u.group===3&&clear&&!mark&&!closeToLine
-    const speed=column&&(invasion.stage==='march'||invasion.stage==='battle')?
+    const column=clear&&!mark&&!closeToLine&&(u.group===3?invasion?.stage:
+      u.group===counterGroup?counter?.phase:undefined)
+    const speed=column==='march'||column==='battle'?
       (spec.attack==='ram'?154:144):
-      column&&invasion.stage==='muster'?u.speed*2.1:u.speed*(clear?march:1)
+      column==='muster'?u.speed*2.1:u.speed*(clear?march:1)
     const topSpeed = speed * (spec.air ? 1 : travelFactor(u))
     const pace = topSpeed * ((u.slowedUntil??0)>g.tick?.82:1) * (d < 3 ? 0 : 1 / Math.max(u.duty?8:26, d))
     let vx = dx * pace,

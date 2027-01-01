@@ -741,7 +741,7 @@ function present(data: ArrayBuffer, reconnect = data) {
   if(waitingForBriefing){
     waitingForBriefing=false
     const rival=f.basin?.journey?.conquest?.rival
-    if(rival?.initiative?.rematchTrial||rival?.siege?.trial)command.paths?.show()
+    if(rival?.initiative?.rematchTrial||rival?.siege?.trial||rival?.tide?.trial)command.paths?.show()
     if(!command.paths?.open)countdown(0)
   }
   road.update(f,command.paths?.tracked)
@@ -882,7 +882,7 @@ function run(n: Army, id: number, ms: number, expand: true | undefined,restored?
   waitingForArena=!room&&(trial==='gauntlet'||trial==='allies'||trial==='onslaught')
   // Read the plan on the worker's first paused frame. Closing the journal
   // or giving a captain an order starts the battle.
-  waitingForBriefing=!room&&!restored&&(trial==='rurik'||trial==='diversion'||trial==='standard'||trial==='brothers'||trial==='remembrance'||trial==='eyes')
+  waitingForBriefing=!room&&!restored&&(trial==='rurik'||trial==='diversion'||trial==='standard'||trial==='brothers'||trial==='remembrance'||trial==='eyes'||trial==='price'||trial==='stags'||trial==='offensive'||trial==='tide')
   if(!waitingForArena&&!waitingForBriefing)countdown(ms)
   loop = requestAnimationFrame(animate)
 }

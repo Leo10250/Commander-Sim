@@ -10,7 +10,7 @@ import { RivalLevy } from './rivalLevy'
 import { freeForRoad, sendDetachment } from './roadVigil'
 import { maxHealth } from './vitals'
 
-export function startDiversion(b:Basin,forgeId:number,sunderId:number,standard=false,brothers=false){
+export function startDiversion(b:Basin,forgeId:number,sunderId:number,standard=false,brothers=false,price=false,stags=false){
   const g=b.game,j=b.journey!,army=j.banners!,f=b.frontier!,h=g.heroes[0]
   const forge=f.towns[forgeId],sunder=f.towns[sunderId]
 
@@ -23,7 +23,8 @@ export function startDiversion(b:Basin,forgeId:number,sunderId:number,standard=f
   // Ride south with the veterans. Leave the siege train with Noll on
   // the western approach to Westforge, beyond the garrison's sight.
   Object.assign(h,ground(b,{x:sunder.x,y:sunder.y-610}),{dir:Math.PI/2,hp:maxHealth(h)})
-  if(brothers)Object.assign(h,ground(b,{x:forge.x-1110,y:forge.y+230}),{dir:0})
+  // The longer defense needs a safe observation post north of the hunt.
+  if(brothers)Object.assign(h,ground(b,price?{x:forge.x-1210,y:forge.y-95}:{x:forge.x-1110,y:forge.y+230}),{dir:0})
   const reserve=b.teams[0].muster!.entered
   const escort:Kind[]=brothers?
     ['archer','shield','archer','pike','archer','cavalry','archer','knight','archer','pike','archer','shield','cavalry','archer','archer','shield']:
@@ -59,7 +60,7 @@ export function startDiversion(b:Basin,forgeId:number,sunderId:number,standard=f
   noll.merit+=8
   j.legion.feat(noll,'giant')
   if(standard){
-    noll.hp=26
+    noll.hp=stags?2:price?14:26
     noll.stands++
     // Cedric commands the second rank, a shield behind the first ram.
     const cedric=b.units(0)[first+8]
@@ -97,5 +98,18 @@ export function startDiversion(b:Basin,forgeId:number,sunderId:number,standard=f
   rivalTrial(b)
   activateWatch(b,forgeId,watch)
   stageSiege(b,forgeId,brothers?undefined:sunderId,brothers)
+  if(stags){
+    const rival=j.conquest!.rival!
+    rival.siege!.stags=true
+    rival.initiative!.officer={slot:watch[0].slot,serial:watch[0].serial,index:0}
+    // Edda keeps a few of the levy at the eastern exit. They belong to
+    // the same watch as the spears at the gate, even if Rurik falls.
+    const rear=field.slice(28,32)
+    for(const [i,u] of rear.entries()){
+      Object.assign(u,ground(b,{x:forge.x+240+i*22,y:forge.y+110+i*19}),{dir:Math.PI,merit:8-i})
+      rival.initiative!.watch![u.slot]={serial:u.serial,town:forge.id,target:{x:u.x,y:u.y},rear:true}
+    }
+    g.army.refreshRoster(b)
+  }
   if(standard&&!brothers)j.conquest!.rival!.siege!.standardTrial=true
 }

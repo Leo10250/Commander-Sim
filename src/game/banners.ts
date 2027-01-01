@@ -1,6 +1,8 @@
 import type { Infantry } from './army'
 import { orderCaptainRaid, recallCaptainRaid } from './captainRaid'
 import { orderSiege } from './captainSiege'
+import { orderOffensive, recallOffensive } from './offensive'
+import { orderTide, regroupAtFlag } from './tide'
 import { orderInitiative, recallRelief } from './initiative'
 import { RELIEF_RESERVE } from './initiativeTypes'
 import type { Basin } from './basin'
@@ -383,8 +385,10 @@ export class KingdomBanners implements BannersView {
     this.refresh()
     if(!this.posts.length)return false
     const {action}=order
+    if(action==='offensive')return orderOffensive(this.b,order)
+    if(action==='tide')return order.regroup?regroupAtFlag(this.b,order.town):orderTide(this.b,order.town)
     if(action==='stance'||action==='recallRelief')return orderInitiative(this.b,order)
-    if(action==='siege'||action==='recallSiege'){
+    if(action==='siege'||action==='recallSiege'||action==='recallGuard'){
       const accepted=orderSiege(this.b,order)
       if(accepted)this.refresh()
       return accepted
@@ -431,9 +435,13 @@ export class KingdomBanners implements BannersView {
       }
     }
     if(action==='all'){
+      recallOffensive(this.b)
+      orderTide(this.b,-1)
       recallRelief(this.b)
       recallCaptainRaid(this.b)
       orderSiege(this.b,{action:'recallSiege'})
+      const guard=this.b.journey?.conquest?.rival?.siege?.occupation
+      if(guard&&!guard.outcome)orderSiege(this.b,{action:'recallGuard',at:guard.at})
       this.tactics.clear()
       this.b.recall(0)
       this.b.teams[0].pin=null

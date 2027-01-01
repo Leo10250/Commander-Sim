@@ -65,6 +65,8 @@ export type BannersView = {
 }
 export type RaidBend='crossing'|'downstream'
 export type BannerOrder =
+  | {action:'tide';town:number;regroup?:boolean}
+  | import('./offensive').OffensiveOrder
   | {action:'stance';town:number;order:import('./initiativeTypes').StandingOrder}
   | {action:'recallRelief';town:number}
   | {action:'raid';wagon:number;standing:boolean;bend?:RaidBend}

@@ -60,7 +60,7 @@ export type Initiative={
   rivalries?:Encounter[]
   experience?:Encounter[]
   meeting?:Meeting
-  watch?:Record<number,{serial:number;town:number;target:Vec;defend?:Vec}>
+  watch?:Record<number,{serial:number;town:number;target:Vec;defend?:Vec;rear?:boolean}>
   sightings?:Record<number,{at:number;strength:number;open?:number}>
   officer?:{slot:number;serial:number;index:number}
   orders:Record<number,StandingOrder>

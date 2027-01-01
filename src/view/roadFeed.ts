@@ -102,8 +102,19 @@ export class RoadFeed {
     if(e.event==='danger'||e.event==='contact')return
     this.side.push(e)
   }
+  killingCompany(e:Extract<RoadRecord,{kind:'captainSiege'}>){
+    if(e.event!=='rally'&&e.event!=='fallen')return
+    // The killing blow is immediate. The siege learns of it on the
+    // following update. Keep both records but display one field alert.
+    for(let i=this.entries.length-1;i>=0;i--){
+      const r=this.entries[i]
+      if(e.at-r.at>12)break
+      if(r.kind==='enemyCompany'&&r.event==='slain'&&r.town===e.town&&r.victim===e.name&&r.at<=e.at)return r
+    }
+  }
   private siegeReport(e:Extract<RoadRecord,{kind:'captainSiege'}>){
     const prior=this.dispatch,first=this.pending[0]
+    const kill=this.killingCompany(e)
     this.side=this.side.filter(r=>!(r.kind==='captainSiege'&&(r.name===e.name||r.name===e.predecessor))&&
       !(r.kind==='initiative'&&r.side===1&&r.name===e.rival&&(r.town===e.diversion||siegeEcho(r,e))))
     // A flag can change hands a fraction of a second after the officer
@@ -112,7 +123,7 @@ export class RoadFeed {
       first.name===e.name&&e.at-first.at<180&&(e.event==='taken'||e.event==='withdraw')
     // A launch that follows a confirmed diversion deserves the center.
     // Once the gate falls, don't replay the march over the final report.
-    this.pending=this.pending.filter(r=>!siegeEcho(r,e)&&
+    this.pending=this.pending.filter(r=>r!==kill&&!siegeEcho(r,e)&&
       !(r.kind==='captainSiege'&&r.town===e.town&&(r.event==='march'||r.event==='rally'||
         r.event==='succeeded'&&!(handoff&&r===first)&&['taken','withdraw','fallen','recalled','overridden','closed'].includes(e.event))))
     if(handoff){
@@ -160,6 +171,43 @@ export class RoadFeed {
       if(event.kind==='memorial'&&event.event==='remembered'){
         // The response to a personal tribute belongs to this moment.
         this.pending=this.pending.filter(e=>!(e.kind==='memorial'&&e.town===event.town&&e.color===event.color&&e.battle===event.battle))
+        this.pending.unshift(event)
+        this.remaining=0
+        continue
+      }
+      if(event.kind==='tide'){
+        if(event.event==='follow'||event.event==='post'||event.event==='scouted')continue
+        this.pending=this.pending.filter(e=>e.kind!=='tide'&&e.kind!=='rivalDraft')
+        this.pending.unshift(event)
+        this.remaining=0
+        continue
+      }
+      if(event.kind==='offensive'){
+        // The two fronts stay visible on the HUD. Superseded movements
+        // belong in history, never replayed on top of the final result.
+        this.pending=this.pending.filter(r=>r.kind!=='offensive')
+        if(event.event==='end'||event.event==='joined'||event.event==='blocked'||event.event==='repelled'){
+          this.pending.unshift(event)
+          this.remaining=0
+        }
+        continue
+      }
+      if(event.kind==='enemyCompany'){
+        // The dossier keeps every observation. Interrupt play only for
+        // a personal loss or the return of a recognized standard.
+        if(event.event==='slain'||event.event==='returned'){
+          this.pending=this.pending.filter(e=>e.kind!=='enemyCompany'||e.color!==event.color)
+          this.pending.unshift(event)
+          this.remaining=0
+        }
+        continue
+      }
+      if(event.kind==='occupation'){
+        // Keep every step in history, but never replay a stale march
+        // or battle alarm over the outcome after leaving fullscreen.
+        const finished=['lost','held','withdrew','secured'].includes(event.event)
+        this.pending=this.pending.filter(r=>r.kind==='occupation'?r.town!==event.town:
+          !(finished&&r.kind==='enemyCompany'&&r.town===event.town))
         this.pending.unshift(event)
         this.remaining=0
         continue

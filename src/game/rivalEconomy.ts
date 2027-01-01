@@ -10,6 +10,11 @@ import type { Vec } from './model'
 import { advanceCaptainRaid, type RaidOrders } from './captainRaid'
 import { advanceInitiative } from './initiative'
 import { advanceSiege } from './captainSiege'
+import { advanceOccupation } from './occupation'
+import { prepareRetreat } from './counterattack'
+import { advanceEnemyCompanies } from './enemyCompanies'
+import { advanceOffensive } from './offensive'
+import { reinforceTide } from './tide'
 import { rememberRoad } from './rivalry'
 import { rivalStation } from './initiativeTypes'
 
@@ -18,9 +23,12 @@ export type RivalSource = {
   town:number; kind:Kind; food:number; iron:number; people:number
   held:boolean; secure:boolean; known:boolean; alert?:'unsafe'|'settling'|'depleted'
   without?:Forecast; sent?:number; armored?:number; at?:number
-  dispatched?:number; reinforce?:boolean; reported?:boolean
+  dispatched?:number; reinforce?:boolean; reported?:boolean; lostAt?:number
 }
 export type RivalView = Forecast & RaidOrders & {
+  tide?:import('./tide').Tide
+  offensive?:import('./offensive').Offensive
+  companies?:import('./enemyCompanies').EnemySighting[]
   siege?:import('./captainSiege').SiegeFront
   initiative?:import('./initiativeTypes').Initiative
   marshal?:import('./marshal').Marshal
@@ -33,6 +41,7 @@ export type RivalView = Forecast & RaidOrders & {
   launching?:boolean; trial?:boolean
 }
 export type RivalReport =
+  | import('./enemyCompanies').EnemyReport
   | import('./initiativeTypes').InitiativeReport
   | import('./captainSiege').SiegeReport
   | import('./marshal').MarshalReport
@@ -74,6 +83,7 @@ function survey(b:Basin,v:RivalView,away:boolean){
       v.sources.push(s)
     }
     s.kind=specialty[t.culture]
+    if(changed)s.lostAt=!held&&t.owner===0?g.tick:undefined
     s.held=held
     s.known ||= !!v.trial||t.owner===0||b.survey[0].known(t)
     s.iron=t.culture==='forge'?2+t.rank:0
@@ -139,6 +149,7 @@ function draft(b:Basin,v:RivalView,away:boolean){
     if(town&&s){
       town.population--
       town.enlisted=g.tick
+      if(v.tide?.phase==='rally')reinforceTide(b,u,town.id)
       s.sent=(s.sent??0)+1
     }
     point.recruits++
@@ -197,9 +208,16 @@ export function advanceRivalEconomy(b:Basin,away=false){
   // Count available attackers only after escorts have taken their posts.
   v.reserve=Math.max(6,Math.ceil(v.army*.18))
   if(!away)advanceInitiative(b,v)
-  if(!away)advanceSiege(b,v)
+  if(!away){
+    advanceEnemyCompanies(b,v)
+    if(v.siege?.price&&v.siege.active)prepareRetreat(b,v)
+    advanceSiege(b,v)
+    const o=v.siege?.occupation
+    if(o&&!o.outcome)advanceOccupation(b,v,o)
+    advanceOffensive(b,v)
+  }
   const ranks=Math.min(158,rivalRanks(b).length-v.reserve,v.food*8)
-  v.mobilize=!v.launching&&v.capital&&ranks>=24?ranks:0
+  v.mobilize=!v.launching&&!v.tide?.trial&&v.capital&&ranks>=24?ranks:0
   v.marchCost=Math.ceil(v.mobilize/8)
   const plan=budget(b,v)
   const loads=v.convoys?.filter(onRoad)??[]

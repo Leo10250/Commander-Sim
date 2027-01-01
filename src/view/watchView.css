@@ -12,6 +12,8 @@
 #realm-view .eyes-view button:is(:hover,:focus-visible){color:#ffe697;border-color:#ffe697;background:#30455c}
 #realm-view .eyes-view [data-lens=back]{background:#ffdc85;color:#132139;border-color:#fff0ba}
 #realm-view .eyes-view [data-lens=switch]{color:#ffdf92}
+#realm-view .eyes-view [data-lens=relief]{color:#8ff7da;border-color:#63b4ac}
+#realm-view .eyes-view [data-lens=relief][hidden]{display:none}
 #realm-view .eyes-view .eyes-title{display:flex;align-items:center;gap:12px;border-left:5px solid var(--silk);padding:9px 14px;font-size:1.09em;font-weight:900}
 #realm-view .eyes-live{font-size:.8em;letter-spacing:.07em;color:#75efd2}
 #realm-view [data-eyes=name] img{margin-right:6px}

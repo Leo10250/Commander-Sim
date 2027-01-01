@@ -7,7 +7,10 @@ import type { Good } from './wealth'
 // Store outcomes when they happen, before the next action can overwrite a
 // merchant's news or an ally changes assignment. Localize only at display time.
 export type RoadEvent =
+  | import('./tide').TideReport
+  | import('./offensive').OffensiveReport
   | import('./memorial').MemorialReport
+  | import('./occupation').OccupationReport
   | import('./companies').CompanyReport
   | import('./rivalEconomy').RivalReport
   | import('./roadVigil').VigilReport

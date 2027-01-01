@@ -79,6 +79,18 @@ test('a quick capture leaves the new captain’s decision readable before the re
   assert.deepEqual(feed.entries,[down,heir,taken])
 })
 
+test('the death alert identifies the enemy standard without replaying the kill after the rally',()=>{
+  const feed=new RoadFeed()
+  const kill={kind:'enemyCompany',event:'slain',name:'Rurik',victim:'Noll',at:1008,id:1,town:12,color:0} as const
+  const down={kind:'captainSiege',event:'rally',at:1014,id:2,town:12,name:'Noll',
+    role:'knight',sent:26,left:24,wait:false} as const
+  assert.equal(feed.update(1,1014,[kill,down],false),down)
+  assert.equal(feed.killingCompany(down),kill)
+  assert.equal(feed.killingCompany({...down,town:2}),undefined)
+  assert.equal(feed.update(1,1450,[],false),undefined)
+  assert.deepEqual(feed.entries,[kill,down])
+})
+
 test('A diversion earns one launch report and one result, with the siege timeline preserved',()=>{
   const feed=new RoadFeed()
   const wait={kind:'captainSiege',event:'waiting',at:10,id:1,town:12,name:'Noll',

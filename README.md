@@ -10,13 +10,13 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Playable now · 9.11 — Through Their Eyes.** [Follow Noll into Westforge](http://127.0.0.1:5319/?world=eyes). Leo wanted to stay with a distant battle long enough to see who takes command when the captain falls.
+**Local Solo · 9.15 — The Turning of the Tide.** [Hold Westforge and Sunder](http://127.0.0.1:5319/?world=tide). Leo liked leading one front while his captains handled the other. Now Bryn’s survivors are regrouping at Bramble. Try **3 · Ride with me** and pin Noll’s view. On a second run, send Iris north and ride there yourself. Can you see why the rival changes targets and still get back in time?
 
-Choose **1 · Send & watch** to follow the Mountain Guard’s banner through the siege. Try **Follow Noll only** to stay with him personally. **Pin view** keeps the fight beside the minimap while you ride. **Tab** pauses for orders and **Esc** returns you to your hero. Choose **2 · Send only** on a fresh start to compare automatic coverage.
+**Separate co-op playtest · 8.8 with [#4](https://github.com/Leo10250/Commander-Sim/pull/4) and [#5](https://github.com/Leo10250/Commander-Sim/pull/5).** Both players felt a big improvement. Managing territory, taking requests, gathering materials, farming and upgrading buildings gave one player a reason to stay in town.
 
-**Open question** — Does watching Cedric reach the standard change how it feels to read the names back in Ashwick?
+**Open question** — Can the other player feel those choices on the battlefield? What keeps working when both ride out together? [Design review in Chinese](docs/coop-design-review.zh-CN.md)
 
-The [campaign roadmap](CAMPAIGN.md) tracks all five chapters, the epilogue, playable experiments and open decisions.
+The [campaign roadmap](CAMPAIGN.md) tracks all five chapters and the epilogue. See [playable experiments](CAMPAIGN.md#playable-experiments) for checkpoints and [planned experiments](CAMPAIGN.md#planned-experiments) for upcoming features and playtest questions.
 
 ## Play locally
 

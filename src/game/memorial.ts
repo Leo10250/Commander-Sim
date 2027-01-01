@@ -50,7 +50,9 @@ export function recordLoss(b:Basin,l:LegionView,c:MilitaryCompany,u:Infantry,nam
   const now=b.game.tick,rival=b.journey!.conquest?.rival
   const siege=rival?.siege?.active,raid=rival?.raid
   const assigned=(r:{slot:number;serial:number})=>r.slot===u.slot&&r.serial===u.serial
-  const duty=siege?.ranks.some(assigned)?siege:raid?.ranks.some(assigned)?raid:undefined
+  const defense=rival?.siege?.occupation
+  const duty=siege?.ranks.some(assigned)?siege:raid?.ranks.some(assigned)?raid:
+    defense&&!defense.outcome&&!defense.recalled&&defense.ranks.some(assigned)?defense:undefined
   const nearest=towns.reduce((a,t)=>dist2(u,t)<dist2(u,a)?t:a)
   const town=duty?('town'in duty?duty.town:duty.from):dist2(u,nearest)<570**2?nearest.id:-1
   const records=l.memorials??=[]
@@ -93,6 +95,8 @@ export function advanceMemorials(b:Basin,l:LegionView){
     if(!c)continue
     if(m.order!==undefined){
       if(war?.siege?.active?.ordered===m.order||war?.raid?.ordered===m.order)continue
+      const defense=war?.siege?.occupation
+      if(defense&&defense.ordered===m.order&&!defense.outcome&&!defense.recalled)continue
     }else if(now-m.last<6*60)continue
     if(c.fallen&&now-c.fallen.at<240)continue
     m.raised=now

@@ -7,10 +7,12 @@ import { miniFigure } from './basinArt'
 import { postName } from './reinforcementText'
 import './siegeOrders.css'
 import { companyName } from './companyIdentity'
+import { defenseOrders } from './occupationText'
 
 type Surface='army'|'journal'
 
 export function siegeOrder(button:HTMLButtonElement):SiegeOrder{
+  if(button.dataset.siege==='recallGuard')return {action:'recallGuard',at:Number(button.dataset.at)}
   if(button.dataset.siege==='recall')return {action:'recallSiege'}
   return {action:'siege',town:Number(button.dataset.town),wait:button.dataset.siege==='wait'}
 }
@@ -90,6 +92,14 @@ function result(f:Frame,s:SiegeFront){
 // town only previews an order. An explicit button press commits troops.
 export function siegeOrders(f:Frame,surface:Surface,preferred?:number){
   const b=f.basin!,r=b.journey!.conquest?.rival,s=r?.siege
+  const tide=r?.tide&&(r.tide.trial||r.tide.ended===undefined)
+  if(tide||r?.offensive?.trial||r?.offensive?.phase==='active'){
+    const key=surface==='army'?'Tab → P → L':'L'
+    const title=tide?say('The Turning of the Tide','战局逆转'):say('The Great Offensive','全面攻势')
+    return '<div class="siege-orders"><div class="siege-heading">'+title+'</div>'+
+      '<div class="siege-hint">'+key+say(' · Open Legion for orders and live reports',' · 打开军团战史，下达命令并查看实况')+'</div></div>'
+  }
+  if(s?.occupation&&(!s.occupation.outcome||s.price))return defenseOrders(f,s.occupation)
   if(!r||!s||r.raid)return ''
   const a=s.active,army=surface==='army'
   const town=a?.town??(preferred!==undefined&&s.towns.includes(preferred)?preferred:s.target??s.towns[0])
@@ -129,7 +139,9 @@ export function siegeOrders(f:Frame,surface:Surface,preferred?:number){
     a?.phase==='retreat'?say(name+' is leading the survivors back to safety.',name+' 正带领幸存者撤至安全地带。'):
     a&&!pending?relief||(
       a.wait&&a.rival?say('Scouts saw '+a.rival+' leave. '+name+' took the opening.','侦察兵发现'+a.rival+'已离开。'+name+'已趁机出击。'):
-      say('The siege is underway. Survivors return to their duties.','围城进行中，幸存者会返回原岗位。')):
+      b.journey?.standard?.companies?.some(c=>c.primary)&&(!r.trial||s.price)?
+        say('After capture the company will stay to guard the flag.','夺城后战团将留下守旗。'):
+        say('The siege is underway. Survivors return to their duties.','围城进行中，幸存者会返回原岗位。')):
     target&&diversionOpen&&pending?say('Draw Rurik toward '+target+'. '+name+' will march as soon as scouts spot him away from '+place+'.',
       '将 Rurik 引向'+target+'。一旦侦察兵发现他远离'+place+'，'+name+'就会自动出击。'):
     target&&diversionOpen?say('Attack '+target+' to draw Rurik out of '+place+'. Spot him on the road so '+name+' can attack a weaker garrison.',
@@ -151,7 +163,7 @@ export function siegeOrders(f:Frame,surface:Surface,preferred?:number){
     a&&order('recall',3,down?say('Recall troops','召回部队'):say('Recall '+name,'召回 '+name),say('Return to previous duties','恢复原任务'))
   ].filter(Boolean).join('')
   return `<div class="siege-orders">
-    <div class="siege-heading">${s.remembrance?say('In Their Memory','铭记英魂'):s.brothers?say('Brothers in Arms','并肩作战'):s.standardTrial?say('The Standard Must Stand','军旗不倒'):s.trial?say('A war on two fronts','两线作战'):say('Independent siege','独立攻城')}${b.journey?.standard?.companies?.length?' · '+companyName(b.journey.standard.color):''}</div>
+    <div class="siege-heading">${s.stags?say('Banners of the Enemy','敌军战旗'):s.price?say('The Price of Victory','胜利的代价'):s.eyes?say('Through Their Eyes','身临其境'):s.remembrance?say('In Their Memory','铭记英魂'):s.brothers?say('Brothers in Arms','并肩作战'):s.standardTrial?say('The Standard Must Stand','军旗不倒'):s.trial?say('A war on two fronts','两线作战'):say('Independent siege','独立攻城')}${b.journey?.standard?.companies?.length?' · '+companyName(b.journey.standard.color):''}</div>
     ${towns}${you}
     <div class="siege-leader${down?' siege-fallen':''}">${miniFigure(a?.role??s.role,0,false,team.era)}<span><b>${leader}</b><small>${officers}</small></span></div>
     ${deputy&&deputy.slot!==a?.slot&&f.armies[0][deputy.slot]?.hp?secondInCommand(deputy,name,team.era,down):''}

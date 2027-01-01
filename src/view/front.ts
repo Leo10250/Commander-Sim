@@ -27,6 +27,7 @@ import { InitiativeFront, siegeCaptain } from './initiativeFront'
 import { WatchTarget } from './watchTarget'
 import type { Realm } from './realm'
 import { companyRoll, legionFX, legionKit } from './legionArt'
+import { enemyStandards } from './enemyHeraldry'
 import { companyBadge, companyName } from './companyIdentity'
 import { Ramparts } from './ramparts'
 import type { Sprite } from 'pixi.js'
@@ -50,10 +51,13 @@ export class Front {
   private hover=0
   private frame?:Frame
   private pin=document.createElement('button')
+  private defense?:WatchTarget
+  private dismissed?:number
   private follow(){
     const f=this.frame,after=this.reports.aftermath
     if(!f)return
     if(this.realm.watch.pinned)return this.realm.watch.pinned
+    if(this.defense)return this.defense
     if(after)return WatchTarget.aftermath(f,after)
     return WatchTarget.squad(f,this.id)
   }
@@ -70,6 +74,7 @@ export class Front {
     dismiss.setAttribute('aria-label',dismiss.title)
     dismiss.textContent='×'
     dismiss.onclick=()=>{
+      this.dismissed=this.frame?.basin?.journey?.conquest?.rival?.siege?.occupation?.at
       this.reports.dismiss()
       this.realm.watch.pinned=undefined
       this.panel.hidden=true
@@ -120,7 +125,16 @@ export class Front {
     const live=v?.watch&&v.point&&dist2(v.point,f.heroes[0])>470**2&&
       (v.phase==='battle'||v.tactic==='intercept')&&roadCaptain(f,v.watch.group)?v.watch.group:0
     const raid=raidingCaptain(f)
-    const pin=this.realm.watch.pinned
+    const o=f.basin!.journey?.conquest?.rival?.siege?.occupation
+    const town=o&&f.basin!.frontier!.towns[o.town]
+    // Give the player time to pin the defense before the first blow.
+    const show=o&&town&&!o.recalled&&o.at!==this.dismissed&&!this.hover&&!open&&
+      !this.realm.watch.pinned&&dist2(town,f.heroes[0])>470**2&&
+      (o.ended!==undefined?tick-o.ended<5*60:o.counter?.phase==='march'||o.counter?.phase==='battle')
+    if(!show)this.defense=undefined
+    else if(this.defense?.round===f.round&&this.defense.color===o.color)this.defense.update(f)
+    else this.defense=WatchTarget.standard(f,o.color)
+    const pin=this.realm.watch.pinned??this.defense
     this.scene=this.reports.update(f,raid,open||!!pin||!!this.hover||!!live)
     const report=this.scene,after=this.reports.aftermath
     const panel=!open&&!!(pin||after||report||(!this.hover&&live))
@@ -131,7 +145,7 @@ export class Front {
       else this.map.after(this.button)
     }
     if(panel){
-      const text=pin?say('Unpin','取消固定'):say('Pin','固定')
+      const text=this.realm.watch.pinned?say('Unpin','取消固定'):say('Pin','固定')
       if(this.pin.textContent!==text)this.pin.textContent=text
       this.panel.classList.toggle('pinned',!!pin)
     }
@@ -142,7 +156,7 @@ export class Front {
     this.button.hidden=!this.id&&!panel
     if(panel&&(pin||after)){
       const color=pin?pin.color:after!.color
-      const status=(pin?say('PINNED','已固定'):say('RESULT','战果'))+' · '+(pin?.name??after!.name)
+      const status=(this.defense?say('DEFENSE','守城'):pin?say('PINNED','已固定'):say('RESULT','战果'))+' · '+(pin?.name??after!.name)
       if(this.caption.textContent!==status||this.colors!==color){
         this.colors=color
         this.caption.textContent=status
@@ -189,7 +203,7 @@ export class Front {
 
   draw(f:Frame, land:HTMLCanvasElement, figure:ReturnType<typeof basinAtlas>, fog:Shroud, reduced:boolean, clock:number) {
     if(this.button.hidden)return
-    const pin=this.realm.watch.pinned,after=this.reports.aftermath
+    const pin=this.realm.watch.pinned??this.defense,after=this.reports.aftermath
     const v=f.basin!, q=v.teams[0].squads[this.id-1]
     if(!q&&!pin&&!after) return
     const raid=raidingCaptain(f,this.id),siege=siegeCaptain(f,this.id)
@@ -337,6 +351,7 @@ export class Front {
       const point=banner.carried?f.heroes[0]:officer?.hp?officer:undefined
       legionFX(g,f,banner,screen,Math.min(1.4,1.15/z),clock*.06,reduced,point)
     }
+    enemyStandards(g,f,screen,Math.min(1.25,.78/z),clock*.06,reduced)
     if(pin){
       const at=screen(lead)
       g.beginPath();g.ellipse(at.x,at.y,20,9,0,0,Math.PI*2)

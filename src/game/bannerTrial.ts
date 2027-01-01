@@ -14,6 +14,10 @@ import { prepareCaptainRaid } from './captainRaid'
 import { startInitiative } from './initiativeTrial'
 import { rematchRoad, startRurik } from './rurikTrial'
 import { startDiversion } from './frontsTrial'
+import { stageOffensive } from './offensiveTrial'
+import { stageTide } from './tideTrial'
+import { beginTide } from './tide'
+import { proposeOffensive } from './offensive'
 import { convoyTrial, rivalTrial } from './rivalEconomy'
 import { stageMarshal } from './marshal'
 import { advanceVigil } from './roadVigil'
@@ -178,10 +182,26 @@ function startRival(b:Basin,mode:RivalStart){
     b.survey[0].refresh(b,0)
   }
   if(mode==='marshal')return startMarshal(b)
-  if(mode==='brothers'||mode==='remembrance'||mode==='eyes'){
-    startDiversion(b,forge.id,sunder.id,true,true)
+  if(mode==='tide'){
+    stageTide(b,forge.id,sunder.id)
+    beginTide(b,j.conquest!.rival!,[forge.id,sunder.id],true)
+    return
+  }
+  if(mode==='offensive'){
+    stageOffensive(b,forge.id,sunder.id)
+    proposeOffensive(b,j.conquest!.rival!,{main:sunder.id,flank:forge.id})
+    return
+  }
+  if(mode==='brothers'||mode==='remembrance'||mode==='eyes'||mode==='price'||mode==='stags'){
+    const defense=mode==='price'||mode==='stags'
+    startDiversion(b,forge.id,sunder.id,true,true,defense,mode==='stags')
     if(mode!=='brothers')j.conquest!.rival!.siege!.remembrance=true
-    if(mode==='eyes')j.conquest!.rival!.siege!.eyes=true
+    if(mode==='eyes'||defense)j.conquest!.rival!.siege!.eyes=true
+    if(defense){
+      j.conquest!.rival!.siege!.price=true
+      // A full class at home, subject to the same household floor as Solo.
+      b.frontier!.towns[1].population=Math.max(20,b.frontier!.towns[1].population)
+    }
     return
   }
   if(mode==='diversion'||mode==='standard')return startDiversion(b,forge.id,sunder.id,mode==='standard')

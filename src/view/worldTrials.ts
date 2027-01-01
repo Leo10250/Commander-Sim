@@ -237,7 +237,7 @@ function scene(mode:WorldTrial){
     rect(g,ink,0,68,392,28)
     for(let i=0;i<75;i++)rect(g,'#81485f',rand()*392,70+rand()*25,rand()*14+3,1)
     g.save()
-    if(mode==='diversion'||mode==='standard'||mode==='brothers'||mode==='remembrance'||mode==='eyes'){
+    if(mode==='diversion'||mode==='standard'||mode==='brothers'||mode==='remembrance'||mode==='eyes'||mode==='price'||mode==='stags'||mode==='offensive'||mode==='tide'){
       g.translate(196,72)
       g.scale(.6,.6)
       drawPassForge(g,.6)
@@ -292,7 +292,7 @@ function scene(mode:WorldTrial){
       g.scale(1.52,1.52)
       flag(g,0,0,.4,!s||mode==='captains')
       g.restore()
-      const ranks=mode==='standard'||mode==='brothers'||mode==='remembrance'||mode==='eyes'?
+      const ranks=mode==='standard'||mode==='brothers'||mode==='remembrance'||mode==='eyes'||mode==='price'||mode==='stags'||mode==='offensive'||mode==='tide'?
         [['archer',20,71,1.35],['pike',61,73,1.55],['knight',44,88,1.9],[s?'cavalry':'shield',115,88,s?1.95:2.3]] as const:
         mode==='diversion'?
         [['archer',20,71,1.35],['pike',61,73,1.55],['knight',44,88,1.9],[s?'cavalry':'ram',115,88,s?1.95:1.4]] as const:
@@ -458,6 +458,10 @@ export function worldLobby(mode:WorldTrial){
     captains:[say('Captains at War','分兵作战'),say('Press P → Rival → 1 to send Noll’s 16 soldiers after Westforge’s iron wagons. Ride west with A and let your rams breach Bramble’s gate. Watch Noll on M or recall him with P → Rival → 3.','按 P → 敌情 → 1，派 Noll 率 16 人持续伏击西炉城的铁料车队。按 A 率主力向西，让攻城锤撞开荆棘村东门。按 M 查看 Noll 的战况，按 P → 敌情 → 3 召回。')],
     diversion:[say('A War on Many Fronts','多线作战'),say('Noll and his rams are hidden west of Westforge. Ride south with S and attack Sunder to draw Rurik away. Can Noll seize the forge before the watch returns?','Noll 和攻城锤已埋伏在西炉城西侧。按 S 南下进攻断崖，引开 Rurik。Noll 能否在守军回援前拿下西炉城？')],
     eyes:[say('Through Their Eyes','身临其境'),say('Follow Noll and the Mountain Guard into Westforge. Watch who carries the standard when the fighting ends.','跟随 Noll 和山岳卫队攻入西炉城。战斗结束时，军旗将由谁扛起？')],
+    price:[say('The Price of Victory','胜利的代价'),say('Take Westforge with Noll. Rebuild the Mountain Guard before Rurik returns.','跟随 Noll 攻下西炉城。在 Rurik 反攻之前重建山岳卫队。')],
+    stags:[say('Banners of the Enemy','敌军战旗'),say('Meet the Black Stags at Westforge. Remember their banner when a new captain brings it back.','在西炉城迎战黑鹿卫队。记住这面战旗，看看谁会带它重返战场。')],
+    offensive:[say('The Great Offensive','全面攻势'),say('Lead the army into Sunder. Send Noll against Westforge and decide where Iris can change the battle.','亲率主力进攻断崖，派 Noll 攻打西炉城，再决定让 Iris 去哪里支援。')],
+    tide:[say('The Turning of the Tide','战局逆转'),say('Two towns won. The Iron Hawks are rallying at Bramble. Guard your flags or ride out to break the muster.','两城已克。铁鹰卫队正在荆棘村重整。分兵守城，或亲自出击，打乱敌军集结。')],
     remembrance:[say('In Their Memory','铭记英魂'),say('Noll’s company marches on Westforge. After the fighting, ride north to Ashwick and see who the town remembers.','Noll 的山岳卫队即将进攻西炉城。战后北上回到灰木村，看看村民们铭记着谁。')],
     brothers:[say('Brothers in Arms','并肩作战'),say('Two companies stand before Westforge. Lead them together or send Noll ahead. Watch who brings each banner home.','两支军团齐聚西炉城外。亲率两军，或派 Noll 先行。看谁能把军旗带回家。')],
     standard:[say('The Standard Must Stand','军旗不倒'),say('Noll is wounded. Cedric held the line with him at Frosthaven. Draw Rurik south and watch who carries the banner into Westforge.','Noll 已负伤。Cedric 曾与他并肩死守霜港村。引 Rurik 南下，看谁能将军旗带进西炉城。')],

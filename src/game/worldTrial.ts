@@ -9,7 +9,7 @@ import {wildPlaces} from './wilderness'
 export const worldStarts=['lost','iceRescue','wolfRescue','five','seeker','highway','bequest','patrol','sunbird','exileRoad','order','freeport','secondCrown','bones','echoes'] as const
 const passStarts=['pass','frosthaven','letters','frozen','explore','beneath','skadi','frontier','history'] as const
 export const startsPass=(trial:string):trial is typeof passStarts[number]=>passStarts.some(t=>t===trial)
-const rivalStarts=['westforge','convoy','captains','marshal','initiative','rurik','diversion','standard','brothers','remembrance','eyes'] as const
+const rivalStarts=['westforge','convoy','captains','marshal','initiative','rurik','diversion','standard','brothers','remembrance','eyes','price','stags','offensive','tide'] as const
 export type RivalStart=typeof rivalStarts[number]
 export const startsRival=(trial:string):trial is RivalStart=>rivalStarts.some(t=>t===trial)
 export const townStarts=['aldric','ashwick','homecoming','settlements','apprentices','connected',...passStarts,...rivalStarts] as const

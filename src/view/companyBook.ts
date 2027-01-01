@@ -9,6 +9,12 @@ import { miniFigure } from './basinArt'
 import { companyBadge,companyHue,companyName } from './companyIdentity'
 import { townName } from './frontierText'
 import './companyBook.css'
+import './offensiveBook.css'
+import { defenseOrders } from './occupationText'
+import { enemyFiles } from './enemyBook'
+import { enemyBadge } from './enemyHeraldry'
+import { offensiveBook } from './offensiveBook'
+import { tideDebrief, tideBook } from './tideBook'
 
 function colours(f:Frame,l:LegionView,c:MilitaryCompany,drill:string[],briefing:boolean){
   const town=(i:number)=>i<0?say('In the field','野外'):townName(f.basin!.frontier!.towns[i])
@@ -57,17 +63,22 @@ function colours(f:Frame,l:LegionView,c:MilitaryCompany,drill:string[],briefing:
 
 export function companyBook(f:Frame,l:LegionView,drills:Record<Drill,string[]>){
   const j=f.basin!.journey!,rival=j.conquest?.rival,siege=rival?.siege
+  const tide=tideDebrief(f)
   const campaign=j.founded&&j.opening&&!rival?.trial
   if(!l.companies?.length)return campaign?`<div class="company-book">${say(
     'Gather seven free sworn soldiers with your captain. One veteran among them can help found a company.',
     '让七名未受派遣的宣誓士兵在队长身边集结。其中有老兵即可组建战团。')}</div>`:''
-  const opening=siege?.brothers&&!siege.last&&!siege.active&&f.tick-l.companies[0].founded<30
+  const opening=!tide&&!rival?.offensive&&siege?.brothers&&!siege.last&&!siege.active&&f.tick-l.companies[0].founded<30
   const order=opening&&siege.eyes?`<div class="company-brief">
-    ${say('Noll leads 23 soldiers and three rams into Westforge. Follow the red standard. If he falls, the view stays with whoever takes command.',
+    ${siege.stags?enemyBadge(0)+' '+say('Rurik’s Black Stags hold Westforge. Noll is badly wounded. Remember the antlers on the enemy banner if it changes hands.',
+      'Rurik 的黑鹿卫队镇守西炉城。Noll 已身负重伤。即使对方换了队长，也请认准战旗上的鹿角。'):
+      siege.price?say('Noll is wounded. If he falls, Cedric must rally the survivors and hold Westforge. Ashwick can send aid. Rurik may return.',
+      'Noll 已经负伤。如果他倒下，Cedric 必须集结幸存者，守住西炉城。灰木村可以派出援军。小心 Rurik 反攻。'):
+      say('Noll leads 23 soldiers and three rams into Westforge. Follow the red standard. If he falls, the view stays with whoever takes command.',
       'Noll 率领 23 名战士和三辆攻城锤进攻西炉城。跟随红色军旗。若他倒下，镜头将跟随接任者。')}
     <div><button data-siege="now" data-town="${siege.target}" data-observe="${l.companies[0].color}" data-company-choice="1" aria-keyshortcuts="1"><kbd>1</kbd>${say('Send & watch','出兵并观战')}</button>
     <button data-siege="now" data-town="${siege.target}" data-company-choice="2" aria-keyshortcuts="2"><kbd>2</kbd>${say('Send only','仅派兵')}</button></div>
-    <small>${say('The battle stays live. Esc returns to your hero.','战斗实时进行。按 Esc 返回角色。')}</small>
+    <small>${siege.price?say('Stay through the counterattack or press Esc and ride east with Iris.','留下观看反攻，或按 Esc 与 Iris 一起东进增援。'):say('The battle stays live. Esc returns to your hero.','战斗实时进行。按 Esc 返回角色。')}</small>
   </div>`:opening?`<div class="company-brief">
     ${siege.remembrance?say('Ashwick sent 23 soldiers and three rams to Westforge. Noll is wounded. Cedric has promised to bring every name home.',
       '灰木村派出 23 名战士和三辆攻城锤进攻西炉城。Noll 已负伤，Cedric 答应把每个人的名字都带回家。'):
@@ -77,9 +88,12 @@ export function companyBook(f:Frame,l:LegionView,drills:Record<Drill,string[]>){
     <small>${siege.remembrance?say('After the siege, ride north to Ashwick with W.', '战后按 W 北上，返回灰木村。'):say('D · Ride east to Westforge　 3 · Charge','D · 向东前往西炉城　 3 · 冲锋')}</small>
   </div>`:''
   return `<div class="company-book">
-    <div class="company-caption">${opening?siege.eyes?say('Through Their Eyes','身临其境'):siege.remembrance?say('In Their Memory','铭记英魂'):say('Brothers in Arms','并肩作战'):say('Company records','战团名册')}</div>
+    ${tide?tideBook(f,tide):rival?.offensive?offensiveBook(f,rival.offensive):''}
+    <div class="company-caption">${opening?siege.stags?say('Banners of the Enemy','敌军战旗'):siege.price?say('The Price of Victory','胜利的代价'):siege.eyes?say('Through Their Eyes','身临其境'):siege.remembrance?say('In Their Memory','铭记英魂'):say('Brothers in Arms','并肩作战'):say('Company records','战团名册')}</div>
     ${order}
-    ${l.companies.map(c=>colours(f,l,c,drills[c.drill],!!opening)).join('')}
+    ${siege?.occupation?defenseOrders(f,siege.occupation):''}
+    ${enemyFiles(f,true)}
+    ${l.companies.map(c=>colours(f,l,c,drills[c.drill],!!opening||!!rival?.offensive?.trial&&rival.offensive.phase==='ready')).join('')}
     <div class="company-key">${say('All troops → Choose a company　 0 · Select all','全军 → 选择战团　 0 · 全选')}<br>
       ${say('White stitches mark new captains. Gold studs mark victories.', '白线纪念传旗，金钉铭记胜利。')}
       ${campaign&&l.companies.length<4?'<p>'+say('Win a battle with your newest company. Eight free soldiers, including a veteran, can then raise another banner together.', '让最新的战团赢得一场胜利。随后，八名未受派遣的士兵中有一位老兵，就能组建下一支战团。')+'</p>':''}</div>

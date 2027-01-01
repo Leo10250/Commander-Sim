@@ -12,6 +12,7 @@ import { marshalETA, marshalName, regroup } from './marshalText'
 import { bendName } from './raidOrders'
 import { canRetryDownstream, guardPlan } from './rivalryText'
 import { siegeCard } from './siegeReports'
+import { occupationView } from './occupationText'
 import type { Tale } from './trails'
 
 export function sourceGoods(s:RivalSource,byRoad=false){
@@ -25,11 +26,16 @@ export function sourceGoods(s:RivalSource,byRoad=false){
 export const draftTime=(r:RivalView,tick:number)=>duration((r.next-tick)/60)
 export const rivalId=(s:RivalSource)=>'rival/'+s.town
 
-// A route can outlive the report that started it. Retire the pin as soon
-// as the enemy loses the flag, even if the player is on another front.
+// A field company can turn an attack into a defense at the same flag.
 export function rivalTrail(f:Frame,target?:string):Tale|undefined {
   if(!target?.startsWith('rival/'))return
   const b=f.basin!,r=b.journey!.conquest?.rival
+  const o=r?.siege?.occupation
+  if(o&&target==='rival/'+o.town&&(!o.ended||f.tick-o.ended<12*60)){
+    const place=b.frontier!.towns[o.town],view=occupationView(f,o)
+    return {kind:'rival',target,place,mark:townName(place),radius:SITE_RADIUS,
+      title:view.action,hint:view.detail,story:view.news}
+  }
   const wagon=r?.convoys?.find(c=>c.known&&onRoad(c)&&convoyId(c)===target)
   if(wagon)return convoyTrail(f,wagon)
   const s=r?.sources.find(q=>q.known&&q.held&&rivalId(q)===target)

@@ -4,6 +4,7 @@ import { say } from '../i18n'
 import { townName } from './frontierText'
 import type { Notice } from './roadReports'
 import { companyName } from './companyIdentity'
+import { occupationView } from './occupationText'
 
 const history=()=>say('P → History · Siege report','P → 历程 · 攻城战报')
 const orders=()=>say('P → Rival · Siege orders','P → 敌情 · 攻城军令')
@@ -79,13 +80,18 @@ export function siegeCard(f:Frame,s:SiegeFront,target?:string){
     `<span class="rival-head" data-siege-front="${goal}">${head}<kbd>P</kbd></span><strong>${title}</strong>
       <small>${detail}</small><small class="war-status${alarm?' alarm':''}">${status}</small>`
   if(!a){
+    const o=s.occupation
+    if(o&&(!o.ended||f.tick-o.ended<12*60)){
+      const view=occupationView(f,o)
+      return card(companyName(o.color),view.action,view.detail,view.news,o.counter?.phase==='battle'||o.outcome==='lost')
+    }
     if(s.last&&(s.brothers||trial||f.tick-s.last.at<600)){
       const result=siegeNotice(f,s.last)
       const outcome=s.last.event==='fallen'&&towns[goal].owner===0?
         say('Your troops secured the flag','你的部队夺下了旗帜'):s.last.event==='overridden'?result.detail:losses(s.last)
       return card(s.last.company!==undefined?companyName(s.last.company):say('Siege report','攻城战报'),result.title,outcome,s.brothers?say('P · Company records','P · 军团战史'):history())
     }
-    if(s.brothers)return card(s.remembrance?say('In Their Memory','铭记英魂'):say('Brothers in Arms','并肩作战'),town,
+    if(s.brothers)return card(s.stags?say('Banners of the Enemy','敌军战旗'):s.price?say('The Price of Victory','胜利的代价'):s.eyes?say('Through Their Eyes','身临其境'):s.remembrance?say('In Their Memory','铭记英魂'):say('Brothers in Arms','并肩作战'),town,
       say('D · Ride east   3 · Charge','D · 向东行军   3 · 冲锋'),say('All troops · Pick a company','全军 · 选择战团'))
     if(trial)return card(say('Two fronts','两线作战'),say('Give '+s.name+' orders','向 '+s.name+' 下令'),
       say('Target · ','目标 · ')+town,orders())

@@ -103,6 +103,10 @@ export const PLEDGE_RADIUS = 160
 const near = (a: Vec, b: Vec) => dist2(a, b) <= PLEDGE_RADIUS ** 2
 
 export class Journey implements JourneyView {
+  // Never publish the actual enemy roll. RivalView carries sightings only.
+  enemyCompanies?:import('./enemyCompanies').EnemyCompany[]
+  operation?:import('./offensive').Operation
+  recovery?:import('./tide').Recovery
   pass?:MountainPass
   readonly stewardService?: Stewards
   get stewards(){return this.stewardService?.view}

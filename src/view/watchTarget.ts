@@ -5,6 +5,9 @@ import { type Frame, type Vec } from '../game/model'
 import { say,t } from '../i18n'
 import { battleResult,siegeView,type BattleResult } from './initiativeFront'
 import { postName } from './reinforcementText'
+import { occupationView } from './occupationText'
+import { wingStatus,reliefStatus } from './offensiveText'
+import { supportOrder } from './tideBook'
 
 type Life={slot:number;serial:number;name:string}
 const point=({x,y}:Vec)=>({x,y})
@@ -45,6 +48,10 @@ export class WatchTarget {
   action=''
   detail=''
   transfer=''
+  dispatch=''
+  canFollowRelief=false
+  followRelief=false
+  private recruit?:Life
   left=0
   sent=0
   previous?:string
@@ -98,7 +105,7 @@ export class WatchTarget {
     if(!list.length)add(this.unit(f,f.armies[0].findIndex((u,i)=>u.hp&&u.kind&&!machine(u.kind)&&i!==f.heroes[0].slot)))
     return list
   }
-  get name(){return this.person?.name??this.leader?.name??this.lastLeader?.name??this.company?.lineage.at(-1)?.name??''}
+  get name(){return this.recruit?.name??this.person?.name??this.leader?.name??this.lastLeader?.name??this.company?.lineage.at(-1)?.name??''}
   get fallen(){return this.slot===undefined}
   get color(){return this.company?.color}
   update(f:Frame){
@@ -133,6 +140,9 @@ export class WatchTarget {
     this.transfer=!this.person&&this.previous&&leader&&f.tick-this.changed<8*60?
       say(this.previous+' fell · '+leader.name+' took command',this.previous+' 阵亡 · '+leader.name+' 接掌军旗'):''
     this.progress=undefined
+    this.dispatch=''
+    this.recruit=undefined
+    this.canFollowRelief=false
     this.heir=task&&'lieutenant' in task&&task.handoff!==undefined?task.lieutenant:undefined
     this.detail=''
     this.left=c?.members.length??0
@@ -143,7 +153,43 @@ export class WatchTarget {
         this.heir?say(this.heir.name+' is rallying the line',this.heir.name+' 正在集结部队'):say('No longer in the field','已离开战场')
       return
     }
-    if(task&&!this.result){
+    const v=f.basin?.journey?.conquest?.rival,defense=v?.siege?.occupation,o=v?.offensive
+    const tide=v?.tide
+    if(!task&&tide&&tide.ended===undefined&&tide.supportColor===color&&tide.supportCount){
+      this.action=supportOrder(f,tide)
+      this.detail=tide.target===undefined?say('Enemy rally · ','敌军集结 · ')+postName(f,tide.base):
+        say('Counterattack · ','反攻 · ')+postName(f,tide.target)
+      this.left=tide.supportCount
+      this.result=undefined
+    }else if(!task&&o?.phase==='active'&&o.supportColor===color&&o.wing!=='overridden'&&o.wing!=='return'){
+      this.action=wingStatus(f,o)
+      this.detail=reliefStatus(f,o)
+      this.left=o.supportCount
+      this.result=undefined
+    }else if(!task&&!this.result&&defense&&defense.color===color&&!defense.recalled&&
+      (defense.ended===undefined||f.tick-defense.ended<12*60)&&
+      (!this.person||defense.ranks.some(m=>m.slot===this.person!.slot&&m.serial===this.person!.serial))){
+      const view=occupationView(f,defense)
+      this.action=view.action
+      this.detail=view.detail
+      this.dispatch=view.news
+      this.progress=view.progress
+      this.sent=0
+      // Follow a real volunteer on the road. Rejoin the flag when the
+      // supplies arrive, without changing a personal or pinned order.
+      const column=defense.relief
+      const walker=!this.person&&!defense.delivered&&column?.ranks.find(m=>
+        f.friendlyLives?.[m.slot]===m.serial&&f.armies[0][m.slot].hp&&f.armies[0][m.slot].group===column.group)
+      this.canFollowRelief=!!walker
+      if(!walker)this.followRelief=false
+      else if(this.followRelief){
+        this.recruit=soldier(f,walker.slot)
+        this.slot=walker.slot
+        this.group=column!.group
+        this.point=point(f.armies[0][walker.slot])
+        this.dispatch=say('Following supplies · Return to flag on arrival','跟随补给队 · 抵达后返回军旗')
+      }
+    }else if(task&&!this.result){
       this.group=task.group
       this.left=task.left
       this.sent=task.sent

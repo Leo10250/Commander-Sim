@@ -21,6 +21,7 @@ import { soldierId, warMotions, type WarMotion } from './warArt'
 import { skyMotions } from './dragonPose'
 import { formationMotions } from './formationFX'
 import { companyRoll, legionFX, legionKit, legionTown } from './legionArt'
+import { enemyKit, enemyRoll, enemyStandards } from './enemyHeraldry'
 import { drawMemorials } from './memorialArt'
 import { deadFigure, deadScale } from './unlivingFigures'
 import { diasporaPaint } from './diasporaArt'
@@ -466,6 +467,7 @@ export class World {
     }
     const frontier=f.basin?.frontier,legion=f.basin?.journey?.standard
     const roll=companyRoll(legion)
+    const enemy=this.side===0?enemyRoll(f):undefined
     const afterlife=drawn.basin?.journey?.afterlife
     let carrier:Vec|undefined
     let banner=0
@@ -773,10 +775,15 @@ export class World {
           frame,motion,
         )
         const regiment=s===0?roll?.get(i):undefined
+        const mark=s===1?enemy?.get(i):undefined
+        let insignia:Texture|undefined
         if(s===0 && legion && body && (i===legion.captain || (roll?regiment:legion.members.includes(i)))){
           if(i===legion.captain)carrier=p
+          insignia=legionKit(legion,i,kind,state,regiment)
+        }else if(body&&mark)insignia=enemyKit(mark,kind,state)
+        if(body&&insignia){
           const kit=nextSprite()
-          kit.texture=legionKit(legion,i,kind,state,regiment)
+          kit.texture=insignia
           kit.tint=body.tint
           kit.alpha=body.alpha
           kit.rotation=body.rotation
@@ -930,6 +937,8 @@ export class World {
       if(afterlife)unlivingFX(this.overlay,drawn,this.side,heroes[0],ox,oy,z,clock*.06,reduced)
       if(!this.side&&legion?.memorials?.length)
         drawMemorials(this.overlay,visual,ox,oy,z,reduced,!inset&&!free)
+      if(enemy?.size)enemyStandards(this.overlay,f,p=>({x:ox+p.x*z,y:oy+p.y*TILT*z}),z,clock*.06,reduced,
+        visual,slot=>motions?.get(soldierId(1,slot))?.lift)
       if(legion){
         if(legion.carried || (legion.captain>=0 && heroes[0].slot===legion.captain))carrier=heroes[0]
         // Keep the enemy's casting pose visible behind our own colours.

@@ -1,5 +1,6 @@
 import { giantSlam, isBlockade, scatter } from './giants'
 import { observeStrike } from './marshal'
+import { witnessKill } from './enemyCompanies'
 import { campVolley } from './perimeter'
 import { releaseBlades } from './crown'
 import { impact } from './contact'
@@ -353,6 +354,7 @@ export class Skirmish {
       u.hurt = 0.13
       if (!u.hp) b.game.fallen(u)
     }
+    if(!u.hp&&!u.side&&b.journey?.enemyCompanies)witnessKill(b,u,from)
     if (u.hp && u.defeatedBy !== undefined) u.defeatedBy = undefined
     if ('kind' in from && from.kind === 'graveKnight' && 'hp' in from && typeof from.hp === 'number' && from.hp > 0) {
       from.hp = Math.min(TYPES.graveKnight.hp, from.hp + Math.max(0, Math.ceil((hp - u.hp) * 0.7)))

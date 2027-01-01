@@ -5,12 +5,15 @@ import { TYPES, type Dispatch } from './content'
 import { CAMPS, dist2, type Vec } from './model'
 import { hasAlarm } from './kingdom'
 import { center } from './selection'
+import { companyPriority } from './enemyCompanies'
 import { disband } from './squads'
 import { RivalLevy } from './rivalLevy'
+import { advanceTide, finishTide } from './tide'
 import { rivalRanks } from './rivalEconomy'
 import { advanceMarshal, drillMarshal, finishMarshal, musterMarshal } from './marshal'
 
 export type InvasionReport = {
+  counter?:true
   town:number
   stage:'muster'|'march'|'battle'|'repelled'|'captured'|'withdraw'
   count:number
@@ -46,6 +49,7 @@ export class RivalCampaign {
     const b=this.b, team=b.teams[1], now=b.game.tick
     if(now<this.next||team.squads[SLOT-1]||hasAlarm(team,now)||b.game.exposed[1])return
     const j=b.journey!,v=j.conquest?.rival,exercise=v?.marshal?.trial?v.marshal:undefined
+    if(v?.tide?.trial||b.journey?.recovery||v?.offensive?.trial&&v.offensive.phase!=='ended')return
     if(!b.game.heroes[1].hp)return
     // A scout who saw a garrison leave can point the next invasion at
     // that gap while another town fights. Normal muster costs still apply.
@@ -99,7 +103,8 @@ export class RivalCampaign {
     const needed=Math.min(this.quota,eligible.length-this.levy.reserve)-current.length
     if(needed<=0)return
     // Prefer troops near the rally point. Release distant camp guards last.
-    const score=(u:typeof eligible[number])=>dist2(u,q)+(u.guard?1500**2:0)
+    const priority=companyPriority(this.b,1)
+    const score=(u:typeof eligible[number])=>dist2(u,q)+(u.guard?1500**2:0)+priority(u)*800**2
     for(const u of eligible.filter(u=>!u.group).sort((a,c)=>score(a)-score(c)).slice(0,needed)){
       u.guard=false
       u.rotation=undefined
@@ -114,9 +119,9 @@ export class RivalCampaign {
   // Camp waves and frontier patrols may consist entirely of foot soldiers.
   // Refit a few at the assembly ground before an assault on a walled town.
   // Use existing bodies and preserve wounds, veterans and specialists.
-  private engines(troops:Infantry[]){
-    const b=this.b, q=this.column!
-    const crew=troops.filter(u=>dist2(u,q)<315**2&&
+  private engines(troops:Infantry[],base:Vec=this.column!){
+    const b=this.b
+    const crew=troops.filter(u=>dist2(u,base)<315**2&&u.slot!==this.column!.captain&&
       ['warrior','pike','shield','builder','archer'].includes(u.kind)&&!b.journey!.guilds.member(u))
     for(const kind of ['ram','catapult'] as const){
       const minimum=Math.ceil(troops.length/(kind==='ram'?18:40))
@@ -134,7 +139,11 @@ export class RivalCampaign {
     this.last=r.town
     this.next=now+(this.b.journey?.memory?DAY_SECONDS-90:stage==='captured'?85:65)*SECOND
     const v=this.b.journey?.conquest?.rival,m=v?.marshal
-    if(m){
+    if(r.counter&&v){
+      const tide=v.tide!
+      tide.count=r.count
+      finishTide(this.b,v,stage==='captured'?'retaken':stage==='repelled'?'held':'withdraw')
+    }else if(m){
       finishMarshal(this.b,m,r,stage)
       if(m.rematch)this.next=m.rematch
     }
@@ -162,7 +171,17 @@ export class RivalCampaign {
   advance(){
     const b=this.b,now=b.game.tick,team=b.teams[1]
     this.levy.advance()
-    const r=this.report,q=this.column,m=b.journey?.conquest?.rival?.marshal
+    const v=b.journey?.conquest?.rival
+    const attack=v&&advanceTide(b,v,this.report)
+    if(attack){
+      const {q,row,flag}=attack
+      this.column=q
+      this.source=v!.tide!.base
+      if(flag.site>=0)this.engines(row,b.frontier!.towns[this.source])
+      this.report={counter:true,town:flag.id,stage:'march',start:row.length,count:row.length,since:now,ready:now}
+      this.previousTick=now
+    }
+    const r=this.report,q=this.column,m=r?.counter?undefined:v?.marshal
     // While exploring the pass, towns keep working but field movement
     // pauses. Don't time out a column for time it could not move.
     if(r&&q&&this.previousTick!==undefined&&now-this.previousTick>6){

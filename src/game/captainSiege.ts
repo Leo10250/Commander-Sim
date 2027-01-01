@@ -8,8 +8,9 @@ import { watchName } from './rivalRelief'
 import { freeForRoad, sendDetachment } from './roadVigil'
 import { takeCommand, type FieldLeadership } from './fieldSuccession'
 import type { Lieutenant } from './legion'
+import { beginOccupation, recallGuard, type Occupation } from './occupation'
 
-export type SiegeOrder={action:'siege';town:number;wait:boolean}|{action:'recallSiege'}
+export type SiegeOrder={action:'siege';town:number;wait:boolean}|{action:'recallSiege'}|{action:'recallGuard';at:number}
 export type SiegePhase='waiting'|'march'|'breach'|'capture'|'retreat'
 export type SiegeEvent=SiegePhase|'danger'|'returning'|'taken'|'withdraw'|'fallen'|'recalled'|'overridden'|'closed'|'rally'|'succeeded'
 export type SiegeReport=Pick<FieldLeadership,'predecessor'|'decision'|'lieutenant'>&{
@@ -26,11 +27,13 @@ export type SiegeSortie=FieldLeadership&{
 }
 export type SiegeFront={
   trial?:boolean;target?:number;diversion?:number
-  standardTrial?:boolean;brothers?:boolean;remembrance?:boolean;eyes?:boolean;lieutenant?:Lieutenant
+  standardTrial?:boolean;brothers?:boolean;remembrance?:boolean;eyes?:boolean;price?:boolean;lieutenant?:Lieutenant
   name:string;role:Kind;available:number;engines:number;towns:number[];waitTowns:number[]
   staged?:ReturnType<typeof sendDetachment>
   reason?:'busy'|'few'|'squad'|'wounded'
   active?:SiegeSortie;last?:SiegeReport;updated?:number
+  occupation?:Occupation
+  stags?:boolean
 }
 
 const xy=({x,y}:Vec)=>({x,y})
@@ -86,7 +89,7 @@ function inspect(b:Basin,v:RivalView){
   s.available=troops.length
   s.lieutenant=j.legion.deputy(troops)
   s.engines=troops.filter(engine).length
-  s.reason=!leader?.hp||troops[0]!==leader||v.raid?'busy':leader.hp<TYPES[leader.kind].hp*.25?'wounded':
+  s.reason=!leader?.hp||troops[0]!==leader||v.raid?'busy':!s.price&&leader.hp<TYPES[leader.kind].hp*.25?'wounded':
     troops.length<12?'few':!s.staged&&!b.teams[0].squads.includes(null)?'squad':undefined
   return {s,troops}
 }
@@ -125,7 +128,7 @@ function finish(b:Basin,v:RivalView,event:SiegeEvent){
   d.left=d.ranks.filter(m=>roster[m.slot].serial===m.serial&&roster[m.slot].hp>0).length
   report(b,s,event)
   delete s.active
-  if(q)b.journey!.banners!.resumeOrder(q)
+  if(q&&!(event==='taken'&&beginOccupation(b,v,d,q)))b.journey!.banners!.resumeOrder(q)
   b.journey!.banners!.refresh()
   inspect(b,v)
   return true
@@ -147,6 +150,7 @@ export function orderSiege(b:Basin,o:SiegeOrder){
   const v=b.journey?.conquest?.rival
   if(!v?.siege)return false
   const d=v.siege.active
+  if(o.action==='recallGuard')return recallGuard(b,v,o.at)
   if(o.action==='recallSiege')return !!d&&finish(b,v,'recalled')
   if(d){
     if(d.town!==o.town||d.phase!=='waiting'||o.wait||!company(b,d))return false
@@ -154,6 +158,8 @@ export function orderSiege(b:Basin,o:SiegeOrder){
     march(b,v.siege)
     return true
   }
+  const defense=v.siege.occupation
+  if(defense&&!defense.outcome)return false
   const {s,troops}=inspect(b,v)!
   if(s.reason||!(o.wait?s.waitTowns:s.towns).includes(o.town))return false
   const leader=troops[0],point=xy(leader)

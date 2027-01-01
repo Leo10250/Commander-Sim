@@ -1,6 +1,7 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import { machine, TYPES } from './content'
+import { companyPriority, watchName } from './enemyCompanies'
 import { RELIEF_RESERVE, type Initiative, type Response, type ResponseOption } from './initiativeTypes'
 import { canReachWagon, onRoad } from './ironConvoy'
 import { hasAlarm } from './kingdom'
@@ -10,8 +11,7 @@ import type { RivalView } from './rivalEconomy'
 import { watchPlan } from './rivalry'
 import { freeForRoad } from './roadVigil'
 
-const officers=['Rurik','Edda','Leif','Inga','Vidar','Sigrid']
-export const watchName=(index:number)=>officers[index%officers.length]
+export { watchName }
 
 // One battlefield handoff per sortie. Only the soldiers who really
 // served in this column can carry its orders back to the watch.
@@ -21,6 +21,7 @@ export function watchSuccessor(b:Basin,a:Initiative,r:Response){
   const roster=b.units(1),captain=roster[r.slot],team=b.teams[1]
   if(captain.hp||captain.serial!==r.serial||b.game.heroes[1].slot===r.slot)return
   let best=0,next:Infantry|undefined
+  const deputy=b.journey?.enemyCompanies?.find(c=>c.color===0)?.lieutenant
   for(const {slot,serial} of r.ranks){
     const u=roster[slot],post=a.watch?.[slot]
     if(!u.hp||u.serial!==serial||post?.serial!==serial||post.town!==r.home||
@@ -31,7 +32,7 @@ export function watchSuccessor(b:Basin,a:Initiative,r:Response){
     if(spec.attack==='heal'||spec.air||spec.major||machine(u.kind))continue
     const experience=u.merit+u.stands+u.rescues*2+Number((u.actionAt??-1)>=r.ordered)
     if(!experience)continue
-    const score=experience+u.hp/spec.hp
+    const score=experience+u.hp/spec.hp+(deputy?.serial===u.serial?1000:0)
     if(score>best){next=u;best=score}
   }
   if(next)return {soldier:next,index:prior.index+1}
@@ -57,9 +58,18 @@ function ready(b:Basin,u:Infantry){
 function staffWatch(b:Basin,v:RivalView){
   const state=v.initiative!,watch=state.watch??={},towns=b.frontier!.towns
   const roster=b.units(1)
+  const company=b.journey?.enemyCompanies?.find(c=>c.color===0)
   for(const key of Object.keys(watch)){
     const p=watch[+key],u=roster[+key],t=towns[p.town]
-    if(!u?.hp||u.serial!==p.serial||t.owner!==1||t.orcs||b.journey!.unliving.occupied(t))delete watch[+key]
+    if(!u?.hp||u.serial!==p.serial){delete watch[+key];continue}
+    if(t.owner===1&&!t.orcs&&!b.journey!.unliving.occupied(t))continue
+    // Losing the home flag changes a surviving watch's post, not its
+    // identity. Temporary orders still take precedence over the walk back.
+    const base=company?.members.some(m=>m.serial===u.serial)&&towns
+      .filter(q=>q.owner===1&&!q.danger&&!q.orcs&&!b.journey!.unliving.occupied(q))
+      .sort((a,z)=>dist2(t,a)-dist2(t,z))[0]
+    if(base)watch[+key]={town:base.id,serial:u.serial,target:station(b,u.slot,base)}
+    else delete watch[+key]
   }
   if(v.trial||state.trial||state.active.some(r=>r.side)||b.game.exposed[1]||hasAlarm(b.teams[1],b.game.tick))return
   const source=v.sources.filter(s=>s.secure).sort((a,c)=>c.iron-a.iron||c.food-a.food)[0]
@@ -80,9 +90,10 @@ function staffWatch(b:Basin,v:RivalView){
   const cap=Math.min(24,Math.floor(v.army/4),v.army-v.reserve-24)
   const needed=cap-Object.keys(watch).length
   if(cap<RELIEF_RESERVE+5||needed<=0)return
+  const priority=companyPriority(b,0)
   const recruits=roster.filter(u=>ready(b,u)&&!watch[u.slot]&&!u.hurt&&!u.swing&&
     (dist2(u,town)<430**2||dist2(u,CAMPS[1])<510**2))
-    .sort((a,c)=>dist2(a,town)-dist2(c,town)).slice(0,needed)
+    .sort((a,c)=>priority(a)-priority(c)||dist2(a,town)-dist2(c,town)).slice(0,needed)
   postRivalWatch(b,town.id,recruits)
   for(const u of recruits)watch[u.slot].target=station(b,u.slot,town)
 }
@@ -108,7 +119,7 @@ function defendWatch(b:Basin,a:Initiative,enemies:Vec[]){
     for(const key in watch){
       const p=watch[key],u=roster[+key]
       if(p.town!==id)continue
-      if(!front||u.group){delete p.defend;continue}
+      if(!front||u.group||p.rear){delete p.defend;continue}
       const angle=Math.atan2(front.y-town.y,front.x-town.x)
       const radius=Math.min(i%3===2?55:137,Math.sqrt(dist2(front,town)))
       const across=(i%7-3)*19
@@ -154,10 +165,14 @@ export function rivalOptions(b:Basin,v:RivalView):ResponseOption[]{
   // officer cannot hand their name to a substitute for a single sortie.
   const prior=state.officer
   if(!prior||watch[prior.slot]?.serial!==prior.serial){
-    const priority=(u:Infantry)=>u.kind==='knight'?0:u.kind==='cavalry'?1:2
+    const company=b.journey?.enemyCompanies?.find(c=>c.color===0)
+    const priority=(u:Infantry)=>company?.captain?.serial===u.serial?-2:
+      company?.lieutenant?.serial===u.serial?-1:u.kind==='knight'?0:u.kind==='cavalry'?1:2
     const leader=roster.filter(u=>watch[u.slot]&&ready(b,u)&&TYPES[u.kind].attack!=='heal')
       .sort((a,c)=>priority(a)-priority(c)||c.merit-a.merit||a.slot-c.slot)[0]
     if(!leader)return options
+    if(company?.captain&&prior?.serial===company.captain.serial&&
+      roster[prior.slot]?.serial===prior.serial&&roster[prior.slot].hp)return options
     state.officer={slot:leader.slot,serial:leader.serial,index:prior?prior.index+1:0}
   }
   const {slot,index}=state.officer!,leader=roster[slot],home=watch[slot].town,t=towns[home]

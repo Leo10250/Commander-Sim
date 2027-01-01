@@ -710,6 +710,16 @@ export class Construction {
     b.say(s, 'working', key)
   }
 
+  // Local masons can spend delivered supplies on a single ruined strongpoint.
+  // Never finish a player's project or close a breach under fire.
+  restoreStrongpoint(p:Structure){
+    if(p.owner!==0||p.site<0||p.progress!==1||p.hp===p.max||p.vacant||p.down||
+      (p.upgrade&&!(p.upgrade===p.kind&&this.queue.owns(p)))||
+      this.b.sites[p.site].owner!==0||this.b.sites[p.site].contested||!this.safety.safe(p))return false
+    p.upgrade=p.kind
+    this.finish(p)
+    return true
+  }
   private finish(b: Structure) {
     const s = b.owner,
       t = this.b.teams[s]

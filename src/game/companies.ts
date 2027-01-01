@@ -32,7 +32,7 @@ export function companyOf(l:LegionView|undefined,u:Infantry){
 
 // Deployment is a temporary order. The roll follows a soldier's life,
 // regardless of squad number, posting, promotion or the order currently held.
-function enlist(b:Basin,c:MilitaryCompany,u:Infantry){
+export function enlist(b:Basin,c:MilitaryCompany,u:Infantry){
   const member:MilitaryCompany['members'][number]={...identity(u),generation:Math.max(1,c.lineage.length)}
   if(!machine(u.kind))member.name=b.journey!.legion.trainCompany(u,c.drill,c.captain&&same(u,c.captain)?c.captain.name:undefined)
   c.members.push(member)

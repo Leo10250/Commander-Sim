@@ -22,6 +22,7 @@ import { campaignGoal, passTrail, warFronts } from './conquestText'
 import { invasionGoal } from './invasion'
 import { convoyTrail } from './convoyIntel'
 import { rivalTrail } from './rivalIntel'
+import { tideRoutes } from './tideBook'
 import { memorialTrails } from './memorialText'
 import { escortCue } from './escort'
 
@@ -404,6 +405,7 @@ export class TrailTracker {
   private contract?:Tale
   private lastReport=0
   private raidShown=false
+  private lastOffensive?:number
   private memorialShown=false
   private pin?:Tale
   private recover?:'dragon'|'blades'
@@ -455,14 +457,28 @@ export class TrailTracker {
     // Start the raid checkpoint facing the first wagon. Once the player
     // changes that pin, neither a new shipment nor a reload replaces it.
     const rival=j.conquest?.rival
-    if(rival?.siege?.remembrance&&!rival.siege.active&&!this.memorialShown){
+    const siege=rival?.siege
+    const operation=rival?.offensive
+    if(operation?.phase==='active'&&operation.started!==this.lastOffensive){
+      this.lastOffensive=operation.started
+      this.pin=rivalTrail(f,'rival/'+operation.main)
+    }
+    if(operation?.phase==='active'&&operation.mainTaken&&!operation.flankTaken&&!operation.flankEnded&&this.pin?.target==='rival/'+operation.main)
+      this.pin=rivalTrail(f,'rival/'+operation.flank)
+    if(!operation&&siege?.remembrance&&!siege.active&&!this.memorialShown&&
+      (!siege.occupation||siege.occupation.ended!==undefined&&f.tick-siege.occupation.ended>=12*60)){
       const m=memorialTrails(f)[0]
       if(m){
         this.memorialShown=true
-        if(!this.pin||this.pin.target==='rival/'+rival.siege.target)this.pin=m
+        if(!this.pin||this.pin.target==='rival/'+siege.target)this.pin=m
       }
     }
-    if(rival?.siege?.trial&&(rival.siege.diversion!==undefined||rival.siege.brothers)&&!this.raidShown){
+    if(rival?.tide?.trial&&!this.raidShown){
+      this.raidShown=true
+    }else if(operation?.trial&&!this.raidShown){
+      this.raidShown=true
+      this.pin??=rivalTrail(f,'rival/'+operation.main)
+    }else if(rival?.siege?.trial&&(rival.siege.diversion!==undefined||rival.siege.brothers)&&!this.raidShown){
       this.raidShown=true
       this.pin??=rivalTrail(f,'rival/'+(rival.siege.diversion??rival.siege.target))
     }else if(rival?.captainTrial&&!rival.initiative?.rematchTrial&&!this.raidShown){
@@ -490,7 +506,9 @@ export class TrailTracker {
     }
     if(!this.pin)return
     const {kind,target}=this.pin
-    const path:Tale|undefined=target?.startsWith('memorial/')?memorialTrails(f).find(p=>p.target===target):
+    const path:Tale|undefined=target?.startsWith('tide/')?
+      (rival?.tide&&rival.tide.ended===undefined?tideRoutes(f,rival.tide).find(p=>p.target===target):undefined):
+      target?.startsWith('memorial/')?memorialTrails(f).find(p=>p.target===target):
       target==='pass'?passTrail(f):kind==='deed'?deedTrail(f,target):kind==='kingdom'?this.home??{kind,...kingdom(f,target)}:
       kind==='front'?warFronts(f).find(p=>p.target===target):kind==='rival'?rivalTrail(f,target):
       kind==='escort'?cart:kind==='supply'?supplyTrail(f,target):kind==='rumor'?account(f,target):

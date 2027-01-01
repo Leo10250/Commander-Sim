@@ -2,9 +2,12 @@ import { clamp,dist2,TILT,type Frame,type Vec } from '../game/model'
 import { say } from '../i18n'
 import { companyBadge,companyHue,companyName } from './companyIdentity'
 import { WatchTarget } from './watchTarget'
+import { visibility } from '../game/vision'
+import { enemyRibbon } from './enemyBook'
 import './watchView.css'
 
 const markup=()=>`
+  <div class="eyes-rival" role="status" hidden></div>
   <div class="eyes-heading">
     <div class="eyes-title"><span class="eyes-live">● ${say('LIVE','实况')}</span><span data-eyes="name"></span></div>
     <button data-lens="switch"></button>
@@ -15,6 +18,7 @@ const markup=()=>`
     <button data-lens="back">${say('Return to hero','返回角色')} <kbd>Esc</kbd></button>
   </div>
   <div class="eyes-foot">
+    <button data-lens="relief" hidden></button>
     <div class="eyes-event" role="status"></div>
     <div class="eyes-bar">
       <button data-lens="prev" aria-label="${say('Previous subject','上一个目标')}">◀</button>
@@ -28,9 +32,11 @@ export class WatchView {
   subject?:WatchTarget
   pinned?:WatchTarget
   private camera?:Vec
+  private framing=1
   private screen?:{ox:number;oy:number;z:number;f:Frame}
   private view:HTMLElement
   private lastTitle=''
+  private lastRival=''
   private heirSide=0
   private f?:Frame
   constructor(private root:HTMLElement,private exit:()=>void,private command:(point:Vec,group:number)=>void){
@@ -50,6 +56,7 @@ export class WatchView {
     this.subject=subject
     this.heirSide=0
     this.camera=undefined
+    this.framing=1
     this.screen=undefined
     this.root.classList.add('through-eyes')
     this.refresh(f)
@@ -82,6 +89,11 @@ export class WatchView {
     const w=this.subject,f=this.f
     if(!w||!f)return
     if(key==='pin'){this.pinned=w;this.exit();return}
+    if(key==='relief'){
+      w.followRelief=!w.followRelief
+      this.refresh(f)
+      return
+    }
     if(key==='back')return this.exit()
     if(key==='command'){
       this.exit()
@@ -104,13 +116,20 @@ export class WatchView {
     if(this.pinned&&this.pinned!==w)this.pinned.update(f)
     if(!w)return
     w.update(f)
-    const name=w.color!==undefined?companyName(w.color):''
+    const challenger=w.followRelief?'':enemyRibbon(f,w.point,w.color)
+    if(this.lastRival!==challenger){
+      this.lastRival=challenger
+      const badge=this.el('.eyes-rival')
+      badge.innerHTML=challenger
+      badge.hidden=!challenger
+    }
+    const name=w.followRelief?say('Relief column','增援队'):w.color!==undefined?companyName(w.color):''
     const title=name+'/'+w.name+'/'+!!w.person
     if(this.lastTitle!==title){
       this.lastTitle=title
       this.view.style.setProperty('--silk',w.color===undefined?'#83e7e0':companyHue(w.color))
       const caption=this.el('[data-eyes=name]')
-      caption.innerHTML=w.color===undefined?'':companyBadge(w.color)
+      caption.innerHTML=w.color===undefined||w.followRelief?'':companyBadge(w.color)
       caption.append(w.person?w.name:name+' · '+w.name)
     }
     const toggle=this.el('[data-lens=switch]')
@@ -119,7 +138,10 @@ export class WatchView {
     toggle.textContent=successor?say('Follow ','跟随 ')+successor.name:
       w.person?say('Follow ','跟随 ')+name:say('Follow '+w.name+' only','只跟随 '+w.name)
     const event=this.el('.eyes-event')
-    const news=w.transfer||w.result?.action||''
+    const relief=this.el('[data-lens=relief]')
+    relief.hidden=!w.canFollowRelief
+    if(!relief.hidden)relief.textContent=w.followRelief?say('Back to the flag','返回军旗'):say('Watch the recruits','跟随新兵')
+    const news=w.transfer||w.result?.action||w.dispatch
     if(event.textContent!==news)event.textContent=news
     event.hidden=!event.textContent
     this.el('.eyes-status strong').textContent=w.result&&w.transfer===''?w.name:w.action
@@ -131,11 +153,40 @@ export class WatchView {
     meter.style.width=100*(w.progress??0)+'%'
     this.el('[data-lens=pin]').textContent=this.pinned===w?say('Keep pinned','保留小窗'):say('Pin view','固定小窗')
   }
+  private challenger(f:Frame,w:WatchTarget){
+    const o=f.basin?.journey?.conquest?.rival?.siege?.occupation,r=o?.counter
+    if(!o||o.color!==w.color||o.recalled||o.outcome||!r||r.seen===undefined||f.tick-r.seen>12)return
+    const u=f.armies[1][r.slot]
+    if(u?.hp&&visibility(f,0,u)===2&&dist2(w.point,u)<750**2)return {u,name:r.name}
+  }
   eye(f:Frame,dt:number,scale:number){
     const w=this.subject!
     const p=w.slot===undefined?w.point:f.armies[0][w.slot]
-    const z=clamp(Math.min(innerHeight/550,innerWidth/930),.72,1.9)*scale
+    const base=clamp(Math.min(innerHeight/550,innerWidth/930),.72,1.9)
+    const o=f.basin?.journey?.conquest?.rival?.siege?.occupation,r=o?.counter
+    // A few seconds of last-known ground keep the shot steady when the
+    // banner crosses fog. Only a live sighting earns a label below.
+    const foe=!w.person&&!w.followRelief&&o&&o.color===w.color&&!o.recalled&&!o.outcome&&
+      r?.standard!==undefined&&r.lastSeen&&r.seen!==undefined&&f.tick-r.seen<3*60&&
+      dist2(p,r.lastSeen)<750**2?r.lastSeen:undefined
+    const fit=foe?Math.min(1,innerHeight*.48/((Math.abs(foe.y-p.y)*TILT+48)*base),
+      innerWidth*.76/((Math.abs(foe.x-p.x)+100)*base)):1
+    this.framing+=(fit-this.framing)*(1-Math.exp(-dt*(fit<this.framing?5:2)))
+    const z=base*this.framing*scale
     const target={x:p.x,y:p.y+14/z}
+    // Frame the opposing standards together while keeping personal
+    // follow and the player's chosen zoom untouched.
+    if(foe){
+      target.x+=(foe.x-p.x)*.48
+      target.y+=(foe.y-p.y)*.5
+    }else if(!w.person&&!w.followRelief){
+      const rival=this.challenger(f,w)
+      if(rival){
+        target.x+=(rival.u.x-p.x)*.44
+        const room=innerHeight*.13/(z*TILT)
+        target.y+=clamp((rival.u.y-p.y)*.5+35/z,-room,room)
+      }
+    }
     if(!this.camera||dist2(this.camera,target)>550**2)this.camera=target
     else{
       const k=1-Math.exp(-dt*9)
@@ -156,7 +207,7 @@ export class WatchView {
     g.ellipse(x,y+2,22*z,10*z,0,0,2*Math.PI)
     g.strokeStyle='#141629';g.lineWidth=5;g.stroke()
     g.strokeStyle=ink;g.lineWidth=2;g.stroke()
-    const top=y-Math.round((w.fallen?69:w.leader?.slot===w.slot?112:67)*z)-16
+    const top=Math.max(95,y-Math.round((w.fallen?69:w.leader?.slot===w.slot?112:67)*z)-16)
     g.fillStyle='#0c1528'
     g.font='800 16px Barlow, "Microsoft YaHei", sans-serif'
     const width=Math.ceil(g.measureText(w.name).width)+20
@@ -179,6 +230,17 @@ export class WatchView {
       g.strokeStyle='#97f6de';g.lineWidth=2;g.stroke()
       g.fillStyle='#0c1528';g.fillRect(tx-width/2,ty-13,width,25)
       g.fillStyle='#97f6de';g.fillText(heir.name,tx,ty)
+    }
+    const rival=this.challenger(f,w)
+    if(rival){
+      const rx=Math.round(ox+rival.u.x*z),ry=Math.round(oy+rival.u.y*z*TILT)
+      const dx=rx<x?-1:1,tx=rx+dx*62,ty=ry-48*z
+      const width=Math.ceil(g.measureText(rival.name).width)+18
+      g.beginPath();g.moveTo(tx,ty);g.lineTo(rx,ry-23*z)
+      g.strokeStyle='#141629';g.lineWidth=5;g.stroke()
+      g.strokeStyle='#ff906f';g.lineWidth=2;g.stroke()
+      g.fillStyle='#311c27';g.fillRect(tx-width/2,ty-13,width,25)
+      g.fillStyle='#ffa688';g.fillText(rival.name,tx,ty)
     }
     g.restore()
   }

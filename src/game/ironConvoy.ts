@@ -1,5 +1,6 @@
 import { atlas } from './atlas'
 import { companyVictory } from './companies'
+import { companyPriority } from './enemyCompanies'
 import type { Basin } from './basin'
 import { machine, TYPES } from './content'
 import { linkRoad } from './kingsRoad'
@@ -82,11 +83,12 @@ function escort(b:Basin,c:IronConvoy,reinforce:boolean,staged:boolean){
   // force and an existing escort all retain their original assignment.
   const group=!squads[0]?1:!squads[1]||squads[1].scout?2:0
   if(!group)return
+  const priority=companyPriority(b,2)
   const ranks=b.units(1).filter(u=>u.hp>0&&!u.group&&!u.captive&&!u.recovering&&!u.duty&&
     !TYPES[u.kind].air&&!TYPES[u.kind].major&&!machine(u.kind)&&TYPES[u.kind].attack!=='heal'&&
     u.slot!==team.crew&&u.slot!==team.assetSlot&&!b.fight.locked(u)&&!rivalStation(b,u)&&
     (staged||!u.guard&&dist2(u,c)<(reinforce?4000:1500)**2))
-    .sort((a,z)=>dist2(a,c)-dist2(z,c)).slice(0,reinforce?12:8)
+    .sort((a,z)=>priority(a)-priority(z)||dist2(a,c)-dist2(z,c)).slice(0,reinforce?12:8)
   if(!ranks.length)return
   if(squads[group-1]?.scout)disband(b,1,group)
   for(const [i,u] of ranks.entries()){

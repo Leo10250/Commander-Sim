@@ -32,6 +32,8 @@ import { icon } from './icons'
 import { building, dispatchNotice, levySummary, notice, noticeBody, roadFeed } from './roadReports'
 import type { Tale } from './trails'
 import { itemIcon } from './treasureArt'
+import { offensiveHud } from './offensiveBook'
+import { currentTide, tideHud } from './tideBook'
 import './adventure.css'
 
 function pledge(f:Frame):Choice {
@@ -161,6 +163,7 @@ export class AdventureHud {
   private returnToCommand=false
   private index=0
   private goal!:HTMLElement
+  private offensive!:HTMLElement
   private prompt!:HTMLButtonElement
   private vigil!:HTMLButtonElement
   private deferred=false
@@ -184,6 +187,7 @@ export class AdventureHud {
     if (!root) return
     root.insertAdjacentHTML('beforeend',`<div id="road-hud" hidden>
       <button id="road-goal" data-road="journal"></button>
+      <aside id="offensive-lines" hidden></aside>
       <button id="road-vigil" hidden></button>
       <button id="road-use" hidden></button>
       <aside id="road-log" hidden></aside>
@@ -193,6 +197,7 @@ export class AdventureHud {
     this.hud.querySelector('.orders')!.insertAdjacentHTML('afterbegin','<div id="road-members" hidden></div>')
     root.querySelector('#command-roster')!.insertAdjacentHTML('beforeend','<div id="road-nav" hidden></div>')
     this.goal=root.querySelector('#road-goal')!
+    this.offensive=root.querySelector('#offensive-lines')!
     this.vigil=root.querySelector('#road-vigil')!
     this.prompt=root.querySelector('#road-use')!
     this.menu=root.querySelector('#road-modal')!
@@ -262,7 +267,14 @@ export class AdventureHud {
       if(this.vigil.dataset.phase!==v.phase)this.vigil.dataset.phase=v.phase
       put(this.vigil,status)
     }
-    this.goal.hidden=(!army&&(!path||!!status||!!priority)) || (j.founded&&!j.conquest)
+    const operation=j.conquest?.rival?.offensive
+    const tide=currentTide(f)
+    const showTide=tide&&!priority&&!status&&!path?.urgent&&(!army||army.town===tide.target)
+    const showOperation=operation&&!tide&&!army&&!path?.urgent&&!priority&&!status&&
+      (operation.phase==='active'||operation.trial&&operation.phase==='ready'||f.tick-(operation.ended??-Infinity)<12*60)
+    if(showTide)put(this.offensive,tideHud(f,tide,this.hud.dataset.liveCompany))
+    else if(showOperation)put(this.offensive,offensiveHud(f,operation,this.hud.dataset.liveCompany))
+    this.goal.hidden=!!showOperation || (!army&&(!!showTide||!path||!!status||!!priority)) || (j.founded&&!j.conquest)
     const marshal=j.conquest?.rival?.marshal
     const danger=!!(army&&capture(f,army))
     const action=army&&(!marshal?.trial||danger)?'command':'journal'
@@ -322,6 +334,7 @@ export class AdventureHud {
     const key=army?[army.town,army.stage,army.since,Number(danger),Number(!!marshal?.broken)].join('/'):''
     const expanded=this.spotlight.update(f.round,f.tick,key,covered||paused)||danger
     const center=!!army&&!covered
+    this.offensive.hidden=!showOperation&&(!showTide||!!army&&!center)
     this.hud.classList.toggle('invasion-live',center)
     this.hud.classList.toggle('invasion-small',center&&!expanded)
     this.goal.classList.toggle('falling',danger)
@@ -356,8 +369,8 @@ export class AdventureHud {
       townName(towns[recent.town])+' · '+summary:routine?routine.title+' · '+routine.detail:''
     // A pinned siege already shows the live order directly above this log.
     const message=roadFeed.dispatch
-    const pinned=message?.kind==='captainSiege'&&!this.goal.hidden&&
-      this.goal.querySelector('[data-siege-front]')?.getAttribute('data-siege-front')===String(message.town)
+    const pinned=message?.kind==='captainSiege'&&((showOperation&&operation.flank===message.town)||!this.goal.hidden&&
+      this.goal.querySelector('[data-siege-front]')?.getAttribute('data-siege-front')===String(message.town))
     const dispatch=!paused&&!pinned&&message?dispatchNotice(f,message):undefined
     const lines=[losses||(!dispatch&&update),rest].filter(Boolean)
     this.log.hidden=!dispatch&&(!lines.length||!!(status&&army))

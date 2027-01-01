@@ -33,8 +33,9 @@ import { diversionMarks, rematchMarks } from './cartography'
 import { rivalBook } from './rivalBook'
 import { raidOrder } from './raidOrders'
 import { siegeOrder, siegeOrders } from './siegeOrders'
-import { rivalId } from './rivalIntel'
+import { rivalId, rivalTrail } from './rivalIntel'
 import { rivalBadge } from './rivalArt'
+import { currentTide, tideRoutes, tideBook, tideDebrief } from './tideBook'
 import './paths.css'
 import './rivalBook.css'
 
@@ -156,6 +157,17 @@ export class Paths {
       else if(btn?.dataset.turn)this.turn(Number(btn.dataset.turn))
       else if(btn?.dataset.page)this.page(btn.dataset.page as Page)
       else if(btn?.hasAttribute('data-company-ride'))this.close()
+      else if(btn?.dataset.tide!==undefined){
+        this.mobilize({action:'tide',town:Number(btn.dataset.tide),regroup:btn.hasAttribute('data-regroup')})
+        this.close()
+      }
+      else if(btn?.dataset.offensive){
+        const o=this.f?.basin?.journey?.conquest?.rival?.offensive,plan=btn.dataset.offensive
+        if(o&&(plan==='screen'||plan==='reinforce'||plan==='cancel')){
+          this.mobilize({action:'offensive',main:o.main,flank:o.flank,plan})
+          this.close()
+        }
+      }
       else if(btn?.dataset.observe!==undefined){
         if(btn.dataset.siege)this.mobilize(siegeOrder(btn))
         this.close()
@@ -253,7 +265,9 @@ export class Paths {
     this.cover=(unreadStory(history,this.readAt)??history?.chapters?.[0])?.id
     this.fill()
     const rival=this.f.basin!.journey!.conquest?.rival
-    this.page(rival?.siege?.brothers?'legion':rival?.trial||rival?.initiative?.rematchTrial||rival?.siege?.trial||this.tracked?.kind==='rival'?'rival':'trails')
+    const operation=rival?.offensive
+    const orders=operation&&(operation.trial||operation.phase==='active'||this.f.tick-(operation.ended??-Infinity)<12*60)
+    this.page(currentTide(this.f)||rival?.tide?.trial||orders||rival?.siege?.brothers?'legion':rival?.trial||rival?.initiative?.rematchTrial||rival?.siege?.trial||this.tracked?.kind==='rival'?'rival':'trails')
     this.readRumor=this.f.basin!.journey!.history?.heard[0]?.id??-1
     this.readAt=this.f.tick
     this.read=this.f.basin!.journey!.discoveries.length
@@ -274,7 +288,11 @@ export class Paths {
   private get pages(){
     if(this.record==='rival')return this.rivals
     const j=this.f?.basin?.journey
+    const tide=j?.conquest?.rival?.tide
+    if(this.record==='legion'&&tide&&tide.ended===undefined)return tideRoutes(this.f!,tide)
     if(this.record==='legion'&&j?.standard?.companies?.length){
+      const op=j.conquest?.rival?.offensive
+      if(op&&op.phase!=='ended')return [op.main,op.flank].flatMap(id=>rivalTrail(this.f!,'rival/'+id)??[])
       // Keep map clicks and the route caption tied to the one visible mission.
       if(this.tracked?.target?.startsWith('memorial/'))return this.list.filter(t=>t.target===this.tracked?.target)
       const s=j.conquest?.rival?.siege
@@ -319,7 +337,7 @@ export class Paths {
     const temples=this.list.some(t=>t.kind==='gods')
     const crafts=this.list.some(t=>t.kind==='army')
     const available:Record<Page,boolean>={trails:true,history:!!j.opening,rival:!!j.conquest?.rival,wealth:!!j.wealth,
-      legion:!!l,walking:index>=0,harvest:fleet>=0,gods:temples,army:crafts}
+      legion:!!l||!!tideDebrief(f),walking:index>=0,harvest:fleet>=0,gods:temples,army:crafts}
     if(!available[to])return
     this.browsing=undefined
     this.record=to==='trails'?undefined:to
@@ -350,10 +368,11 @@ export class Paths {
       harvestRecord(page,f,fleet,this.chosen===fleet)
     }else if(this.record==='walking'){
       walkingRecord(page,f,index,this.chosen===index)
-    }else if(this.record==='legion'&&l){
-      this.bannerAt=l.story.at(-1)?.at??-1
+    }else if(this.record==='legion'){
+      this.bannerAt=l?.story.at(-1)?.at??-1
       this.trigger.classList.remove('unread')
-      page.innerHTML=chronicle(f,l)
+      const tide=tideDebrief(f)
+      page.innerHTML=(tide&&!l?.companies?.length?'<div class="company-book">'+tideBook(f,tide)+'</div>':'')+(l?chronicle(f,l):'')
     }
     page.scrollTop=0
     this.preview(-1)
@@ -374,7 +393,7 @@ export class Paths {
     if(tab)return this.page(tab[0])
     if(key==='Escape'&&this.record)return this.page()
     if(key==='Escape'||key==='KeyP')return this.close()
-    if(this.record==='legion'&&/^(Digit|Numpad)[12]$/.test(key)){
+    if(this.record==='legion'&&/^(Digit|Numpad)[123]$/.test(key)){
       const choice=this.book.querySelector<HTMLButtonElement>('[data-company-choice="'+key.slice(-1)+'"]')
       if(choice)return choice.click()
     }
@@ -464,7 +483,7 @@ export class Paths {
   }
   private get active() {
     if(this.hover>=0)return this.hover
-    if(this.record==='legion'&&this.f?.basin?.journey?.standard?.companies?.length)return this.pages.length?0:-1
+    if(this.record==='legion'&&this.f&&(this.f.basin?.journey?.standard?.companies?.length||currentTide(this.f)))return this.pages.length?0:-1
     if(this.record==='rival'){
       const pinned=this.rivals.findIndex(p=>this.tracker.selected(p))
       if(pinned>=0)return pinned
@@ -577,6 +596,8 @@ export class Paths {
     }
     const pages=this.pages
     const companyMap=this.record==='legion'&&j.standard?.companies?.length
+    const tide=this.record==='legion'?currentTide(f):undefined
+    const operation=!tide&&companyMap&&j.conquest?.rival?.offensive?.phase!=='ended'?j.conquest?.rival?.offensive:undefined
     const carts=j.conquest?.rival?.convoys?.filter(c=>c.known&&onRoad(c)&&pages.some(p=>p.target===convoyId(c)))??[]
     // The intercepted manifest identifies the wagon and its route. Keep
     // the ordinary fog on the road, the towns and their defenders.
@@ -603,17 +624,39 @@ export class Paths {
     const active=this.active
     const dest=pages[active]?.place
     const chase=carts.find(c=>convoyId(c)===pages[active]?.target)
-    if(dest) {
-      const via=road(hero,dest,v.freeze,v.journey?.walking?.breaches)
-      const ink=chase?(raid?'#87e4ff':'#fff6be'):colors[pages[active].kind]
+    const route=(from:Vec,to:Vec,ink:string)=>{
+      const via=road(from,to,v.freeze,v.journey?.walking?.breaches)
       g.beginPath()
-      g.moveTo(x(hero),y(hero))
+      g.moveTo(x(from),y(from))
       for(const p of via.slice(1))g.lineTo(x(p),y(p))
       g.lineJoin='round';g.lineWidth=6;g.strokeStyle='#081225cc';g.stroke()
       g.setLineDash([7,5]);g.lineWidth=3;g.strokeStyle=ink;g.stroke();g.setLineDash([])
       g.fillStyle=ink
       for(const p of via.slice(1,-1))g.fillRect(x(p)-3,y(p)-3,6,6)
     }
+    if(tide&&tide.ended===undefined){
+      const base=v.frontier!.towns[tide.base]
+      for(const id of tide.towns){
+        if(tide.target===undefined||tide.target===id)route(base,v.frontier!.towns[id],tide.target===id?'#ff805a':'#c47864')
+      }
+      const captain=j.standard?.companies?.find(c=>c.color===tide.supportColor)?.captain
+      if(captain&&tide.post!==undefined&&tide.post>=0)route(f.armies[0][captain.slot],v.frontier!.towns[tide.post],companyHue(tide.supportColor!))
+      if(dest&&this.hover>=0)route(hero,dest,'#ffdb78')
+    }else if(operation){
+      const main=v.frontier!.towns[operation.main],flank=v.frontier!.towns[operation.flank]
+      if(!operation.mainTaken)route(hero,main,'#ffdb78')
+      for(const c of j.standard!.companies!){
+        if(!c.captain)continue
+        const unit=f.armies[0][c.captain.slot]
+        if(!unit?.hp)continue
+        pins.push(project(unit))
+        if(c.color===operation.leadColor&&!operation.flankEnded)route(unit,flank,companyHue(c.color))
+        if(c.color===operation.supportColor&&operation.phase==='active'){
+          const formation=v.teams[0].squads.find(q=>q?.captain===c.captain!.slot)
+          if(formation)route(unit,formation,companyHue(c.color))
+        }
+      }
+    }else if(dest)route(hero,dest,chase?(raid?'#87e4ff':'#fff6be'):colors[pages[active].kind])
     const used:Vec[]=[]
     const caption=(at:Vec,text:string,ink:string)=>{
       const px=clamp(x(at),60,w-60),py=y(at)
@@ -638,7 +681,8 @@ export class Paths {
     const fronts=this.record==='rival'?diversionMarks(g,f,project):[]
     for(const mark of fronts)pins.push(project(mark.point))
     for(const mark of fronts)caption(mark.point,mark.label,mark.color)
-    if(dest&&!fronts.some(m=>dist2(m.point,dest)<1))caption(dest,pages[active].mark,colors[pages[active].kind])
+    const pageInk=(i:number)=>pages[i].target?.startsWith('tide/')&&pages[i].kind==='front'?'#88e7d3':colors[pages[i].kind]
+    if(dest&&!fronts.some(m=>dist2(m.point,dest)<1))caption(dest,pages[active].mark,pageInk(active))
     if(raid)caption(raid.point,raid.name,'#ffe08a')
     if(chase&&chase.to<0&&v.teams[0].sightedAt!==undefined)caption(chase.path.at(-1)!,say('Rival camp','敌方主营'),colors.rival)
     const watch=j.posting?.watch
@@ -667,7 +711,7 @@ export class Paths {
     const entries=[...pages.entries()].sort(([a],[b])=>Number(a===active)-Number(b===active))
     for(const [i,{place:p,mark,kind}] of entries)if(p) {
       if(fronts.some(m=>dist2(m.point,p)<1))continue
-      const ink=colors[kind],px=clamp(x(p),24,w-24),py=clamp(y(p),26,h-24)
+      const ink=pageInk(i),px=clamp(x(p),24,w-24),py=clamp(y(p),26,h-24)
       const cart=carts.find(c=>convoyId(c)===pages[i].target)
       g.save()
       g.translate(px,py)
