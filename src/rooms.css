@@ -1,6 +1,7 @@
 /* Room setup and field manual. Keep the launch button, equipment, and
    connection status visible together at laptop height. */
 #veil:has(.lobby,.guide) { padding-block:72px 24px }
+#reconnect-time { font:24px/1.4 var(--pixel); color:var(--gold); font-variant-numeric:tabular-nums }
 :is(.lobby,.guide) img { image-rendering:pixelated; object-fit:contain; flex:none }
 .lobby .room-side { gap:13px; min-width:0 }
 .lobby .seat-portrait {
