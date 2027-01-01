@@ -49,14 +49,14 @@ function bellChoice(f:Frame,dead:UnlivingView,bell:Bell,free:boolean) {
 
 function graveChoice(f:Frame,dead:UnlivingView,targets:Grave[],mercy:boolean) {
   const {stage}=dead.crown,n=targets.length,h=f.heroes[0]
-  const label=n ? (mercy?say('Release souls and heal','安息并治疗'):say('Raise the fallen','唤起亡者')) :
+  const label=n ? (mercy?say('Release souls and heal once','安息并治疗一次'):say('Raise the fallen','唤起亡者')) :
     (mercy?say('Sanctify the ground','净化大地'):say('Raise a bone wall','升起骨墙'))
   const wall=say('Bone wall ahead · 4s','前方升起骨墙 4 秒')
   const heal=riteHealing(n)
   const gain=Math.min(Math.max(0,maxHealth(h)-h.hp),healAmount(h,heal.hero))
-  const aid=gain?say(`You +${gain} HP`,`自身生命 +${gain}`):say('Full HP','自身满血')
-  const detail=n ? mercy?aid+say(` · Nearby troops +${heal.troop} HP, undead +${heal.undead} HP`,
-      ` · 附近士兵生命 +${heal.troop}，亡军 +${heal.undead}`)+(stage>=2?say(' · Ward',' · 结界'):''):
+  const aid=gain?say(`You recover ${gain} HP`,`自身恢复 ${gain} 点生命`):say('You are at full HP','自身已满血')
+  const detail=n ? mercy?aid+say(`. Nearby soldiers recover up to ${heal.troop} HP each, undead up to ${heal.undead}.`,
+      `。附近士兵每人最多恢复 ${heal.troop} 点生命，亡军最多恢复 ${heal.undead} 点。`)+(stage>=2?say(' Grants a ward.','附带结界。'):''):
     say(`Undead allies +${n} · Follow orders without using army slots`,`${n} 名亡者参战 · 听从军令，不占名额`):
     wall+(mercy?say(' · Ward · Hits enemy undead',' · 结界 · 打击敌方亡军'):'')
   const cooldown=Math.round(riteCooldown(stage)/60*10)/10

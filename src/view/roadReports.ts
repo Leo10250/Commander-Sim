@@ -251,13 +251,13 @@ function outcome(f:Frame,e:RoadRecord):Notice {
         e.origin==='free'?say('Freed the living at a Black Bell','在丧钟旁解放居民'):
         e.origin==='bound'?say('Bound the dead at a Black Bell','在丧钟旁收服亡者'):''
       return {title:say('Eternal Crown unlocked','已解锁永恒王冠'),tone:'gold',art:crown,
-        detail:(source?source+' · ':'')+say('F at graves to raise allies or release souls to heal.','靠近遗骸按 F，唤起亡者参战或安息并治疗。'),
+        detail:(source?source+' · ':'')+say('F at graves to raise allies or release souls for a single heal.','靠近遗骸按 F，唤起亡者参战或安息并治疗一次。'),
         extra:say('Both earn 1 soul per grave. P → Trails for progress.','两种仪式每具遗骸都得 1 魂。按 P 在「线索」查看进度。')}
     }
     case 'firstRite':return {title:say('Eternal Crown · ','永恒王冠 · ')+
       (e.mercy?say('Souls released','亡者安息'):e.assisted?say('Ally raised the dead','友军自动唤起亡者'):say('Fallen raised','唤起亡者')),
       tone:'gold',art:crown,
-      detail:(e.mercy?say('Healing rite','治疗仪式'):say('Undead allies +','亡军 +')+e.count)+
+      detail:(e.mercy?say('Healed once','一次性治疗'):say('Undead allies +','亡军 +')+e.count)+
         say(' · Souls +',' · 王冠魂数 +')+e.count,
       extra:e.mercy?say('No undead joined. You can choose again at other graves.','本次没有亡者入队。遇到其他遗骸时可重新选择。'):
         say('Undead follow orders and take no army slots. You can still release other souls.','亡军听从军令，不占名额。仍可让其他亡魂安息。')}
