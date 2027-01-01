@@ -1,17 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { field } from './fixture'
-import { SIDES, CAMPS, dist2, foe, neutral, type Side } from '../src/game/model'
+import { SIDES, CAMPS, dist2, foe, homeSign, neutral, type Side } from '../src/game/model'
 import {
+  buildTime,
   online,
   expectPlot,
+  wallOffsets,
   worksOrder,
   structureHealth,
   economicPoint,
   cancelProjectOrder,
   projectOrder,
 } from '../src/game/map'
-import { type Structure, type WorksOrder } from '../src/game/content'
+import { ECONOMY, MILESTONES, type Structure, type WorksOrder } from '../src/game/content'
 import { cleanInput, packSeats, unpack } from '../src/game/wire'
 import { layout, solid } from '../src/game/rampart'
 import { recoveryCrew } from '../src/game/discoveries'
@@ -37,10 +39,10 @@ function play(s: Side = 0) {
   const queue = (p: Structure) => m.queue[slot(p)]
   const order = (action: WorksOrder['action'], p?: Structure) =>
     input({ works: worksOrder(b, p?.site ?? -1, action, p ? slot(p) : -1) }, s)
-  const def = (i: number, kind: 'barracks' | 'tower') => {
+  const def = (i: number, kind: 'barracks' | 'training' | 'tower') => {
     const site = b.sites[i]
     site.owner = s
-    return b.land.add(s, i, kind, economicPoint(site, kind === 'barracks' ? 0 : 2, false, s), true)
+    return b.land.add(s, i, kind, economicPoint(site, ECONOMY.indexOf(kind), false, s), true)
   }
   const hands = () => troops.filter((u) => u.duty)
   const stepUntil = (ready: () => boolean, sec: number) => {
@@ -50,7 +52,7 @@ function play(s: Side = 0) {
   }
   const advance = (era: 1 | 2 | 3) => {
     seat.era = era
-    seat.points = [0, 100, 162, 228][era]
+    seat.points = MILESTONES[era]
   }
   return { ...f, seat, m, troops, fort, yard, hit, slot, queue, order, def, hands, stepUntil, advance }
 }
@@ -61,42 +63,55 @@ for (const side of SIDES) {
       play(side)
     assert(m.auto && !m.improve)
     advance(2)
-    const place = def(side, 'barracks'),
+    const barracks = def(side, 'barracks'),
+      training = def(side, 'training'),
       tower = def(4 + side, 'tower')
+    const damaged = [yard, barracks, training, tower]
     const initial = (game.camps[side] = 2200)
     hit(yard)
     tick(2)
-    hit(place)
+    assert(b.arms.sheltered(side, barracks))
+    assert.equal(seat.supply.active, 1)
+    hit(barracks)
+    hit(training)
     hit(tower, 120)
     tick(6)
-    assert.deepEqual([queue(yard), queue(place), queue(tower)], ['auto', 'auto', 'auto'])
+    assert(!b.arms.sheltered(side, barracks))
+    assert.equal(seat.supply.active, 0)
+    assert.deepEqual(damaged.map(queue), ['auto', 'auto', 'auto', 'auto'])
     assert(!queue(fort))
     const frames = packSeats(game).map(unpack)
     for (const [i, f] of frames.entries()) {
       assert(validBasin(f.basin!, 40))
       const other = f.basin!.teams[side].maintenance
       assert.equal(other.auto, i === side)
-      assert.equal(Object.keys(other.queue).length, i === side ? 3 : 0)
+      assert.equal(Object.keys(other.queue).length, i === side ? damaged.length : 0)
     }
     const seen: Structure[] = []
     for (let i = 0; i < 1200; i++) {
       tick(6)
       assert(hands().length <= 1)
-      const p = [yard, place, tower].find((q) => q.worker >= 0)
+      const p = damaged.find((q) => q.worker >= 0)
       if (p && !seen.includes(p)) {
         seen.push(p)
         assert(game.tick >= 60 * (p === tower ? 12 : 20))
         assert.equal(p.hp, p === tower ? p.max - 120 : 0)
         assert.equal(troops[p.worker].duty, p)
+        if (p === training) {
+          assert(b.arms.sheltered(side, barracks))
+          assert.equal(seat.supply.active, 0)
+        }
       }
-      if ([yard, place, tower].every((q) => q.hp === q.max)) break
+      if (damaged.every((q) => q.hp === q.max)) break
     }
     assert.deepEqual(
       seen.map((q) => q.kind),
-      ['tower', 'yard', 'barracks'],
+      ['tower', 'yard', 'barracks', 'training'],
     )
-    assert([yard, place, tower].every((p) => online(p) && p.hp === p.max))
-    assert(!b.exposed(side) && seat.supply.active === 1)
+    assert(damaged.every((p) => online(p) && p.hp === p.max))
+    assert(!b.exposed(side))
+    assert(b.arms.sheltered(side, barracks))
+    assert.equal(seat.supply.active, 1)
     assert.equal(game.camps[side], initial)
     assert.equal(fort.kind, 'bastion')
     assert(!m.improve)
@@ -106,9 +121,11 @@ for (const side of SIDES) {
     order('upgradeOn')
     stepUntil(() => fort.kind === 'castle', 42)
     assert.equal(fort.hp, structureHealth('castle'))
-    const wings = b.buildings.filter((p) => p.owner === side && p.kind === 'wall')
+    // Towns can raise their own perimeter while the home fort is upgrading.
+    const wings = b.buildings.filter((p) => p.owner === side && p.site === fort.site && p.kind === 'wall')
     assert.equal(wings.length, 2)
-    assert(wings.every((p) => online(p)))
+    assert(wings.every((p) => online(p) && p.x === fort.x && p.span === undefined))
+    assert.deepEqual(wings.map((p) => p.y - fort.y), wallOffsets)
     assert.equal(seat.primary, null)
     assert(!seat.pending)
     assert.equal(game.camps[side], initial)
@@ -122,6 +139,7 @@ test('turning off keeps the current crew but cancels future automatic repairs', 
   hit(yard)
   hit(tower)
   stepUntil(() => tower.worker >= 0, 18)
+  const crew = tower.worker
   assert.equal(hands().length, 1)
   order('repairOff')
   tick(12)
@@ -129,7 +147,11 @@ test('turning off keeps the current crew but cancels future automatic repairs', 
   assert.equal(queue(yard), undefined)
   assert.equal(queue(fort), undefined)
   assert.equal(queue(tower), 'auto')
-  stepUntil(() => online(tower), 18)
+  // The assigned crew must finish the march and the repair with auto off.
+  stepUntil(() => !!tower.work, 18)
+  assert.equal(tower.worker, crew)
+  assert.equal(tower.hp, 0)
+  stepUntil(() => online(tower), buildTime('tower'))
   tick(60 * 4)
   assert.equal(hands().length, 0)
   assert.equal(yard.hp, 0)
@@ -391,8 +413,10 @@ for (const s of SIDES) {
     const close = ring.edges.filter((p) => !p.gate).sort((a, b) => dist2(fort, a) - dist2(fort, b))[0]
     const [trapped, hand, last] = troops
     Object.assign(trapped, { x: 0.75 * close.x + 0.25 * site.x, y: 0.75 * close.y + 0.25 * site.y })
-    Object.assign(hand, { x: s ? 3220 : 100, y: 1300 })
-    Object.assign(last, { x: s ? 3220 : 100, y: 1370 })
+    // Keep both relief troops behind their own fort, farther away than the trapped healer.
+    const behind = fort.x - homeSign(s) * (Math.sqrt(dist2(trapped, fort)) + 70)
+    Object.assign(hand, { x: behind, y: fort.y })
+    Object.assign(last, { x: behind - homeSign(s) * 70, y: fort.y })
     assert(b.navigation.separated(trapped, fort, s))
     assert(!b.land.available(trapped, undefined, true))
     assert(!b.navigation.separated(hand, fort, s))
@@ -468,7 +492,7 @@ for (const s of SIDES) {
   })
   for (const reopen of [false, true])
     test('the route gates new construction independently of a civilization · ' + s + ' breached=' + reopen, () => {
-      const { b, tick, input, seat, worker, closeGate, order } = trapped(s)
+      const { b, tick, input, seat, worker, closeGate, order, stepUntil } = trapped(s)
       input({ lineage: 'industry' }, s)
       tick(2)
       assert.equal(seat.phase, 1)
@@ -487,9 +511,14 @@ for (const s of SIDES) {
       assert.equal(seat.primary, 'industry')
       const p = b.buildings.find((p) => p.kind === 'barracks')
       if (reopen) {
-        assert.equal(p?.worker, worker.slot)
-        tick(60 * 20)
-        assert(p && online(p))
+        assert(p)
+        assert.equal(p.worker, worker.slot)
+        assert.equal(p.progress, 0)
+        stepUntil(() => p.progress > 0, 20)
+        assert.equal(p.worker, worker.slot)
+        assert.equal(worker.duty, p)
+        stepUntil(() => online(p), buildTime('barracks'))
+        assert.equal(p.worker, -1)
         assert.equal(seat.phase, 1)
       } else assert(!p)
     })

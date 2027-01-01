@@ -371,7 +371,10 @@ export class Basin implements BasinView {
   units(s: Side) {
     return this.game.army.troops[s]
   }
+  // Training, refits and casualty thresholds count the acting ruler's
+  // issued slots, including fallen recruits. A shared kingdom pools them.
   cohort(s: Side) {
+    if (!s && this.realms) return this.realms.issued
     return this.teams[s].muster?.entered ?? this.game.size
   }
   formationSize(s: Side) {
@@ -515,7 +518,7 @@ export class Basin implements BasinView {
       t.muster.losses = this.record[u.side].losses
       this.strengths[u.side] = t.muster.entered + t.muster.paid - t.muster.losses
     }
-    if (t.captain === u.slot) this.captain(u.side)
+    if (t.captain === u.slot) this.recordCaptain(u.side)
     if (t.crew === u.slot) t.crew = -1
     if (t.major === u.slot) {
       t.major = -1
@@ -793,6 +796,7 @@ export class Basin implements BasinView {
         if (guest.editing >= 0 && !mayEdit(this,0,this.game.heroes[0],guest.editing)) this.cancelEdit(0)
         this.legacies.update(0)
         if (!this.wandering(0)) this.develop(0)
+        if (this.game.tick % 24 === 0) this.expeditions.preview(0)
         if (this.game.tick % 4 === 0) this.refreshWorks(0)
       })
       if (t.ward > 0) t.ward = Math.max(0, t.ward - 1 / 30)
@@ -838,10 +842,11 @@ export class Basin implements BasinView {
       updateSquads(this,s)
       if (!s && this.realms) this.game.withPartner(() => updateSquads(this,0))
       const h=this.game.heroes[s]
+      const lastStand = this.game.tick % 300 === 0 ? this.lastStandBySeat(s) : undefined
       for (const u of this.units(s))
         if (u.hp || (h.slot===u.slot&&h.hp)) {
           if (u.hp && !u.group && !u.guard && t.pin && isSupport(u.kind)) t.pinned++
-          if (this.game.tick % 300 === 0 && this.strengths[s] < this.cohort(s) * 0.12 && this.game.tick-(u.actionAt??-1000)<240 && !u.stands) {
+          if (lastStand?.[u.captain ?? 0] && this.game.tick-(u.actionAt??-1000)<240 && !u.stands) {
             u.merit += 2
             u.stands++
           }
@@ -849,23 +854,46 @@ export class Basin implements BasinView {
       if (this.game.tick % 30 === 0) this.captain(s)
     }
   }
-  captain(s: Side) {
-    const t = this.teams[s]
-    const h = this.game.heroes[s]
-    t.captain = -1
-    t.exploits = 0
-    t.captainSerial = 0
-    t.captainKills = t.captainRescues = t.captainStands = 0
-    for (const u of this.units(s)) {
-      if ((u.hp || (h.slot === u.slot && h.hp)) && u.merit > t.exploits) {
-        t.exploits = u.merit
-        t.captain = u.slot
-        t.captainSerial = u.serial
-        t.captainKills = u.leaders
-        t.captainRescues = u.rescues
-        t.captainStands = u.stands
-      }
+  private lastStandBySeat(s: Side): Pair<boolean> {
+    const depleted = (living: number, issued: number) => living < issued * 0.12
+    if (s || !this.realms) {
+      const shared = depleted(this.strengths[s], this.cohort(s))
+      return [shared, shared]
     }
+    // Count each kingdom's issued slots once, including its fallen soldiers.
+    const living = [0, 0], issued = [0, 0]
+    for (const u of this.units(0)) {
+      if (!u.serial || u.captain === undefined) continue
+      issued[u.captain]++
+      if (u.hp) living[u.captain]++
+    }
+    return [depleted(living[0], issued[0]), depleted(living[1], issued[1])]
+  }
+  // A periodic or final tally covers both kingdoms. A casualty only
+  // changes the surviving honoree in the fallen soldier's own kingdom.
+  captain(s: Side) {
+    this.recordCaptain(s)
+    if (!s && this.realms) this.recordCaptain(0, foe(this.game.seatId))
+  }
+  private recordCaptain(s: Side, seat = this.game.seatId) {
+    const t = !s && this.realms ? this.realms.team(seat) : this.teams[s]
+    const u = this.honoree(s, seat)
+    t.captain = u?.slot ?? -1
+    t.exploits = u?.merit ?? 0
+    t.captainSerial = u?.serial ?? 0
+    t.captainKills = u?.leaders ?? 0
+    t.captainRescues = u?.rescues ?? 0
+    t.captainStands = u?.stands ?? 0
+  }
+  honoree(s: Side, seat = this.game.seatId) {
+    const separate = !s && this.realms
+    const h = separate ? this.game.captain(seat) : this.game.heroes[s]
+    let best: Infantry | undefined
+    for (const u of this.units(s)) {
+      if (separate && u.captain !== seat) continue
+      if ((u.hp || (h.slot === u.slot && h.hp)) && u.merit > (best?.merit ?? 0)) best = u
+    }
+    return best
   }
   blocked(pos: Vec, target: Vec, s: Side) {
     return this.fight.blocked(pos, target, s)

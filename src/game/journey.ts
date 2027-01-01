@@ -390,7 +390,7 @@ export class Journey implements JourneyView {
       stands:this.stand.cues.length?this.stand.cues:undefined,
       militia:this.stand.friends.length?this.stand.friends:undefined,
       challenge:this.stand.challenge?.id,
-      standard:this.legion.view, afterlife:this.unliving?.snapshot(), walking:this.walking, harvest:this.harvest, forgotten:this.gods?.snapshot(), diaspora:this.diaspora,
+      standard:this.legion.view, afterlife:this.unliving?.snapshot(), walking:this.walking, harvest:this.harvest, forgotten:this.gods?.snapshot(), diaspora:this.guilds?.snapshot(),
       warCues:this.war.cues.length?this.war.cues:undefined }
   }
 

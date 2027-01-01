@@ -12,23 +12,26 @@ import {
   facing,
   foe,
   neutral,
-  sign,
   type Input,
 } from '../src/game/model'
 import { cleanInput, packSeats, unpack } from '../src/game/wire'
-import { field } from './fixture'
+import { field, rearLane } from './fixture'
 
 for (const side of SIDES) {
   test('paired ruins from spawn, one V or field reward, then a village market · ' + side, () => {
-    // Seed 4 has two guarded ruins and no wagon. March from the actual
+    // Seed 93 has two guarded ruins and no wagon. March from the actual
     // start and fight the guards. Swap which side chooses the discovery.
-    const { game, b, tick, input } = field(40, {}, undefined, 4)
+    const { game, b, tick, input } = field(40, {}, undefined, 93)
     const claims: (
       | undefined
       | { id: number; expected: NonNullable<Input['expect']>; renown: number }
     )[] = []
     const retried = [false, false]
     assert(!b.sites.some((p) => p.name === 'wagon'))
+    for (const s of SIDES) {
+      assert.equal(b.sites[6 + s].name, 'ruins')
+      assert(b.wild.guarded(6 + s))
+    }
     for (let i = 0; i < 60 * 60 && !b.teams.every((t) => t.household); i++) {
       for (const s of SIDES) {
         const t = b.teams[s],
@@ -48,6 +51,7 @@ for (const side of SIDES) {
         if (!old && t.focus?.action === 'device') {
           const id = t.focus.target
           assert(ruin.spent && ruin.owner === s)
+          assert(!b.wild.guarded(6 + s))
           assert(offers(b, s, game.tick).some((o) => o.kind === 'lostArts' && o.id === id))
           const expected = expectPlot(b, t.focus)
           claims[s] = { id, expected, renown: t.renown }
@@ -78,6 +82,7 @@ for (const side of SIDES) {
     for (const s of SIDES) {
       const t = b.teams[s]
       assert(retried[s] && t.marketAt && t.household === 'market')
+      assert.equal(b.sites[s].owner, s)
       assert.equal(t.rescues, 0)
       assert.equal(t.asset, 'device')
       assert.equal(spent(t, 'lostArts'), s === side)
@@ -104,8 +109,8 @@ for (const side of SIDES) {
     tick(3 * 60)
     const blockade = b.units(e).slice(0, 3)
     Object.assign(blockade[0], home)
-    for (const k of [1, 2])
-      Object.assign(blockade[k], { x: home.x - sign(side) * 99, y: home.y + (k === 1 ? 370 : -370) })
+    Object.assign(blockade[1], rearLane(side, 1))
+    Object.assign(blockade[2], rearLane(side, -1))
     for (const u of b.units(side).slice(0, 4)) {
       u.hp = 0
       game.fallen(u)
@@ -118,6 +123,7 @@ for (const side of SIDES) {
     assert.equal(t.supply.sent, 0)
     assert.equal(t.supply.detour, undefined)
     assert.equal(game.army.reserves[side], before)
+    assert.equal(game.army.count(game.heroes[side]), 36)
     assert.equal(game.army.wave[side], WAVE_PERIOD)
     Object.assign(game.heroes[e], CAMPS[e])
     for (const u of blockade) Object.assign(u, CAMPS[e])

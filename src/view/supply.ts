@@ -6,9 +6,11 @@ import { aftermathText } from './aftermath'
 import { FULL_RECRUIT, rate, type Rear } from '../game/economy'
 import { census, generation } from '../game/doctrine'
 import { online } from '../game/map'
-import { clock, reserveSize, REPLACEMENT_DELAY, WAVE_PERIOD, type Frame, type Side, SIDES } from '../game/model'
-import { rosterLimit, campLevy, musterDue, FOUNDERS } from '../game/muster'
+import { visibility } from '../game/vision'
+import { CAMPS, clock, reserveSize, REPLACEMENT_DELAY, WAVE_PERIOD, type Frame, type Side, SIDES } from '../game/model'
+import { rosterLimit, campLevy, FOUNDERS } from '../game/muster'
 import { t } from '../i18n'
+import { nextArrival, recruitmentHint } from './growth'
 import { join, pct, perMinute, say, siteName, waveMax } from './insight'
 
 export const supplyMarkup = (
@@ -28,20 +30,26 @@ const row = (a: string, b: string | number) => `<div><span>${a}</span><strong>${
 const seconds = (n: number) => Math.ceil(n) + t('sec')
 const lastAt = (tick: number) => say('Last ', '上次 ') + clock(tick / 60)
 
-function growthHeader(f: Frame, s: Side, yard: boolean) {
+function growthHeader(f: Frame, s: Side, yard: boolean, hint: string) {
   const team = f.basin!.teams[s], m = team.muster!
-  const separate = !s && !!f.basin?.journey?.realms
-  const base = rosterLimit(team.era, m, separate), bonus = team.cap - base
-  const unused = rosterLimit(3, m, separate) - m.entered, unlocked = base - m.entered
+  const realms = !s && f.basin!.journey?.realms
+  const base = rosterLimit(team.era, m, !!realms), bonus = team.cap - base
+  const unused = rosterLimit(3, m, !!realms) - m.entered, unlocked = base - m.entered
+  const name = realms ? (realms.captain + 1) + 'P' : t(s ? 'red' : 'blue')
+  const summary = `<header class="growth-title" id="growth-title">${name} · ${t('growthTrial')}<kbd>Z / Esc</kbd></header>
+    ${row(t('soldiersAlive') + ' ' + f.count[s] + ' / ' + team.cap, t('soldiersLost') + ' ' + m.losses)}`
+  if (hint) return `${summary}
+    ${row(t('firstArrivals') + ' +' + m.entered, say('Replacements +', '补员 +') + m.paid)}
+    ${row(say('Unfielded ', '尚未入伍 ') + unused, say('Unlocked ', '已解锁 ') + unlocked)}
+    <p>${hint}</p>`
   const campaign=!!f.basin?.journey?.memory
   const { batch, reduced, period }=campLevy(campaign)
   const maximum = yard ? batch : reduced
   const starting=f.basin?.journey && !s?0:FOUNDERS
-  const due = campaign && !s && !m.opened ? say('After coronation','加冕后')
-    : !unlocked ? (unused ? say('Next era', '下个时代') : say('Complete', '扩军完毕'))
+  const due = !unlocked ? (unused ? say('Next era', '下个时代') : say('Complete', '扩军完毕'))
     : f.count[s] >= team.cap ? say('At cap', '达到上限')
     : team.supply.rear === 'blocked' ? say('No safe exit', '无安全出口')
-    : say('Next in ', '下次 ') + seconds(musterDue(m, f.tick, campaign))
+    : say('Next in ', '下次 ') + nextArrival(f, s)
   const reason = m.blocked === 'limit' ? say('At cap', '达到上限')
     : m.blocked === 'yard' ? say('Yard down', '集结场停用')
     : m.blocked === 'danger' ? (m.sent ? say('Route limited', '路线受阻') : say('No safe exit', '无安全出口')) : ''
@@ -52,8 +60,7 @@ function growthHeader(f: Frame, s: Side, yard: boolean) {
     m.sent > 0 && m.origin === 'rear' && say('Rear used', '经后路'),
     reason,
   )
-  return `<header class="growth-title" id="growth-title">${t(s ? 'red' : 'blue')} · ${t('growthTrial')}<kbd>Z / Esc</kbd></header>
-    ${row(t('soldiersAlive') + ' ' + f.count[s] + ' / ' + team.cap, t('soldiersLost') + ' ' + m.losses)}
+  return `${summary}
     ${row(say('Base cap ', '基础上限 ') + base, t('training') + ' +' + bonus)}
     ${f.count[s] > team.cap ? '<p class="halt">' + say('Above cap · Troops stay, arrivals wait', '超过上限 · 保留现役，暂停扩军与补员') + '</p>' : ''}
     ${!yard ? '<p class="halt">' + say('Yard down · Both limits reduced', '集结场停用 · 扩军与补员上限降低') + '</p>' : ''}
@@ -102,6 +109,13 @@ export class SupplyCard {
     const s = this.showing,
       v = f.basin
     if (s === undefined || !v) return
+    // Losing current sight also closes a report opened while scouting.
+    // An explored map cell alone does not authorize live troop updates.
+    if (s !== this.me && (v.journey?.peaceAt !== undefined || visibility(f, this.me, CAMPS[s]) !== 2)) {
+      this.close()
+      this.cache = this.el.innerHTML = ''
+      return
+    }
     const team = v.teams[s],
       q = team.supply,
       pool = f.reserves[s]
@@ -162,12 +176,14 @@ export class SupplyCard {
         : roll.goal > roll.armed
           ? say('Training toward ', '转训目标 ') + roll.goal
           : say('Training target met', '已达转训目标')
-    const heading = growth ? growthHeader(f, s, yard)
+    const hint = growth ? recruitmentHint(f, s) : ''
+    const heading = growth ? growthHeader(f, s, yard, hint)
       : `<header>${t(s ? 'red' : 'blue')} · ${say('Recruitment & waves', '征兵与增援')}<kbd>Z / Esc</kbd></header>
       ${row(say('In the field', '现役兵力'), f.count[s] + ' / ' + team.cap)}`
     const reports = team.raids?.map(r => '<p>' + raidText(f, s, r) + '</p>').join('') ?? ''
     const history = aftermathText(f, s)
-    const html = `${heading}
+    const events = reports || history ? '<header>'+say('Production & events','生产与事件')+'</header>'+reports+(history?'<p>'+history+'</p>':'') : ''
+    const recruitment = hint ? events : `
       ${row(t('reserves'), pool + ' / ' + max)}
       <div class="stock"><i style="width:${pct(pool / max)}"></i></div>
       ${row(say('Active training camps', '有效训练营'), q.active + ' · +' + speed + perMinute())}
@@ -182,12 +198,13 @@ export class SupplyCard {
       ${row(unsafe ? say('Fallback', '改道至') : route, target)}
       ${unsafe && this.me === s ? '<p>' + say('B → Safe village or outpost → Rally here', 'B → 安全的村庄或哨所 → 设为集结地') + '</p>' : ''}
       ${waveReceipt}
-      ${reports || history ? '<header>'+say('Production & events','生产与事件')+'</header>'+reports+(history?'<p>'+history+'</p>':'') : ''}
+      ${events}
       ${rerouted ? row(say('Last diversion', '上次改道') + ' · ' + siteName(v, rerouted.site), rerouted.count + say(' via home · ~+', ' 人从主营出发 · 约多走 ') + rerouted.seconds + t('sec')) : ''}
       ${growth ? '<p>' + say(
         `Camp stages a recruit every ${recruitSeconds}s. Reserves cover losses and training slots.`,
         `主营每 ${recruitSeconds} 秒集结一名扩军新兵。战损补员与训练营额外名额消耗预备兵。`,
-      ) + '</p>' : `<p>${say('Waves every ', '缺员时每 ') + WAVE_PERIOD + t('sec') + say(' with vacancies · Loss delay ', ' 增援 · 阵亡等待 ') + REPLACEMENT_DELAY + t('sec')}</p>`}
+      ) + '</p>' : `<p>${say('Waves every ', '缺员时每 ') + WAVE_PERIOD + t('sec') + say(' with vacancies · Loss delay ', ' 增援 · 阵亡等待 ') + REPLACEMENT_DELAY + t('sec')}</p>`}`
+    const html = `${heading}${recruitment}
       <header>${title}<span>${say('Ordinary troops', '普通部队')}</span></header>
       ${row(progress, roll.armed + ' / ' + roll.total + join(roll.branch > 0 && say(' · Branch ', ' · 分支 ') + roll.branch))}
       ${roster ? ' <section class="composition">' + roster + '</section>' : ''}

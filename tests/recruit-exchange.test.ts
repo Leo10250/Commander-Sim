@@ -229,3 +229,31 @@ test('Saving and returning retains the new life and prevents a second hire',asyn
   assert.equal(next.view.sites.find(s=>s.id===site.id)?.hired,g.tick)
   assert.equal(next.act(target),false)
 })
+
+for(const mode of [undefined,'shared'] as const){
+  test((mode??'solo')+' · completing a building protects the top regular before the next honor tally',()=>{
+    const {g,b,site,rush,fill,units,frame}=field('giant',mode)
+    fill()
+    const [worker,other]=units
+    // Only two ordinary troops remain eligible at this full camp.
+    for(const u of units.slice(2))if(u.hp)b.train(u,'healer')
+    const [offer,alternate]=rush.replacements!
+    assert.equal(offer.slot,worker.slot)
+    assert.equal(alternate.slot,other.slot)
+    const post=b.land.add(0,-1,'barracks',worker)
+    post.progress=1-Number.EPSILON
+    g.advance()
+    g.advance()
+    assert.equal(post.progress,1)
+    assert.equal(worker.duty,undefined)
+    assert.equal(worker.merit,1)
+    assert.equal(b.teams[0].captain,-1)
+    const current=replaceTarget(site.id,{...offer,merit:worker.merit})
+    assert.deepEqual(frame().basin!.journey!.replacements!.map(c=>c.slot),[other.slot])
+    assert.equal(rush.act(current),false)
+    assert.ok(rush.act(replaceTarget(site.id,alternate)))
+    assert.equal(other.kind,'giant')
+    assert.equal(worker.serial,offer.serial)
+    assert.equal(worker.merit,1)
+  })
+}

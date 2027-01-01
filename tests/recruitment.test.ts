@@ -1,12 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { field } from './fixture'
+import { field, rearLane } from './fixture'
+import type { Basin } from '../src/game/basin'
 import { CAMPS, dist2, reserveSize, waveLimit } from '../src/game/model'
 import { FULL_RECRUIT, rate } from '../src/game/economy'
-import { TYPES, basic } from '../src/game/content'
+import { ECONOMY, TYPES, basic } from '../src/game/content'
 import { pack, unpack } from '../src/game/wire'
 import { economicPoint } from '../src/game/map'
 import { preview } from '../src/view/insight'
+
+function trainingCamp(b: Basin, site = -1) {
+  const p = economicPoint(site < 0 ? CAMPS[0] : b.sites[site], ECONOMY.indexOf('training'), site < 0, 0)
+  return b.land.add(0, site, 'training', p, true)
+}
 
 for (const n of [40, 100, 250] as const) {
   test(
@@ -19,20 +25,20 @@ for (const n of [40, 100, 250] as const) {
       }
       const value = () => game.army.reserves[0] + blue.supply.progress / FULL_RECRUIT
       let actual = 0
-      for (const site of [-2, -1, 0, 1, 4, 5]) {
-        if (site >= -1) {
+      for (const [active, site] of [null, -1, 0, 1, 4, 5].entries()) {
+        if (site !== null) {
           if (site >= 0) b.sites[site].owner = 0
-          b.land.add(0, site, 'barracks', site < 0 ? CAMPS[0] : b.sites[site], true)
+          trainingCamp(b, site)
         }
         step(1800)
-        assert.equal(blue.supply.active, site === -2 ? 0 : site === -1 ? 1 : site >= 4 ? site : site + 2)
-        const desired = ([2, 6, 8, 9, 10, 11][blue.supply.active] * n) / 100
+        assert.equal(blue.supply.active, active)
+        const desired = ([2, 6, 8, 9, 10, 11][active] * n) / 100
         assert.equal(rate(n, blue.supply.active), desired)
         actual += desired
         assert(Math.abs(value() - actual) < 1e-8)
         assert.equal(left.filter((u) => u.hp).length, n)
       }
-      b.land.add(0, 0, 'barracks', b.sites[0], true)
+      trainingCamp(b, 0) // A duplicate at one site must not count twice.
       step(1800 * 40)
       assert.equal(blue.supply.active, 5)
       assert.equal(blue.supply.progress, 0)
@@ -47,15 +53,14 @@ for (const n of [40, 100, 250] as const) {
     },
   )
   test(
-    n + ' disabled, destroyed, repaired, captured and recaptured barracks require real service and work',
+    n + ' disabled, destroyed, repaired, captured and recaptured training camps require real service and work',
     () => {
       const { game, b, hero, input, blue, red, tick, right, left } = field(n, {}, 'merchant')
       b.creatures = []
       const site = b.sites[0]
       site.owner = 0
-      const p = economicPoint(site, 0, false, 0)
-      const a = b.land.add(0, 0, 'barracks', p, true)
-      Object.assign(hero, p)
+      const a = trainingCamp(b, 0)
+      Object.assign(hero, { x: a.x, y: a.y })
       tick(6)
       assert.equal(blue.supply.active, 1)
       // Damage must pass through the host so both queues see the same safety clock.
@@ -75,16 +80,18 @@ for (const n of [40, 100, 250] as const) {
       assert.equal(blue.supply.change?.to, 0)
       tick(560)
       assert.equal(blue.focus?.action, 'mend')
-      assert.equal(blue.focus?.blocked,'unsafe')
+      assert.equal(blue.focus?.blocked, 'unsafe')
       input({ interact: true })
       tick(162)
-      assert.equal(a.worker,-1)
-      assert.equal(a.hp,0)
+      assert.equal(a.worker, -1)
+      assert.equal(a.hp, 0)
       assert(!blue.focus?.blocked)
       input({ interact: true })
       tick(12)
+      assert(a.worker >= 0)
       assert.equal(blue.supply.active, 0)
       tick(650)
+      assert.equal(a.hp, a.max)
       assert.equal(blue.supply.active, 1)
       const swing = (owner: 0 | 1) => {
         for (const s of [0, 1] as const) {
@@ -118,8 +125,8 @@ for (const n of [40, 100, 250] as const) {
       b.creatures = []
       game.army.reserves[0] = 0
       b.sites[0].owner = 0
-      b.land.add(0, 0, 'barracks', b.sites[0], true)
-      b.land.add(0, -1, 'barracks', CAMPS[0], true)
+      const town = trainingCamp(b, 0)
+      const home = trainingCamp(b)
       const u = left[0]
       b.train(u, 'tank')
       blue.native = true
@@ -128,17 +135,24 @@ for (const n of [40, 100, 250] as const) {
       tick(1198)
       assert.equal(u.hp, 0)
       assert.equal(blue.major, -1)
+      assert.equal(blue.supply.active, 2)
       assert.equal(blue.supply.produced, Math.floor((n * 0.08) / 3))
+      // Both camps also grant capacity. Disable them just before the wave
+      // to isolate the one casualty, then reopen the extra slots.
+      b.land.disable(town, 0.1)
+      b.land.disable(home, 0.1)
       tick(2)
+      assert.equal(blue.cap, n)
+      assert.equal(blue.supply.active, 0)
       assert.equal(blue.supply.sent, 1)
       assert.equal(u.kind, basic(0))
       assert.equal(u.hp, TYPES[u.kind].hp)
       assert.equal(u.rescues + u.leaders + u.merit + u.stands, 0)
       assert(!u.group && !u.duty && !u.trained)
       assert.equal(game.army.count(hero), n)
-      b.land.add(0, -1, 'training', { x: 420, y: 666 }, true)
       tick(12)
       assert.equal(game.army.count(hero), n)
+      assert.equal(blue.supply.active, 2)
       assert.equal(blue.cap, Math.floor(n * 1.2))
       tick(1200)
       assert(game.army.count(hero) > n && game.army.count(hero) <= n + waveLimit(n))
@@ -154,8 +168,8 @@ for (const n of [40, 100, 250] as const) {
     blue.rally = 0
     b.sites[0].contested = true
     Object.assign(rival, camp)
-    Object.assign(right[0], { x: 88, y: 562 })
-    Object.assign(right[1], { x: 88, y: 1290 })
+    Object.assign(right[0], rearLane(0, -1))
+    Object.assign(right[1], rearLane(0, 1))
     const u = left[0]
     u.hp = 0
     game.fallen(u)
@@ -203,12 +217,19 @@ for (const size of [100, 250] as const)
     const { b, blue, game, left, tick } = field(size, {}, 'merchant')
     b.creatures = []
     game.army.reserves[0] = 0
-    b.land.add(0, -1, 'barracks', CAMPS[0], true)
+    trainingCamp(b)
     for (const u of left.slice(0, 10)) {
       u.hp = 0
       game.fallen(u)
     }
-    tick(1200)
+    tick(1199)
+    assert.equal(blue.supply.sent, 0)
+    assert.equal(game.army.reserves[0], size / 50 - 1)
+    assert.equal(game.army.count(game.heroes[0]), size - 10)
+    tick()
+    assert.equal(game.army.count(game.heroes[0]), size - 10 + size / 50)
+    assert.equal(blue.supply.at, 1200)
+    assert.equal(blue.supply.produced, size / 50)
     assert.equal(blue.supply.sent, size / 50)
     assert.equal(game.army.reserves[0], 0)
   })
@@ -216,14 +237,19 @@ test('one safe rear lane disperses an entire 250-player wave and a blocked home 
   const { b, blue, rival, right } = field(250)
   b.creatures = []
   Object.assign(rival, CAMPS[0])
-  Object.assign(right[0], { x: 88, y: 562 })
+  Object.assign(right[0], rearLane(0, -1))
   const full = b.supply.plan(0, 38)
   assert.equal(full.length, 38)
-  for (const p of full) assert(!full.some((q) => q !== p && dist2(p, q) < 16 ** 2))
-  Object.assign(right[1], { x: 88, y: 1290 })
+  assert.equal(blue.supply.back, 38)
+  for (const p of full) {
+    assert(p.y > CAMPS[0].y && dist2(p, right[0]) > 180 ** 2)
+    assert(!full.some((q) => q !== p && dist2(p, q) < 16 ** 2))
+  }
+  Object.assign(right[1], rearLane(0, 1))
   b.sites[0].owner = 0
   blue.rally = 0
   assert.equal(b.supply.plan(0, 38).length, 19)
+  assert.equal(blue.supply.destination, 0)
   assert.equal(blue.supply.forward, 19)
   assert.equal(blue.supply.back, 0)
 })
@@ -231,10 +257,10 @@ test('one safe rear lane disperses an entire 250-player wave and a blocked home 
 test('survivors over a reduced cap cannot convert a fresh death into a mature vacant slot', () => {
   const { b, blue, game, hero, left, tick } = field(40, {}, 'merchant')
   b.creatures = []
-  const yard = b.land.add(0, -1, 'training', { x: 360, y: 1356 }, true)
+  const post = trainingCamp(b)
   tick(2400)
   assert.equal(game.army.count(hero), 48)
-  b.land.disable(yard, 28)
+  b.land.disable(post, 28)
   for (const u of left.slice(0, 9)) {
     u.hp = 0
     game.fallen(u)
@@ -251,7 +277,7 @@ test('a paid vacancy cannot replace a body on its fatal tick, including possessi
   for (const mode of ['possessed', 'ordinary', 'return', 'terminal']) {
     const { game, hero, rival, left, b, blue, tick } = field()
     b.creatures = []
-    const post = b.land.add(0, -1, 'training', { x: 380, y: 1340 }, true)
+    const post = trainingCamp(b)
     Object.assign(hero, { x: 945, y: 550 })
     Object.assign(left[40], { x: hero.x, y: hero.y, hp: 40, rest: 0 })
     left[0].hp = 0

@@ -16,18 +16,20 @@ import { dayNumber, eraSeconds } from '../game/campaignTime'
 import { GROWTH_SLOTS, rosterLimit } from '../game/muster'
 import { ECONOMY, BUILDINGS, ERAS, FAMILIES, MILESTONES, TECHNIQUES, TYPES, majorFor, type TeamView } from '../game/content'
 import { lineageOptions } from '../game/lineage'
-import { canBuild,nearEdit,structuresAt,town,plotLimit, choices } from '../game/map'
+import { canBuild,nearEdit,structuresAt,town, townRecruitment, choices } from '../game/map'
 import { CAMPS, MID, clamp, clock, dist2, foe, type Frame, type Side } from '../game/model'
 import { detail, t } from '../i18n'
 import { progressText, worldNames } from './basinFX'
 import { danger, guidance, winText } from './guidance'
-import { rateChange, join, lossText, majorText, pct, preview, say, siteName, workText, yardLimits } from './insight'
+import { capChange, rateChange, join, lossText, majorText, pct, preview, say, siteName, workshopLimit, workText, yardLimits } from './insight'
 import { hornInterval } from '../game/skillRules'
 import { layout } from '../game/rampart'
 import { planInset } from './ramparts'
 import { census } from '../game/doctrine'
 import {careSite,careName,occupants,majorService} from './aid'
 import { icon } from './icons'
+
+const removeHere = () => say('F here to demolish · X cancels', '原地按 F 拆除 · 按 X 取消')
 
 export const progressMarkup = () => `
   <div class="development">
@@ -206,8 +208,11 @@ export class Progress {
     edit.toggleAttribute('hidden', index<0 || !h.hp)
     if(!edit.hidden) {
       const current=v.buildings[index]
-      this.put('[data-act=edit] span',editing>=0 ? join(t(current.kind),say('F here to remove or at a new plot to replace · X cancels','原地按 F 拆除，移至新地块按 F 改建 · X 取消')):
-        join(t(current.kind),say('Replace or demolish','改建或拆除')))
+      const keep=v.sites[current.site]?.name==='keep'
+      const hint=keep ? (editing>=0 ? removeHere() : t('removePlot')) :
+        editing>=0 ? say('F here to remove or at a new plot to replace · X cancels','原地按 F 拆除，移至新地块按 F 改建 · X 取消') :
+        say('Replace or demolish','改建或拆除')
+      this.put('[data-act=edit] span',join(t(current.kind),hint))
     }
     if (!h.hp || (danger(f,s)&&editing<0)) { box.toggleAttribute('hidden', true);return }
     const plots=choices(v,s).filter(p=>ECONOMY.some(k=>k===p.action))
@@ -217,14 +222,15 @@ export class Progress {
     const site=index>=0 ? v.buildings[index].site : nearby>=0?nearby:closest?.target??building?.site??(dist2(h,CAMPS[s])<225**2?-1:undefined)
     if (site===undefined) { box.toggleAttribute('hidden', true);return }
     const occupied=structuresAt(v,s,site)
-    const full=occupied.length>=plotLimit(site,team.era)
+    const limit=workshopLimit(v,site,team.era), full=occupied.length>=limit
+    const keep=v.sites[site]?.name==='keep'
     const closing=site>=0&&v.sites[site].contested
-    const header=join(siteName(v,site),occupied.length+'/'+plotLimit(site,team.era),
-      closing?t('contested'):full?say('Full','已满'):!occupied.length&&site>=0&&team.era<2?say('Choose one','限选一座'):'')
+    const header=join(siteName(v,site),occupied.length+'/'+limit,
+      closing?t('contested'):full?say('Full','已满'):!keep&&!occupied.length&&site>=0&&team.era<2?say('Choose one','限选一座'):'')
     const aid=careSite(f,s)
     const service=aid&&aid.site===site&&join(t(aid.kind),occupants(aid),careName(aid.kind),
       !aid.beds?.closed&&say('Hold · 8s unhurt','驻守 · 8 秒不受击'))
-    const tip=service || (full&&site>=0&&team.era<2?say('Second slot at III','时代 III 新增 1 位'):full?say('Replace','改建'):
+    const tip=service || (keep?t('tower'):full&&site>=0&&team.era<2?say('Second slot at III','时代 III 新增 1 位'):full?say('Replace','改建'):
       focus?say('Options','查看全部'):say('Build here','在此建造'))
     // In Solo the town desk now owns B. Leave the direct works shortcut
     // on the plot, with its full keyboard path, and keep the square clear.
@@ -242,6 +248,7 @@ export class Progress {
     const s=this.me,e=foe(s), v=f.basin!, team=v.teams[s], enemy=v.teams[e], h=f.heroes[s]
     const siege = this.breach.update(f,s)
     const works=canBuild(v,s)
+    const usesCamp=!townRecruitment(v,s)
     const opening=works && f.tick<45*60 && dist2(h,CAMPS[s])<810**2 && !structuresAt(v,s,-1).length
     this.put('.mission span',v.journey?.peaceAt!==undefined?say('Rival defeated','敌国已败'):siege ?? (team.sightedAt!==undefined ? winText() : opening ?
       say('B · Build / G · Home guard','B · 建造 / G · 调整驻军') :
@@ -329,7 +336,7 @@ export class Progress {
     }
     const threatened=endangered??v.buildings.find((b,i)=>b.owner===s && b.hp && (b.down>0||v.creatures.some(m=>m.mark===i&&m.hp)||
       (b.hp<b.max && f.armies[e].some(u=>u.hp&&dist2(u,b)<165**2))))
-    const rally=team.rally>=0 && team.waveSite<0 && f.wave[s]>0 && f.reserves[s]>0
+    const rally=usesCamp && team.rally>=0 && team.waveSite<0 && f.wave[s]>0 && f.reserves[s]>0
     const crossing=enemy.squads[enemy.sailing-1]
     const raid=crossing&&join(say('Enemy at the ferry','敌军渡河'),enemy.ferry?Math.ceil(enemy.ferry)+t('sec'):say('Gathering','集结中'),say('Contest flag','争夺渡口'))
     setHudAttribute(this.element('#threatened'), 'data-office', threatened?'near/'+threatened.site+'/service/'+v.buildings.indexOf(threatened):raid?'near/3':'supply')
@@ -371,27 +378,27 @@ export class Progress {
     const finish=team.completion
     if (continuous && finish && finish.at>this.lastInitial && finish.at!==last.completion?.at) {
       const k=finish.kind
-      const result=k==='training' ? say('Field cap ','在场上限 ')+last.cap+' → '+team.cap :
-        k==='yard' ? (f.growth ? yardLimits(f,true) : say('Wave limit ','每波上限 ')+Math.ceil(f.size*.15)) : detail(k)
+      const result=k==='training' ? usesCamp && capChange(last.cap,team.cap) :
+        k==='yard' ? usesCamp && (f.growth ? yardLimits(f,true) : say('Wave limit ','每波上限 ')+Math.ceil(f.size*.15)) : detail(k)
       this.showResult=join(finish.site!==undefined && siteName(v,finish.site), t(k),
         finish.span!==undefined && '№'+(finish.span+1), t(finish.repair?'repaired':'bonus'),result)
       this.resultUntil=f.tick+216
     }
-    const delta=team.supply.change
+    const delta=usesCamp && team.supply.change
     if (!delta || !fresh(f.tick,delta.at,148)) this.element('.team.'+(s?'red':'blue')+' .rate').classList.toggle('flash', false)
     if(continuous && delta && delta.at>this.lastInitial && delta.at!==last.supply.change?.at) {
       const place=delta.site===-2?say('Multiple sites','多处据点'):siteName(v,delta.site)
       const effect=delta.to<delta.from ? say('Training camp offline','训练营停产') : say('Training camp active','训练营投产')
-      this.showResult=join(place,effect,rateChange(f.size,delta.from,delta.to))
+      this.showResult=join(place,effect,rateChange(f.size,delta.from,delta.to),capChange(last.cap,team.cap))
       this.resultUntil=f.tick+260
       const count=this.element('.team.'+(s?'red':'blue')+' .rate')
       count.classList.remove('flash')
       requestAnimationFrame(()=>count.classList.add('flash'))
-    } else if(works && continuous && last.supply.active===team.supply.active && last && this.previous!.reserves[s] && !f.reserves[s]){
+    } else if(usesCamp && works && continuous && last.supply.active===team.supply.active && last && this.previous!.reserves[s] && !f.reserves[s]){
       this.showResult=say('Reserves empty · Recruiting · Build training camps for faster recovery','预备兵耗尽 · 正在征募新兵，建造训练营可加速')
       this.resultUntil=f.tick+215
     }
-    const diverted = team.supply.detour
+    const diverted = usesCamp && team.supply.detour
     if (continuous && diverted && diverted.at > this.lastInitial && diverted.at !== last.supply.detour?.at) {
       this.showResult = join(siteName(v, diverted.site),
         diverted.count + say(' via home', ' 人从主营出发'),
@@ -411,7 +418,8 @@ export class Progress {
         !(team.note==='siteReward' && team.siteYields && Object.values(team.siteYields).some(r=>r?.refit?.at===team.noteAt))) {
       const extra=team.action
       const lost=BUILDINGS.find(k=>k===extra)
-      notice=join(t(team.note),!!extra&&t(extra),!!lost&&['lost','disabled'].includes(team.note)&&lossText(f,s,lost))
+      const keepEdit=team.note==='editing' && v.sites[v.buildings[team.editing]?.site]?.name==='keep'
+      notice=join(keepEdit?removeHere():t(team.note),!!extra&&t(extra),!!lost&&['lost','disabled'].includes(team.note)&&lossText(f,s,lost))
     }
     // Readiness is a client-visible transition. Recharging while the horn
     // cools or a soldier is controlled must never consume another message.

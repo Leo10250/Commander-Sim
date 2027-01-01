@@ -1,9 +1,9 @@
 import { settlementText } from './kingdom'
 import { SETTLEMENTS, trading } from '../game/kingdom'
 import { CAMPS, type Frame, type Side, type Vec } from '../game/model'
-import { keyVillage, online, plotLimit, structuresAt } from '../game/map'
+import { keyVillage, online, structuresAt, townRecruitment } from '../game/map'
 import { type BasinView } from '../game/content'
-import { join, say, siteName, perMinute } from './insight'
+import { join, say, siteName, perMinute, workshopLimit } from './insight'
 import { ALL_SITES, maintenance, own, roman, type Row, type Tab } from './worksList'
 import { rate } from '../game/economy'
 import { t } from '../i18n'
@@ -115,7 +115,8 @@ export function sites(f: Frame, s: Side, selected: number, locations: number[], 
       const up = upgrades.some((id) => v.buildings[id].site === i)
       const p = i < 0 ? CAMPS[s] : site
       const icon = i < 0 ? 'capital' : site.name
-      const cap = ours && site?.name !== 'ferry' ? buildings.length + '/' + plotLimit(i, era) : ''
+      const limit = workshopLimit(v, i, era)
+      const cap = ours && site?.name !== 'ferry' ? buildings.length + '/' + limit : ''
       const output =
         ours &&
         buildings
@@ -132,7 +133,7 @@ export function sites(f: Frame, s: Side, selected: number, locations: number[], 
       )
       const plots = cap
         ? '<i class="mini-slots" aria-hidden="true">' +
-          Array.from({ length: plotLimit(i, era) }, (_, j) =>
+          Array.from({ length: limit }, (_, j) =>
             j < buildings.length ? '<i class="filled"></i>' : '<i></i>',
           ).join('') +
           '</i>'
@@ -218,7 +219,7 @@ export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: bool
     site = v.sites[i],
     ours = own(v, s, i)
   const used = structuresAt(v, s, i),
-    limit = plotLimit(i, team.era)
+    limit = workshopLimit(v, i, team.era)
   const state = v.journey && isLead(site) ? ownerText(f, s, i) : !ours
     ? stateName(v, s, i)
     : site?.contested
@@ -226,9 +227,10 @@ export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: bool
       : site?.name === 'ferry' || isLead(site)
         ? say('Secured', '已占领')
         : join(say('Plots ', '地块 ') + used.length + '/' + limit, used.length === limit && say('Full', '已满'))
+  const usesCamp = !townRecruitment(v, s)
   const forward = site && (keyVillage(site) || site.name === 'outpost')
   const rally =
-    ours && forward
+    usesCamp && ours && forward
       ? place(
           team.rally === i ? say('Rally ✓', '集结 ✓') : say('Rally', '集结'),
           'rally',
@@ -237,13 +239,13 @@ export function siteLine(f: Frame, s: Side, i: number, guard: string, busy: bool
         )
       : ''
   const production =
-    ours && (i < 0 || used.some((p) => p.kind === 'training' && online(p)))
+    usesCamp && ours && (i < 0 || used.some((p) => p.kind === 'training' && online(p)))
       ? join(say('Reserves', '预备兵'), '+' + rate(f.size, team.supply.active) + perMinute())
       : ''
   const value =
     ours && site
       ? keyVillage(site)
-        ? say('Forward waves', '前线增援')
+        ? usesCamp && say('Forward waves', '前线增援')
         : site.name === 'outpost'
           ? say('Safe return', '安全回归')
           : site.name === 'keep'
@@ -307,11 +309,14 @@ export function lineFor(f: Frame, s: Side, i: number, tab: Tab, editing: number)
   const v = f.basin!,
     team = v.teams[s],
     era = team.era
-  if (editing >= 0)
-    return join(say('Replace ', '改建 ') + t(v.buildings[editing].kind), say('Esc cancels', 'Esc 取消'))
-  if (tab === 'service') return say('I Bastion → II Fort → III Castle', 'I 堡垒 → II 要塞 → III 城堡')
-  const full = structuresAt(v, s, i).length === plotLimit(i, era)
   const site = v.sites[i]
+  if (editing >= 0) {
+    const action = site?.name === 'keep' ? t('removePlot') : say('Replace', '改建')
+    return join(action + ' ' + t(v.buildings[editing].kind), say('Esc cancels', 'Esc 取消'))
+  }
+  if (tab === 'service') return say('I Bastion → II Fort → III Castle', 'I 堡垒 → II 要塞 → III 城堡')
+  if (site?.name === 'keep') return say('One watchtower only', '仅可建一座瞭望塔')
+  const full = structuresAt(v, s, i).length === workshopLimit(v, i, era)
   if (v.empire && site && (keyVillage(site) || site.name === 'outpost') && !full)
     return (site.prosperity ?? 0) < SETTLEMENTS[2] ?
       say('Town · 2nd ram from II · Rivals see your flag', '城镇 · II 起增训冲车 · 敌方将看到城旗') :

@@ -75,16 +75,16 @@ export class Cohesion {
   }
   private updateTeam(s: Side) {
     const { tick } = this.b.game,
-      cohort = this.b.cohort(s),
       t = this.b.teams[s],
       a = t.signals
     const {dead: recent, local} = this.formation(t)
     while (recent.length && recent[0].at <= tick - 15 * seconds) recent.shift()
     a.recent = recent.length
-    if (
-      recent.length >= Math.max(6, Math.ceil(cohort * 0.2)) &&
-      (a.warned < 0 || tick - a.warned >= 23 * seconds)
-    ) {
+    // Count issued troops in the same kingdom as the losses. Separate kingdoms
+    // share a roster, so defer scanning it until a warning or rally is possible.
+    const canWarn = a.recent >= 6 && (a.warned < 0 || tick - a.warned >= 23 * seconds)
+    const cohort = canWarn ? this.b.cohort(s) : undefined
+    if (cohort !== undefined && a.recent >= Math.ceil(cohort * 0.2)) {
       a.warned = tick
       a.losses = a.recent
     }
@@ -100,12 +100,12 @@ export class Cohesion {
         r.until = 0
         continue
       }
-      if (tick < r.available || tick % 12 || !recent.length) continue
+      const minimum = i ? 2 : 4
+      if (tick < r.available || tick % 12 || a.recent < minimum) continue
       // A hot spot in the last 5 seconds. Orders issued since those casualties
       // take precedence, including a renewed Charge during the same engagement.
-      const required = i
-        ? Math.max(2, Math.ceil(t.squads[i - 1]!.start * 0.29))
-        : Math.max(4, Math.ceil(cohort * 0.115))
+      const share = i ? t.squads[i - 1]!.start * 0.29 : (cohort ?? this.b.cohort(s)) * 0.115
+      const required = Math.max(minimum, Math.ceil(share))
       if (a.recent < required) continue
       let n = 0,
         x = 0,

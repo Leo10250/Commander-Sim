@@ -1,14 +1,18 @@
-import {test,expect} from '@playwright/test'
-import {act,newPlayer,pair,fight,setSize,stage,shot} from './players'
+import { expect, test } from '@playwright/test'
+import { ECONOMY } from '../src/game/content'
+import { economicPoint } from '../src/game/map'
+import { act, fight, fixture, newPlayer, observe, pair, setSize, shot, stage, state } from './players'
 
 test('language, saved options, practice, stamina, pause and exit', async ({ page: p }) => {
   await p.goto('./')
   await act(p, 'language').click()
   await expect(p).toHaveTitle('军团统帅')
   await act(p, 'help').click()
-  await expect(p.locator('.guide')).toContainText('体力')
-  await expect(p.locator('.guide')).toContainText('与步兵同速行军')
-  await expect(p.locator('.guide')).toContainText('预备兵')
+  const guide = p.locator('.guide-layout:visible')
+  await expect(guide).toContainText('体力')
+  await p.getByRole('button', { name: '军团', exact: true }).click()
+  await expect(guide).toContainText('与步兵同速行军')
+  await expect(guide).toContainText('预备兵')
   await p.keyboard.press('Escape')
   await act(p, 'solo').click()
   await setSize(p, 0)
@@ -34,6 +38,9 @@ test('language, saved options, practice, stamina, pause and exit', async ({ page
 
 test('practice captures a village, builds while moving and warns about a Blood Moon', async ({ page: p }) => {
   await p.goto('./')
+  // Ashwick's barracks plot lies due east of the starting commander on this map.
+  await fixture(p, '', 113)
+  await observe(p)
   await act(p, 'solo').click()
   await setSize(p, 100)
   await p.selectOption('[data-pick=weapon]', 'bow')
@@ -43,22 +50,39 @@ test('practice captures a village, builds while moving and warns about a Blood M
   await act(p, 'start').click()
   await expect(p.locator('.timer')).toHaveText(/^19:/)
   await expect(p.locator('.global')).toContainText('Blood Moon')
+  await expect(p.locator('.global')).toHaveClass(/incoming/)
   await expect(p.locator('#path')).toBeEmpty()
   await expect(p.locator('#era-name')).toHaveText('I · Tribal')
-  await p.keyboard.down('d')
-  await p.waitForTimeout(850)
-  await p.keyboard.up('d')
+  const walkEastTo = async (x: number) => {
+    await p.keyboard.down('d')
+    try {
+      await p.waitForFunction(target => window.observedBattle.heroes[0].x >= target, x)
+    } finally {
+      await p.keyboard.up('d')
+    }
+  }
+  const village = (await state(p)).basin!.sites[0]
+  expect(village).toMatchObject({ name: 'ashwick', owner: -1, guarded: true })
+  const plot = economicPoint(village, ECONOMY.indexOf('barracks'), false, 0)
+  await walkEastTo(plot.x - 15)
   await p.keyboard.press('2')
+  await expect(p.locator('[data-order=hold]')).toHaveAttribute('aria-pressed', 'true')
   await expect(p.locator('#news')).toContainText('Site secured')
+  expect((await state(p)).basin!.sites[0]).toMatchObject({ owner: 0, guarded: false })
   await expect(act(p, 'interact')).toBeVisible()
+  await expect(act(p, 'interact')).toContainText('Barracks')
   await p.keyboard.press('f')
-  await expect(p.locator('#project')).not.toBeEmpty()
+  await expect(p.locator('#project')).toContainText('Barracks')
+  await walkEastTo(plot.x + 160)
+  await expect(p.locator('#project')).toContainText('Barracks')
   await p.keyboard.press('4')
   await expect(act(p, 'pin')).toHaveAttribute('aria-pressed', 'true')
   await p.keyboard.press('3')
+  await expect(p.locator('[data-order=charge]')).toHaveAttribute('aria-pressed', 'true')
   await expect(act(p, 'pin')).toHaveAttribute('aria-pressed', 'true')
   await expect(p.locator('.global')).not.toHaveClass(/incoming/)
   await expect(p.locator('#project')).toBeEmpty()
+  await expect(p.locator('#news')).toContainText('Ashwick · Barracks · Built')
   await shot(p, 'construction')
   await p.keyboard.press('1')
   await expect(act(p, 'pin')).toHaveAttribute('aria-pressed', 'false')
@@ -124,12 +148,20 @@ test('full armies, invitation, seat limit, rejoin, orders and leave', async ({ b
   await expect(g.locator('.buff')).toBeEmpty()
   await g.keyboard.press('4')
   await expect(act(g, 'pin')).toHaveAttribute('aria-pressed', 'true')
+  // Squads draw from the field army. Leave half at home and send 30% of 125.
+  await g.keyboard.press('g')
+  await expect(g.locator('.guard-count')).toContainText('在外 125')
   await g.keyboard.press('t')
-  await expect(g.locator('#tactical')).toContainText('38 人')
+  await expect(g.locator('#tactical')).toContainText('侦察')
+  await g.keyboard.press('ArrowRight')
+  await expect(g.locator('#tactical')).toContainText('己方主营')
+  await expect(g.locator('.tactic-size b')).toHaveText('19 人 · 15%')
+  await g.keyboard.press('Equal')
+  await expect(g.locator('.tactic-size b')).toHaveText('38 人 · 30%')
   await g.keyboard.press('3')
   await expect(g.locator('#tactical')).toContainText('小队 3')
   await g.keyboard.press('t')
-  await expect(g.locator('[data-squad="3"]')).toContainText('/38')
+  await expect(g.locator('[data-squad="3"]')).toContainText('38/38')
   await expect(g.locator('[data-order=hold]')).toHaveAttribute('aria-pressed', 'true')
   await h.keyboard.down('d')
   await h.waitForTimeout(1200)
@@ -140,10 +172,12 @@ test('full armies, invitation, seat limit, rejoin, orders and leave', async ({ b
   await expect(g.locator('.timer')).toHaveText(/^19:/)
   await expect(act(g, 'pin')).toHaveAttribute('aria-pressed', 'true')
   await expect(g.locator('[data-order=hold]')).toHaveAttribute('aria-pressed', 'true')
-  await expect(g.locator('[data-squad="3"]')).toContainText('/38')
+  await expect(g.locator('[data-squad="3"]')).toContainText('38/38')
   await g.locator('[data-order=follow]').click()
-  await expect(g.locator('[data-squad="3"]')).toContainText('/38')
+  await expect(g.locator('[data-order=follow]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(g.locator('[data-squad="3"]')).toContainText('38/38')
   await g.keyboard.press('1',{delay:620})
+  await expect(g.locator('[data-squad="3"]')).toBeHidden()
   await expect(act(g, 'dispatch')).toContainText('小队')
   await expect(g.locator('.order-status')).toContainText('与步兵同行')
   await g.keyboard.press('3')
@@ -161,28 +195,53 @@ test('both players see the same losses and limited wave in their own language', 
   const { h, g } = await pair(browser, 40)
   await expect(h.locator('.supply-rule')).toContainText('20 reserves')
   await expect(g.locator('.supply-rule')).toContainText('20 名预备兵')
+  // Both bastions have fallen, but the muster yards and home guards remain.
+  // Approach the opposing camps in formation so neither scoreboard is fogged.
+  await fixture(h, `
+    for (const post of b.buildings)
+      if (post.kind === 'bastion') b.land.hit(post, post.hp, 1 - post.owner)
+    const approach = [{ x: g.x - 230, y: g.y }, { x: h.x + 230, y: h.y }]
+    for (const s of [0, 1]) {
+      const hero = battle.heroes[s]
+      const dx = approach[s].x - hero.x, dy = approach[s].y - hero.y
+      for (const u of [hero, ...b.units(s)]) if (u.hp && !u.guard) {
+        u.x += dx
+        u.y += dy
+      }
+    }
+  `, 66)
   await fight(h, g)
+  for (const p of [h, g]) {
+    await expect(p.locator('.team .count:visible')).toHaveText(['40', '40'])
+    await expect(p.locator('.supply .remaining:visible')).toHaveText(['20', '20'])
+  }
   await act(g, 'auto').click()
   await g.keyboard.press('3')
   await h.keyboard.press('3')
-  await expect(h.locator('.team.blue .eta')).toContainText('Wave in', { timeout: 40000 })
-  await expect(g.locator('.team.blue .eta')).toContainText('增援倒计时')
+  for (const p of [h, g])
+    await expect(p.locator('[data-order=charge]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(h.locator('.team.blue .eta:visible')).toContainText('Wave in', { timeout: 40000 })
+  await expect(g.locator('.team.blue .eta:visible')).toContainText('增援倒计时')
   for (const p of [h, g]) {
-    await expect(p.locator('.team.blue .count')).not.toHaveText('40')
-    await expect(p.locator('.supply .remaining')).toHaveText(['20', '20'])
+    await expect(p.locator('.team.blue .count:visible')).toHaveText(/^[1-3]?\d$/)
+    await expect(p.locator('.supply .remaining:visible')).toHaveText(['20', '20'])
   }
+  await expect.poll(async () => {
+    const [host, guest] = await Promise.all([h, g].map(p => p.locator('.team.blue .count:visible').innerText()))
+    return Number(host) - Number(guest)
+  }).toBe(0)
   await shot(h, 'wave-wait')
   // The first two seconds of casualties qualify. Six is a ceiling, not
   // a guaranteed refill when the front line spreads across several roads.
-  const remaining = h.locator('.team.blue .remaining')
+  const remaining = h.locator('.team.blue .remaining:visible')
   await expect(remaining).not.toHaveText('20', { timeout: 40000 })
   const left = Number(await remaining.innerText()),
     arrived = 20 - left
   expect(arrived).toBeGreaterThan(0)
   expect(arrived).toBeLessThanOrEqual(6)
-  await expect(g.locator('.team.blue .remaining')).toHaveText(String(left))
-  await expect(h.locator('.team.blue .eta')).toContainText('+' + arrived)
-  await expect(g.locator('.team.blue .eta')).toContainText('增援 +' + arrived)
+  await expect(g.locator('.team.blue .remaining:visible')).toHaveText(String(left))
+  await expect(h.locator('.team.blue .eta:visible')).toHaveText('Arrived +' + arrived)
+  await expect(g.locator('.team.blue .eta:visible')).toHaveText('增援 +' + arrived)
   await shot(g, 'wave-arrival')
   await g.close()
   await h.close()

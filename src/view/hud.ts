@@ -24,7 +24,7 @@ import { breachTarget } from '../game/breach'
 import { activeRaid, campaignIntel, raidWarning } from './empire'
 import { t, zh } from '../i18n'
 import { locality } from './regions'
-import { canBuild, online } from '../game/map'
+import { canBuild, online, townRecruitment } from '../game/map'
 import { TYPES } from '../game/content'
 import { ADVENTURE_RANKS } from '../game/skillRules'
 import { healthCap, maxHealth, maxStamina, staminaCap } from '../game/vitals'
@@ -230,6 +230,7 @@ export class Hud {
     const supply = size
       ? SIDES.map((s) => ({
           button: find('.team.' + team(s) + ' .supply'),
+          store: find('.team.' + team(s) + ' .store-line'),
           lost: find('.team.' + team(s) + ' .lost'),
           remaining: find('.team.' + team(s) + ' .remaining'),
           capacity: find('.team.' + team(s) + ' .capacity'),
@@ -305,12 +306,16 @@ export class Hud {
           const left = f.reserves[s]
           const cap = view?.teams[s].cap ?? size
           text(bar.capacity, '/' + cap)
-          const impaired = view && !view.buildings.some((v) => v.owner === s && v.kind === 'yard' && online(v))
+          const local = !!view && townRecruitment(view, s)
+          if (bar.store.hidden !== local) bar.store.hidden = local
+          const impaired = view && !local && !view.buildings.some((v) => v.owner === s && v.kind === 'yard' && online(v))
           const q=view?.teams[s].supply
-          text(bar.remaining,String(left))
-          text(bar.cap,'/'+reserveSize(size))
-          text(bar.rate,q?'+'+rate(size,q.active)+perMinute():'')
-          bar.rate.classList.toggle('full',left>=reserveSize(size))
+          if (!local) {
+            text(bar.remaining,String(left))
+            text(bar.cap,'/'+reserveSize(size))
+            text(bar.rate,q?'+'+rate(size,q.active)+perMinute():'')
+            bar.rate.classList.toggle('full',left>=reserveSize(size))
+          }
           const m = view?.teams[s].muster
           if (m) {
             const status = growthStatus(f, s)

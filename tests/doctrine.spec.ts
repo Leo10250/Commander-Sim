@@ -1,59 +1,75 @@
 import { test, expect } from '@playwright/test'
 import type { Battle } from '../src/game/battle'
-import { family, type Family, type Path } from '../src/game/content'
+import { MILESTONES, family, type Path } from '../src/game/content'
 import { pair, observe, fixture, state, fight, shot } from './players'
 
-type PathSpec = { parent: Family; path: Path }
-function route(path: Path): PathSpec {
+function route(path: Path) {
   const parent = family(path)
-  return { parent, path }
+  return [parent, path, parent === 'industry' ? 'enchant' : 'plating'] as const
 }
-// Let the host conduct real training. Only choices and elapsed pre-round
-// time are staged. All pictures and controls come from the normal renderers.
-function muster(battle: Battle, choices: PathSpec[]) {
+
+// Let the simulation assign the major and retrain the standing troops at
+// their generated camps. A march across the map would change merit and losses.
+function muster(battle: Battle, choices: ReturnType<typeof route>[], milestones: number[]) {
   const b = battle.basin!
+  const sides = [0, 1] as const
+  const advance = (steps: number) => {
+    for (let i = 0; i < steps; i++) {
+      battle.advance(false)
+      battle.fx.length = 0
+    }
+  }
+  const reach = (era: number) => {
+    for (const s of sides) b.teams[s].points = milestones[era]
+    advance(8)
+  }
+  const choose = (index: number) => {
+    for (const s of sides) battle.input(s, { ...battle.inputs[s], lineage: choices[s][index] })
+    advance(2)
+  }
   b.creatures = []
-  for (const s of [0, 1] as const) {
-    const { parent, path } = choices[s]
-    Object.assign(b.teams[s], { primary: parent, path, secondary: parent === 'industry' ? 'arcane' : 'industry', phase: 3, era: 3, points: 228 })
-    const west = (x: number) => (s ? 3320 - x : x)
-    Object.assign(battle.heroes[s], { x: west(472), y: 930 })
+  for (const s of sides) {
     b.units(s)[3].merit = 12
     b.units(s)[4].merit = 4
   }
-  const steps = battle.size === 40 ? 905 : battle.size === 100 ? 1130 : 1460
-  for (let i = 0; i < steps; i++) {
-    battle.advance(false)
-    battle.fx.length = 0
-  }
-  for (const s of [0, 1] as const) b.teams[s].chosenAt = battle.tick - 30
+  reach(2)
+  choose(0)
+  choose(1)
+  reach(3)
+  choose(2)
+  advance(3 * 60)
 }
-for (const [blue, red, n, expectCount] of [
-  ['modern', 'alien', 40, '33 / 39'],
-  ['magic', 'mythic', 100, '84 / 99'],
-  ['horde', 'monster', 250, '212 / 249'],
+for (const [blue, red, n, expectCount, branch] of [
+  ['modern', 'alien', 40, '33 / 39', 25],
+  ['magic', 'mythic', 100, '84 / 99', 62],
+  ['horde', 'monster', 250, '212 / 249', 157],
 ] as const)
   test('modernization across both banks · ' + blue + ' / ' + red, async ({ browser }) => {
     const { h, g } = await pair(browser, n)
     await observe(h)
-    await fixture(h, `(${muster.toString()})(battle,${JSON.stringify([route(blue), route(red)])})`)
+    const choices = [route(blue), route(red)]
+    // This world has blue in the west and red in the east.
+    await fixture(h, `(${muster.toString()})(battle,${JSON.stringify(choices)},${JSON.stringify(MILESTONES)})`, 351)
     await fight(h, g)
     // This fixture starts on a non-zero tick. Wait for both clients' normal
     // countdown to release input before sending the first shortcut.
-    const opening = (await state(h)).tick
-    await expect.poll(async () => (await state(h)).tick).toBeGreaterThan(opening + 10)
+    const opening = await state(h)
+    expect(opening.basin!.teams.map((t) => [t.path, t.phase])).toEqual([[blue, 3], [red, 3]])
+    await expect.poll(async () => (await state(h)).tick).toBeGreaterThan(opening.tick + 10)
     const supply = (p: typeof h) => p.locator('#supply-info')
     for (const p of [h, g]) {
+      await p.mouse.move(500, 350)
+      await expect(p.locator('#modernizing')).toBeVisible()
       await expect(p.locator('#modernizing')).toContainText(p === h ? 'Specialists' : '已转训的专属兵种')
       await p.keyboard.press('z')
     }
-    await expect(supply(h)).toContainText('Branch')
-    await expect(supply(g)).toContainText('分支')
     for (const [p, id] of [
       [h, blue],
       [g, red],
     ] as const) {
-      await expect(supply(p)).toContainText(expectCount, { timeout: 9200 })
+      await expect(supply(p)).toBeVisible()
+      await expect(supply(p)).toContainText(`${expectCount} · ${p === h ? 'Branch' : '分支'} ${branch}`, { timeout: 9200 })
+      await expect(supply(p)).toContainText(p === h ? 'Training target met' : '已达转训目标')
       await expect(supply(p)).toContainText(p === h ? 'Veterans 2' : '老兵 2')
       await expect(p.locator('#survey')).toBeHidden()
       await shot(p, 'v1-muster-' + id)
@@ -71,7 +87,9 @@ for (const [blue, red, n, expectCount] of [
     const screens = await Promise.all(
       [h, g].map((p) => p.addStyleTag({ content: '.basin-hud{visibility:hidden!important}' })),
     )
-    await h.waitForTimeout(500)
+    const held = await state(h)
+    expect(held.count).toEqual([n, n])
+    await expect.poll(async () => (await state(h)).tick).toBeGreaterThan(held.tick + 24)
     await shot(h, 'v1-district-' + blue)
     await shot(g, 'v1-district-' + red)
     await Promise.all(screens.map((el) => el.evaluate((e) => e.parentNode?.removeChild(e))))
@@ -80,9 +98,15 @@ for (const [blue, red, n, expectCount] of [
     await expect.poll(async () => (await state(h)).heroes.map((v) => v.order)).toEqual(['charge', 'charge'])
     await h.keyboard.down('d')
     await g.keyboard.down('a')
-    await h.waitForTimeout(1450)
-    await g.keyboard.up('a')
-    await h.keyboard.up('d')
+    try {
+      await expect.poll(async () => {
+        const [west, east] = (await state(h)).heroes
+        return Math.min(west.x - held.heroes[0].x, held.heroes[1].x - east.x)
+      }).toBeGreaterThan(220)
+    } finally {
+      await g.keyboard.up('a')
+      await h.keyboard.up('d')
+    }
     await shot(h, 'v1-march-' + blue)
     await shot(g, 'v1-march-' + red)
     await Promise.all([h.close(), g.close()])

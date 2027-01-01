@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BANK, choices, economicPoint } from '../src/game/map'
+import { BANK, CROSSINGS, choices, economicPoint, expectPlot, isWater } from '../src/game/map'
 import { fieldClash, fieldClashSeed } from './practiceStart'
 import { cleanInput } from '../src/game/wire'
 import { field } from './fixture'
 import { pack, unpack } from '../src/game/wire'
-import { guardRadius, dist2, CAMPS, MID } from '../src/game/model'
-import { TYPES } from '../src/game/content'
+import { guardRadius, dist2, CAMPS, MARCH_SPEED, MID } from '../src/game/model'
+import { ECONOMY, TYPES } from '../src/game/content'
 import { rotationGoal } from '../src/game/rotation'
 
 for (const n of [40, 100, 250] as const)
@@ -82,8 +82,9 @@ test('casualties cannot dislodge a hold, an escort, pinned support or a guard sq
     const party = left.filter((u) => u.group)
     const marked = party[0]
     for (const u of party) Object.assign(u, { x: v.x, y: v.y })
-    const main = left.filter((u) => u.hp && !u.group && u.kind === 'warrior')
-    assert(main.length >= 23)
+    // Home guards defend the camp under their own orders, even when the field army holds.
+    const main = left.filter((u) => u.hp && !u.group && !u.guard && u.kind === 'warrior')
+    assert(main.length > 23)
     for (const u of main.slice(0, 21)) b.fight.hurt(u, 999, hero)
     tick(2)
     b.fight.hurt(marked, TYPES[marked.kind].hp * 0.86, { x: marked.x + 25, y: marked.y })
@@ -91,6 +92,7 @@ test('casualties cannot dislodge a hold, an escort, pinned support or a guard sq
     tick(110)
     assert.equal(blue.regrouping, false)
     assert.deepEqual(blue.pin, pin)
+    assert(blue.pinned > 0)
     assert(blue.squads[0]?.mission === 'guard')
     assert.equal(hero.order, order)
     assert(party.every((u) => u.group === 1 && dist2(u, v) < 100 ** 2))
@@ -98,8 +100,8 @@ test('casualties cannot dislodge a hold, an escort, pinned support or a guard sq
       input({ dx: -1 })
       tick(170)
       assert.deepEqual(hero.post, flag)
-      const defended = main.filter((u) => u.hp && dist2(u, v) > 0)
-      assert(defended.every((u) => dist2(u, hero.post!) < (guardRadius(game.size) + 32) ** 2))
+      const defended = main.slice(21)
+      assert(defended.every((u) => u.hp && !u.guard && dist2(u, hero.post!) < (guardRadius(game.size) + 32) ** 2))
     } else {
       const u = main[23]
       Object.assign(u, { x: hero.x + 62, y: hero.y })
@@ -154,39 +156,56 @@ test('AI only issues legal commands and leads a new attack after returning with 
 })
 
 test('a practice opponent can target a production building through the same T order and coordinate local defense', () => {
-  const { game, b, right, blue, red, tick } = field(100)
-  b.creatures = []
-  b.sites[0].owner = 0
-  const enemy = b.land.add(0, 0, 'barracks', { x: 887, y: 840 }, true)
-  const own = b.land.add(1, -1, 'barracks', { x: 2885, y: 1028 }, true)
-  // At full stock there is nothing to interrupt. Give the barracks
-  // work and allow the production survey to report it before AI dispatch.
-  game.army.reserves[0] = 35
-  tick(60)
-  game.tick = 73 * 60
-  tick(61, true)
-  const group = red.squads.find((q) => q?.mission === 'raid')
-  assert(group && b.buildings[group.post] === enemy)
-  assert.equal(right.filter((u) => u.group === 1).length, 15)
-  b.land.hit(own, 12, 0)
-  tick(60, true)
-  assert.equal(b.practice.state, 'defend')
-  assert.equal(blue.signals.risk, -1)
-  assert.equal(red.signals.risk, b.buildings.indexOf(own))
+  for (const kind of ['barracks', 'training'] as const) {
+    const { game, b, right, blue, red, tick } = field(100)
+    b.creatures = []
+    b.sites[0].owner = 0
+    const pad = economicPoint(b.sites[0], ECONOMY.indexOf(kind), false, 0)
+    const enemy = b.land.add(0, 0, kind, pad, true)
+    const own = b.land.add(1, -1, 'barracks', economicPoint(CAMPS[1], 0, true, 1), true)
+    // A training camp is worth raiding while the enemy is replenishing its reserves.
+    game.army.reserves[0] = 35
+    tick(60)
+    if (kind === 'training') assert.equal(blue.supply.active, 1)
+    // Scout the camp, then observe the producer from outside bow range.
+    const scout = right.find((u) => u.hp && !u.guard)!
+    b.train(scout, 'scout')
+    Object.assign(scout, CAMPS[0])
+    b.survey[1].refresh(b, 1)
+    Object.assign(scout, { x: enemy.x + 450, y: enemy.y })
+    b.survey[1].refresh(b, 1)
+    assert(b.survey[1].known(CAMPS[0]) && !b.survey[1].live(CAMPS[0]))
+    assert(b.survey[1].live(enemy))
+    game.tick = 73 * 60
+    tick(61, true)
+    const group = red.squads.find((q) => q?.mission === 'raid')
+    assert(group && b.buildings[group.post] === enemy)
+    assert.equal(group.postSerial, enemy.serial)
+    // The 15% order draws from the 75 mobile soldiers, excluding the 25 at home.
+    assert.equal(right.filter((u) => u.guard).length, 25)
+    assert.equal(right.filter((u) => u.group === 1 && !u.guard).length, 11)
+    b.land.hit(own, 12, 0)
+    tick(60, true)
+    assert.equal(b.practice.state, 'defend')
+    assert.equal(enemy.hp, enemy.max)
+    assert.equal(blue.signals.risk, -1)
+    assert.equal(red.signals.risk, b.buildings.indexOf(own))
+  }
 })
 
 test('support ranks settle within the actual protection ring even with half the army on bows', () => {
   for (const n of [40, 100, 250] as const) {
     const { b, left, input, hero, tick } = field(n)
     b.creatures = []
-    for (const u of left.slice(0, n / 2)) b.train(u, 'archer')
+    const archers = left.filter((u) => u.hp && !u.guard).slice(0, n / 2)
+    assert.equal(archers.length, n / 2)
+    for (const u of archers) b.train(u, 'archer')
     input({ order: 'hold' })
     tick()
     input({ dx: 1 })
     tick(320)
-    const outside = left.filter(
-      (u) => u.hp && u.kind === 'archer' && dist2(u, hero.post!) > guardRadius(n) ** 2,
-    )
+    assert(archers.every((u) => u.hp && !u.guard && u.kind === 'archer'))
+    const outside = archers.filter((u) => dist2(u, hero.post!) > guardRadius(n) ** 2)
     assert.equal(outside.length, 0, 'size ' + n)
   }
 })
@@ -200,13 +219,17 @@ test('a threat is cleared when a new building occupies a damaged production site
   b.land.hit(post, 13, 1)
   tick(2)
   assert.equal(blue.signals.risk, i)
-  input({ edit: i })
+  input({ edit: i, editSerial: post.serial })
   tick(2)
-  const next = choices(b, 0).find((p) => p.action === 'gate' && p.target === 0)!
+  assert.equal(blue.editing, i)
+  const next = choices(b, 0).find((p) => p.action === 'tower' && p.target === 0)
+  assert(next && next.replaces === i)
   Object.assign(hero, { x: next.x, y: next.y })
-  input({ interact: true, expect: { action: 'gate', target: 0, replaces: i } })
+  input({ interact: true, expect: expectPlot(b, next) })
   tick(4)
-  assert.equal(b.buildings[i].kind, 'gate')
+  assert.equal(b.buildings[i].kind, 'tower')
+  assert.notEqual(b.buildings[i].serial, post.serial)
+  assert.equal(blue.signals.risk, -1)
   assert.equal(unpack(pack(game)).basin!.teams[0].signals.risk, -1)
 })
 
@@ -239,44 +262,86 @@ test('axe impact respects altitude, frontal armor, rotation and the critical war
     } else assert.equal(u.hp, old)
   }
 })
+
+// Seed 351 leaves the first crossing south of center unguarded. Read it after field() builds the map.
+const southCrossing = () => CROSSINGS.find((y) => y > MID.y)!
+
 for (const side of [0, 1] as const)
   test('on a bank Hold, Pin and Follow never issue a cross-river detour on side ' + side, () => {
     const { game, b, tick, input } = field(100)
     const h = game.heroes[side],
-      army = b.units(side),
+      army = b.units(side).filter((u) => u.hp && !u.guard),
       toward = side ? -1 : 1
     b.creatures = []
-    Object.assign(h, { x: MID.x - toward * (BANK + 18), y: 581 })
+    // Stand between crossings. The northern bank on this map has a wolf den.
+    const y = (MID.y + southCrossing()) / 2
+    assert(isWater({ x: MID.x, y }, b.freeze))
+    assert.equal(army.length, 75)
+    Object.assign(h, { x: MID.x - toward * (BANK + 18), y })
     for (const u of army)
-      if (u.hp)
-        Object.assign(u, {
-          x: h.x - toward * (20 + (u.slot % 13) * 17),
-          y: h.y - 95 + Math.floor(u.slot / 13) * 16,
-        })
+      Object.assign(u, {
+        x: h.x - toward * (20 + (u.slot % 13) * 17),
+        y: h.y - 95 + Math.floor(u.slot / 13) * 16,
+      })
     for (const u of army.slice(0, 20)) b.train(u, 'archer')
+    const stayOnBank = (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        tick()
+        assert(army.every((u) => u.hp && (MID.x - u.x) * toward >= BANK))
+      }
+    }
     for (const order of ['hold', 'follow'] as const) {
       input({ order }, side)
-      tick(375)
-      assert(army.every((u) => !u.hp || dist2(u, h) < (guardRadius(100) + (order === 'hold' ? 0 : 24)) ** 2))
+      stayOnBank(375)
+      assert.equal(h.order, order)
+      assert(army.every((u) => dist2(u, h) < (guardRadius(100) + (order === 'hold' ? 0 : 24)) ** 2))
       input({ pin: true }, side)
-      tick(155)
-      assert(army.every((u) => !u.hp || (MID.x - u.x) * toward >= BANK))
+      stayOnBank(155)
+      assert.equal(b.teams[side].pinned, 20)
     }
   })
 test('a detached healer advances with its own party while the main army holds', () => {
-  const { b, left, hero, input, tick } = field(40)
+  const { b, left, hero, blue, input, tick } = field(40)
   b.creatures = []
+  // Start the column one 15-second march west of the river.
+  const post = { x: MID.x - 15 * MARCH_SPEED, y: southCrossing() }
+  const column = left.filter((u) => u.hp && !u.guard)
+  for (const u of column) {
+    u.x += post.x - hero.x
+    u.y += post.y - hero.y
+  }
+  // Give the captain a remembered attack target before returning to the column.
+  Object.assign(hero, CAMPS[1])
+  b.survey[0].refresh(b, 0)
+  Object.assign(hero, post)
   const s = b.sites[0]
   s.owner = 0
-  b.train(left[2], 'healer')
+  const healer = left[2]
+  b.train(healer, 'healer')
   input({ order: 'hold' })
   input({ dispatch: { ...s, slot: 1, share: 15 } })
   tick(8)
-  assert.equal(left[2].group, 1)
+  assert.equal(healer.group, 1)
+  assert(healer.x < MID.x - BANK)
+  const party = column.filter((u) => u.group === 1)
+  const main = column.filter((u) => !u.group)
+  assert.equal(party.length, 5)
+  assert.equal(main.length, 25)
+  assert.equal(blue.squads[0]?.mission, 'guard')
   input({ dispatch: { ...CAMPS[1], slot: 1, op: 'retarget' } })
   tick(870)
-  assert(left[2].x > 1420)
+  assert.equal(blue.squads[0]?.mission, 'attack')
+  assert(healer.x > MID.x - 2 * BANK)
   tick(390)
   assert.equal(hero.order, 'hold')
-  assert(left[2].x > MID.x + BANK)
+  assert.deepEqual(hero.post, post)
+  assert(party.every((u) => u.hp && u.group === 1 && u.x > MID.x + BANK))
+  assert(main.every((u) => u.hp && !u.group && dist2(u, post) < guardRadius(40) ** 2))
+  const ally = party.find((u) => u !== healer && dist2(u, healer) < TYPES.healer.reach ** 2)
+  assert(ally)
+  b.fight.hurt(ally, 18, { x: ally.x + 25, y: ally.y })
+  const wounded = ally.hp
+  tick(18)
+  assert.equal(ally.hp, wounded + TYPES.healer.damage)
+  assert.equal(ally.tendedAt, healer.actionAt)
 })

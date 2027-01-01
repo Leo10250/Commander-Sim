@@ -33,6 +33,12 @@ export const AT_HOME = -1
 // Only a ruler can commission works there or at the future capital.
 export const canBuild = (v: BasinView, s: Side) => s !== 0 || v.journey?.founded !== false
 
+// Independent rulers recruit against their own town roster. The AI and
+// a shared human kingdom still draw from the camp and its reserve pool.
+export function townRecruitment(v: BasinView, s: Side) {
+  return s === 0 && !!(v.journey?.realms || ('realms' in v && v.realms))
+}
+
 // Live orders and the two projected construction menus must agree even
 // though both human rulers use the blue side of the battlefield.
 export function foreignPlot(v: BasinView, s: Side, site: number, slot?: number) {
@@ -479,7 +485,8 @@ export function choices(view: BasinView, s: Side, editing=true, replace=editing?
     }
     if (!home && !town(site)) continue
     const center = home ? CAMPS[s] : site
-    if (!home && (keyVillage(site)||site.name==='outpost') && team.rally !== i) here('rally', center, i)
+    if (!home && (keyVillage(site) || site.name === 'outpost') && team.rally !== i && !townRecruitment(view,s))
+      here('rally', center, i)
     const used = structuresAt(view,s,i)
     const before = replace>=0 && editable(view,s,replace) ? view.buildings[replace] : undefined
     const changing = before?.site===i

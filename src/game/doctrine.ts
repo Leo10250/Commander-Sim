@@ -99,13 +99,17 @@ export function census(f: Frame, s: Side) {
   const v = f.basin!,
     team = v.teams[s],
     hero = f.heroes[s]
+  // Separate kingdoms share the binary roster, but each frame names
+  // the living slots of the company controlled by its recipient.
+  const company = s === 0 && v.journey?.realms ? v.journey.company : undefined
   const counts = new Map<Kind, number>()
   let total = 0,
     armed = 0,
     branch = 0,
     unavailable = 0,
     veterans = 0
-  for (let i = 0; i < f.armies[s].length; i++) {
+  for (let n = 0; n < (company?.length ?? f.armies[s].length); n++) {
+    const i = company ? company[n] : n
     const u = f.armies[s][i],
       controlled = hero.slot === i && hero.hp > 0
     if ((!u.hp && !controlled) || !u.kind || protectedSlot(team, i) || TYPES[u.kind].major) continue
@@ -232,16 +236,18 @@ export function graduate(b: Basin, s: Side, candidates: Infantry[], onChoice = f
   const t = b.teams[s],
     h = b.game.heroes[s],
     existing = new Map<Kind, number>()
-  const tech = b.tech[s]
+  const tech = b.tech[s], realms = s ? undefined : b.realms
   let total = 0,
     armed = 0
-  for (const u of b.units(s))
+  for (const u of b.units(s)) {
+    if (realms && !realms.mine(u)) continue
     if ((!t.legend || u.kind !== LEGEND_TROOP[t.legend.id]) &&
         (u.hp || (h.slot === u.slot && h.hp)) && !protectedSlot(t, u.slot) && !TYPES[u.kind].major) {
       existing.set(u.kind, (existing.get(u.kind) ?? 0) + 1)
       total++
       if (generation(u.kind)) armed++
     }
+  }
   // Avoid changing the last field soldier's body simply to hit a percentage.
   if (total < 3) return
   const plan = doctrine(t, tech, total, b.has(s, 'training'))
@@ -249,8 +255,8 @@ export function graduate(b: Basin, s: Side, candidates: Infantry[], onChoice = f
   // second ram. Convert available infantry, never conjure extra soldiers.
   const fieldRams = b.game.growth && t.era >= 1 && total >= 8
   if (fieldRams) {
-    const town = b.sites.some(site => site.owner === s && !site.contested && settlementRank(site) >= 2 &&
-      activity(site.evacuation, b.game.tick) === 'productive')
+    const town = b.sites.some((site, i) => site.owner === s && !site.contested && settlementRank(site) >= 2 &&
+      (!realms || realms.siteOwner(i) === b.game.seatId) && activity(site.evacuation, b.game.tick) === 'productive')
     const needed = (town ? 2 : 1) - (plan.get('ram') ?? 0)
     let spare = total - [...plan.values()].reduce((sum, n) => sum + n, 0)
     for (let i = 0; i < needed; i++) {

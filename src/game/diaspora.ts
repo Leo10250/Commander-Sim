@@ -40,6 +40,7 @@ export type DiasporaView={
   last?:{what:'arrived'|'trained'|'mastered'|'called'|'discovered'|'ember'|'full'|'revived'|'chorus'|'march'|'rally';at:number;town:number;kind?:Hybrid;name?:string}
   armored?:number; discovered:boolean; chorus?:number; united?:number; links:number; nearby?:number
 }
+type HornResponse=Pick<DiasporaView,'links'|'chorus'|'united'|'last'>
 const point=(p:Vec,a:number,d:number)=>({x:p.x+Math.cos(a)*d,y:p.y+Math.sin(a)*d})
 const copy=({x,y}:Vec)=>({x,y})
 const safe=(b:Basin,t:FrontierTown)=>!t.danger && !b.journey!.unliving.occupied(t)
@@ -50,6 +51,8 @@ export class Diaspora {
   private engineeringAt?:number
   private roster=new WeakMap<Infantry,Kin>()
   private posts=new Map<number,Kin>()
+  private responses?:Partial<Record<Side,HornResponse>>
+  private nearbyKinds?:Set<Hybrid>
   constructor(private b:Basin){this.sorties=new Sorties(b,this)}
   private get towns(){return this.b.frontier!.towns}
   private get now(){return this.b.game.tick}
@@ -489,19 +492,42 @@ export class Diaspora {
       this.note('called',t.id,q.unit)
     }else changed('cooldown')
   }
-  private company(){
-    return this.view.members.filter(k=>{
-      if(k.side!==0)return false
-      const u=this.body(k)
-      return u && 'formation' in u&&(!this.b.game.partner||u.captain===this.b.game.seatId)&&
-        !u.captive&&!u.duty&&!u.recovering&&dist2(u,this.hero)<450**2
-    })
+  private canAnswer(k:Kin){
+    if(k.side!==0)return false
+    const u=this.body(k)
+    return u && 'formation' in u&&(!this.b.game.partner||u.captain===this.b.game.seatId)&&
+      !u.captive&&!u.duty&&!u.recovering&&dist2(u,this.hero)<450**2
+  }
+  private nearby(kinds=new Set<Hybrid>()){
+    kinds.clear()
+    for(const k of this.view.members)if(this.canAnswer(k))kinds.add(k.kind)
+    return kinds.size
+  }
+  snapshot():DiasporaView{
+    const v=this.view,game=this.b.game
+    if(!game.partner)return v
+    // Both screens draw all troops and salvos. Only the viewing captain's
+    // company can answer their horn, including in a shared kingdom.
+    const own=this.responses?.[game.seatId]
+    const nearby=this.nearby(this.nearbyKinds??=new Set<Hybrid>())
+    return {...v,nearby,links:own?.links??0,chorus:own?.chorus,united:own?.united,
+      last:v.last?.what==='chorus'?own?.last:v.last}
   }
   horn(){
-    const pack=this.company()
+    const pack=this.view.members.filter(k=>this.canAnswer(k))
     if(!pack.length&&!this.view.armored)return
     this.sorties.horn(pack)
     if(this.view.links>1)this.note('chorus',pack[0].town)
+    const game=this.b.game
+    if(game.partner){
+      this.responses??={}
+      const own:HornResponse=this.responses[game.seatId]??={links:0}
+      const {links,chorus,united,last}=this.view
+      own.links=links
+      if(links)own.chorus=chorus
+      if(links>1)own.last=last
+      if(links>=4)own.united=united
+    }
   }
   private inherit(){
     const j=this.j
@@ -588,7 +614,7 @@ export class Diaspora {
       else fight()
       return true
     })
-    v.nearby=new Set(this.company().map(k=>k.kind)).size
+    if(!this.b.game.partner)v.nearby=this.nearby()
   }
 
   trial(id:ArmyTrial){

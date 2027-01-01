@@ -4,6 +4,7 @@ import { worldTarget } from './targetMarks'
 import { BANNER_RADIUS } from '../game/kingdom'
 import type { WarMotion } from './warArt'
 import { awaken, recovery, artifactCast } from './ancient'
+import { rescuedBy } from '../game/expedition'
 import { expeditionWork } from './recoveryArt'
 import { settlementText } from './kingdom'
 import { deck, practiceTower, siegeArt } from './siegeArt'
@@ -29,7 +30,7 @@ import {leaving,landingPost} from '../game/ferry'
 import { ERAS, TYPES, type BasinView, type Mob, type Owner, type Zone } from '../game/content'
 import { EnemyRanks, enemyHealth } from './enemyHealth'
 import { CAMPS, MID, SIDES, TILT, foe, homeSign, clamp, dist2, type Fighter, type Frame, type Side, type Vec } from '../game/model'
-import { armedPost, canBuild, roadFind, producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel } from '../game/map'
+import { armedPost, canBuild, roadFind, producer, serviceAction, buildingRadius, shotRange, wallOffsets, PIERS, BANK, CROSSINGS, FROST, SITE_RADIUS, choices, keyVillage, techLevel, townRecruitment } from '../game/map'
 import { detail, t, type Word } from '../i18n'
 import { colors, lights, type Brush } from './art'
 import { buildingAt, join, say, siteName, thresholdText } from './insight'
@@ -59,7 +60,7 @@ function unclaimedRelic(v: BasinView, s: Side, p: BasinView['sites'][number]) {
 // Leads are public. The family changes a ruin's clue, never its reward.
 export function lead(v: BasinView, s: Side, i: number) {
   const p = v.sites[i]
-  if (p.rescue) return p.rescue.side === s ? say('Family home', '家人已安家') : say('Family rescued', '家人已获救')
+  if (p.rescue) return rescuedBy(v, s, p.rescue) ? say('Family home', '家人已安家') : say('Family rescued', '家人已获救')
   if (p.spent) return say('Already claimed', '已领取')
   if (unclaimedRelic(v, s, p)) return say('Claim to discover a relic', '占领后发现奇珍')
   if (p.name === 'ruins') {
@@ -409,7 +410,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       const market = v.teams[me].household === 'market'
       const compact = scale < .9
       const riders = compact || market ? 0 :
-        v.sites.reduce((n, p) => n + (p.rescue?.side === me ? p.rescue.riders.length : 0), 0)
+        v.sites.reduce((n, p) => n + (p.rescue && rescuedBy(v, me, p.rescue) ? p.rescue.riders.length : 0), 0)
       const label = market ? (compact ? say('Market', '集市') : say('Village market', '村庄集市')) :
         join(say('Family home','新居'), riders > 0 && (riders + say(' trained riders',' 人转为骑兵')))
       const below = (h.y - porch.y) * TILT
@@ -507,7 +508,7 @@ export function fieldDetails(g: Brush, f: Frame, me: Side, scale: number, now: n
       continue
     }
     const title =
-      (p.owner === me && v.teams[me].rally === i ? '◆ ' : '') +
+      (p.owner === me && v.teams[me].rally === i && !townRecruitment(v,me) ? '◆ ' : '') +
       name + (town && owned ? ' · ' + settlementText(p) : '') +
       (p.progress ? ' · ' + Math.ceil(p.progress * 100) + '%' : '')
     if(!nearAsset(p)&&(!fighting || dist2(h,p)>238**2)) text(p,dy,title,color,15)

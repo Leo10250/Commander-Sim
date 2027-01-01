@@ -5,6 +5,7 @@ import { TILT, clamp, dist2, type Frame, type Side } from '../game/model'
 import { visibility } from '../game/vision'
 import { peopleAtlas, teamPose, wagonScale, type Job } from './frontierPeople'
 import { journeyAtlas } from './journeyArt'
+import { hasRuinedFort } from './frontierText'
 import { gait } from './fieldPose'
 import { drawSteward } from './stewardArt'
 import { drawDistrict, drawRelief } from './memoryArt'
@@ -326,22 +327,24 @@ export class FrontierLife extends Container {
       if (visible(x, y, 310 * z) && visibility(f, me, t) === 2)
         residents(t, clock * .06, x, y, z, quiet, a, this.draw)
     }
-    if (journey && art) {
+    const fort = journey && hasRuinedFort(journey)
+    if (journey && art && (fort || (journey.founded && !quiet && f.tick - journey.foundedAt < 104))) {
       const age = f.tick - journey.foundedAt
       const sites = [journey.home]
-      if (journey.founded && world.towns[journey.town]) sites.push(world.towns[journey.town])
+      const capital = world.towns[journey.seat]
+      if (journey.founded && capital && dist2(capital, journey.home) > 1) sites.push(capital)
       for (const site of sites) {
         const x = ox + site.x * z, y = oy + site.y * TILT * z, light = visibility(f, me, site)
         if (!light || !visible(x, y, 200 * z)) continue
-        if (!journey.founded) this.draw(art.gate, x, y, z * 1.58)
+        if (fort) this.draw(art.gate, x, y, z * 1.58)
         if (quiet || light !== 2) continue
-        if (!journey.founded) {
+        if (fort) {
           for (let i = 0; i < 6; i++) {
             const phase = (f.tick / 154 + i * .37) % 1
             this.draw(art.glint, x + Math.sin(i * 5 + phase) * 53 * z,
               y + (13 - 104 * phase) * z, z, Math.sin(phase * Math.PI))
           }
-        } else if (age < 104) {
+        } else {
           for (let i = 0; i < 42; i++) {
             const phase = unit((age - i % 7 * 4) / 76)
             const side = Math.sin(i * 2.4)

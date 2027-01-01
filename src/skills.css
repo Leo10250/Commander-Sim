@@ -150,10 +150,10 @@
   box-shadow:none;
 }
 @media (max-width:1151px),(max-height:719px) {
-  /* The normal F prompt is hidden under I. Give its reserved height back
-     to the review without moving the order strip or the guidebook. */
+  /* The I card replaces the F prompt. Leave the full order strip visible
+     when a live camp alarm adds the recall and reinforcement buttons. */
   #app #hud.basin-hud .development:has(#skill-info[data-pinned]:not([hidden])) {
-    max-height:calc(100dvh - var(--compact-floor) - 2 * var(--gap));
+    max-height:calc(100% - max(var(--compact-floor), var(--orders-clearance, 0px)) - 2 * var(--gap));
   }
   #app #hud .development:has(#skill-info[data-picker]) .era-panel {display:none}
   #skill-info .bash-picker {gap:3px}

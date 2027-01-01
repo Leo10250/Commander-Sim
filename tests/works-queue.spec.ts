@@ -11,20 +11,26 @@ function damagedStart(battle: Battle) {
   for (const s of [0, 1] as const) {
     const team = b.teams[s]
     battle.army.command(battle.heroes[s], 'hold', battle.tick)
-    if (team.maintenance.auto)
-      b.land.request(s, { site: -1, action: 'repairOff', slot: -1, raised: 0, serial: 0 })
+    for (const action of ['repairOff', 'upgradeOff'] as const)
+      b.land.request(s, { site: -1, action, slot: -1, raised: 0, serial: 0 })
     b.sites[s].owner = s
     b.sites[4 + s].owner = s
     Object.assign(team, { era: 1, points: 110 })
-    const tower = b.land.add(s, s, 'tower', b.sites[s], true)
-    const barracks = b.land.add(s, -1, 'barracks', { x: s ? 3170 : 150, y: 1250 }, true)
-    const range = b.land.add(s, 4 + s, 'range', b.sites[4 + s], true)
+    // Let the host choose legal plots on this map, then start with the work complete.
+    const built = (site: number, action: 'tower' | 'barracks' | 'training') => {
+      b.land.request(s, { site, action, slot: -1, raised: 0, serial: 0 })
+      const post = b.buildings.find((p) => p.owner === s && p.site === site && p.kind === action)!
+      b.land.releaseSoldier(b.units(s)[post.worker])
+      post.progress = 1
+      post.hp = post.max
+      return post
+    }
+    const tower = built(s, 'tower')
+    const barracks = built(-1, 'barracks')
+    const training = built(4 + s, 'training')
     b.land.hit(tower, 170, s ? 0 : 1)
     b.land.hit(barracks, 9999, s ? 0 : 1)
-    b.land.hit(range, 180, s ? 0 : 1)
-    for (const [index, at] of [tower, barracks, range].entries()) {
-      Object.assign(b.units(s)[index], { x: at.x + 8, y: at.y + 12 })
-    }
+    b.land.hit(training, 180, s ? 0 : 1)
   }
 }
 
@@ -79,14 +85,20 @@ test('a repair pass is acknowledged once, survives rejoin and cancels only the w
   const { h, g } = await pair(browser, 100)
   await observe(h)
   await holdOrder(h, 'sweep')
-  await fixture(h, `(${damagedStart.toString()})(battle)`)
+  // Each camp, its village and its outpost are on the same bank in this world.
+  await fixture(h, `(${damagedStart.toString()})(battle)`, 351)
   await fight(h, g)
   const both = (fn: (p: Page) => Promise<unknown>) => Promise.all([fn(h), fn(g)])
   const all = (key: string) => both((p) => button(p, key).click())
   await both(async (p) => {
     await p.keyboard.press('b')
+    await expect(button(p, 'site/-1')).toHaveAttribute('aria-pressed', 'true')
+    await button(p, 'all').click()
     await expect(button(p, 'all')).toHaveAttribute('aria-pressed', 'true')
+    await expect(button(p, 'repairOn')).toHaveAttribute('aria-pressed', 'false')
+    await expect(button(p, 'upgradeOn')).toHaveAttribute('aria-pressed', 'false')
     await expect(button(p, 'sweep')).toContainText('3')
+    await expect(count(p)).toContainText(/0 (waiting|等候)/)
   })
 
   await h.keyboard.press('Tab')
@@ -98,7 +110,7 @@ test('a repair pass is acknowledged once, survives rejoin and cancels only the w
   await expect(button(g, 'sweep')).toBeDisabled()
   await g.keyboard.press('Enter')
   await releaseRetry(h)
-  await both((p) => expect(count(p)).toContainText('3'))
+  await both((p) => expect(count(p)).toContainText(/3 (waiting|等候)/))
   await all('queue')
   await all('pauseWork')
   await both((p) => expect(button(p, 'resumeWork')).toBeEnabled())
@@ -116,6 +128,7 @@ test('a repair pass is acknowledged once, survives rejoin and cancels only the w
   await both(async (p) => {
     await p.keyboard.press('b')
     await expect(count(p)).toContainText(/3 (paused|暂停)/)
+    await button(p, 'all').click()
     await p
       .locator('.work-rows button')
       .filter({ hasText: /Watchtower|瞭望塔/ })
@@ -131,6 +144,7 @@ test('a repair pass is acknowledged once, survives rejoin and cancels only the w
     expect(p.worker).toBeGreaterThanOrEqual(0)
     expect(p.hp).toBe(p.max - 170)
   }
+  await both((p) => expect(count(p)).toContainText(/1 (active|施工).*2 (waiting|等候)/))
   await shot(h, 'ce-works-pass-en')
   await all('queue')
   await all('cancelWork')
@@ -141,7 +155,7 @@ test('a repair pass is acknowledged once, survives rejoin and cancels only the w
     const posts = result.buildings.filter((p) => p.owner === side)
     expect(posts.some((p) => p.kind === 'tower' && p.hp === p.max)).toBe(true)
     expect(posts.some((p) => p.kind === 'barracks' && p.hp === 0 && p.worker < 0)).toBe(true)
-    expect(posts.some((p) => p.kind === 'range' && p.hp === p.max - 180 && p.worker < 0)).toBe(true)
+    expect(posts.some((p) => p.kind === 'training' && p.hp === p.max - 180 && p.worker < 0)).toBe(true)
   }
   await both((p) => p.close())
 })
@@ -156,7 +170,7 @@ function afterAttack(battle: Battle) {
   }
 }
 
-test('safe upgrades need consent, honor pause and cancellation, and finish only the current tier after switch-off', async ({
+test('safe upgrades require confirmation to re-enable, honor pause and cancellation, and finish only the current tier after switch-off', async ({
   browser,
 }) => {
   const { h, g } = await pair(browser, 100, true)
@@ -174,7 +188,11 @@ test('safe upgrades need consent, honor pause and cancellation, and finish only 
       await p.keyboard.press('b')
     })
     await switchIs('repairOff', true)
+    await switchIs('upgradeOff', true)
+    await both((p) => expect(count(p)).toContainText(/1 (waiting|等候)/))
+    await all('upgradeOff')
     await switchIs('upgradeOn', false)
+    await both((p) => expect(count(p)).toContainText(/0 (waiting|等候)/))
     await all('queue')
     await all('pauseWork')
     await both((p) => expect(button(p, 'resumeWork')).toBeEnabled())

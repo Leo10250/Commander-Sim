@@ -39,6 +39,63 @@
 #reward-ticker b {font-weight:900;font-size:1.16em;white-space:nowrap}
 #reward-ticker .gain {color:#8af4c7}
 #reward-ticker .loss {color:#ffac9d}
+/* A camp battle can stack survey, edit and interaction buttons above the
+   hotbar. The measured scoreboard edge already includes the top safe area. */
+#hud.basin-hud:not(.campaign,.commanding,.constructing,.studying,.reading-now,
+  :has(:where(#skill-info,#supply-info,#lineage):not([hidden]))):has(.interactions > :not([hidden])) + #reward-ticker {
+  top:var(--reward-top,calc(max(var(--score-bottom, 0px),var(--safe-t)) + 8px));
+  bottom:var(--reward-bottom, auto);
+}
+@media(pointer:fine) and (min-height:661px) {
+  /* The two-line takeover message occupies the space below the scoreboard.
+     Reserve the survey row above the hotbar while it is visible. */
+  #fall-notice:not([hidden]) ~ #hud.basin-hud:not(.campaign):has(#survey:not([hidden])) + #reward-ticker {
+    --reward-top:auto;
+    --reward-bottom:calc(var(--fighter-top,140px) + max(96px,8vw));
+  }
+}
+@media(pointer:coarse) and (max-width:739px) and (orientation:portrait) {
+  #hud.basin-hud:not(.campaign) + #reward-ticker {
+    --reward-top:max(calc(var(--score-bottom,0px) + 8px),calc(var(--safe-t) + 142px));
+  }
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-height:650px) {
+  #hud.basin-hud:not(.campaign):has(.interactions > :not([hidden])) + #reward-ticker {
+    --reward-top:auto;
+    --reward-bottom:calc(var(--fighter-top,120px) + var(--orders-height,108px) + 16px);
+    left:calc(var(--safe-l) + 116px);right:calc(var(--safe-r) + 6px)
+  }
+}
+@media(min-width:740px) and (max-height:540px) {
+  /* The compact layout docks building controls along the left edge. */
+  #app #hud.basin-hud:not(.campaign,:has(#lineage:not([hidden]))) + #reward-ticker {
+    top:calc(max(var(--score-bottom, 0px),var(--safe-t)) + 8px);
+    left:calc(var(--safe-l) + min(330px,37vw) + 12px);
+  }
+}
+@media(pointer:coarse) and (max-width:739px) and (max-height:540px) and (orientation:landscape) {
+  #hud.basin-hud:not(.campaign) + #reward-ticker {
+    --reward-top:calc(var(--score-bottom,0px) + 4px);
+    left:calc(var(--safe-l) + 184px);
+  }
+  #hud.basin-hud:not(.campaign) + #reward-ticker > div {padding:2px 6px;font-size:12px}
+  /* In landscape the office takes the left side. Use the free column below the clock. */
+  #app #hud.basin-hud.constructing:not(.campaign) + #reward-ticker {
+    left:calc(var(--safe-l) + var(--office-width,320px) + 12px);
+    right:calc(var(--safe-r) + 6px);top:calc(var(--safe-t) + 56px);
+  }
+}
+@media(pointer:coarse) and (max-width:739px) and (max-height:650px) {
+  #hud.basin-hud:not(.campaign) + #reward-ticker {
+    container:rewards / inline-size;grid-template-columns:minmax(0,1fr)
+  }
+}
+@container rewards (max-width:270px) {
+  #app #reward-ticker > div {
+    flex-direction:column;gap:0;padding:1px 6px;font-size:12px
+  }
+  #app #reward-ticker div > span {border:0;padding:0}
+}
 #app:has(:is(#road-use,.pass-use):not([hidden])) #reward-ticker {bottom:calc(var(--fighter-top, 140px) + 86px)}
 #app:has(#hud.adventuring #road-use:not([hidden])) #reward-ticker {
   bottom:calc(var(--action-floor) + var(--road-use-height,64px) + 8px)

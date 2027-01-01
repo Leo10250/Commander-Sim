@@ -8,6 +8,12 @@ import { playerColor, siteSeat, townSeat } from './playerColors'
 
 export const ceremonyTicks=215
 
+// A separate ruler's home follows the first pledged town before coronation.
+// The starting ruin is still a distinct landmark in solo and shared games.
+export function hasRuinedFort(j: JourneyView) {
+  return !j.founded && (!j.realms || j.seat < 0)
+}
+
 // The council always meets at the seat of the realm. Journey.town only
 // identifies a square where the adventurer can interact right now.
 export function councilTown(v?: BasinView) {

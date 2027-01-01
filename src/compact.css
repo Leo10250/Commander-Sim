@@ -68,6 +68,10 @@
   #app #hud.basin-hud:is(.constructing, .studying, .reading-now, :has(.choosing, #skill-info:not([hidden]), #supply-info:not([hidden]))) {
     --left: var(--compact-panel);
   }
+  /* The home guard can add a row above the combat controls. */
+  #app #hud.basin-hud:not(.campaign) {
+    --strip: max(var(--compact-floor), var(--orders-clearance, calc(var(--orders-height, 0px) + 2 * var(--gap))));
+  }
   #app #hud.basin-hud .score-stack {
     left: calc(var(--left) + var(--gap) * 2);
     right: calc(var(--world) + 46px + var(--gap) * 2);
@@ -81,6 +85,10 @@
     gap: 6px;
   }
   #app #hud .score-stack :is(#advance, .announcements) { max-width: 100% }
+  #app #hud.basin-hud:not(.campaign):has(.interactions [data-act=edit]:not([hidden])) #advance {
+    margin-left: calc(var(--compact-panel) - var(--left));
+    max-width: calc(100% - var(--compact-panel) + var(--left));
+  }
   #app #hud .score-stack:not(:has(#advance:not([hidden]), .announcements > :not([hidden]))) .mission { display: flex }
   #app #hud .team { gap: 2px }
   #app #hud .team .side-row { font-size: 1em; gap: 2px }
@@ -108,7 +116,7 @@
     top: var(--gap);
     width: var(--left);
     gap: 4px;
-    max-height: calc(100dvh - var(--compact-floor) - 2 * var(--gap) - var(--dock, 0px));
+    max-height: calc(100% - var(--strip) - 2 * var(--gap) - var(--dock, 0px));
   }
   #app #hud .era-panel { padding: 6px 8px; gap: 3px }
   #app #hud .era-title { font-size: 1.08em }
@@ -154,7 +162,7 @@
   #app #hud.basin-hud #tactical,
   #app #hud.basin-hud .interactions:not(.choosing):has(:is(.context, [data-act=edit]):not([hidden])) {
     left: var(--gap);
-    bottom: var(--compact-floor);
+    bottom: var(--strip);
     width: var(--compact-panel);
     translate: none;
     max-height: var(--dock);

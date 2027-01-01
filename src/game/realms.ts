@@ -158,6 +158,7 @@ export class Realms {
     return rosterLimit(era, muster, true)
   }
   population() { return this.b.units(0).reduce((n,u) => n + Number(this.mine(u) && u.hp > 0), 0) }
+  get issued() { return this.intake().issued }
   get canRecruit() { return !!this.intake().u }
   private intake() {
     const b = this.b, roster = b.units(0), m = b.teams[0].muster!

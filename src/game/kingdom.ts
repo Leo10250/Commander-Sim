@@ -124,6 +124,8 @@ export class Kingdom {
     if (!ring) return
     const walls = b.buildings.filter(p => p.owner === s && p.site === site && !p.vacant && p.span !== undefined)
     if (!walls.length) {
+      // A surrendered circuit retains its safety clock even after occupation.
+      if (!b.land.safety.place(s, site, 'gate')) return
       b.land.add(s, site, 'gate', ring.edges[0], true)
       b.teams[s].completion = { kind:'gate', site, span:0, at:b.game.tick, repair:false }
       return

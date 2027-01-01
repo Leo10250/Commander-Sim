@@ -60,6 +60,7 @@ import {
   captureNeeded,
   choices,
   foreignPlot,
+  townRecruitment,
   wallOffsets,
   structuresAt,
   plotLimit,
@@ -206,6 +207,11 @@ export class Construction {
       ...(offer ? { offer } : {}),
     })
   }
+  private notifyOwner(p: Structure, note: 'lost' | 'disabled') {
+    if (p.owner || !this.b.realms) return this.b.say(p.owner, note, p.kind)
+    const captain = this.b.realms.buildingOwner(p)
+    if (captain !== undefined) this.b.game.asCaptain(captain, () => this.b.say(0, note, p.kind))
+  }
   hit(b: Structure, power: number, attacker: Owner, from?: Vec, rival = enemyKingdom(this.b, from)) {
     if (!b.hp || (attacker === b.owner && !rivalBuilding(this.b, b, rival))) return
     const side = b.owner
@@ -262,7 +268,7 @@ export class Construction {
       }
     }
     if (producing) this.b.disruption.open(b, attacker, from, squad)
-    else if (attacker !== -1 && b.down > 0 && b.progress === 1 && producer(b.kind)) this.b.disruption.razed(b)
+    else if (attacker !== -1 && b.down > 0 && b.progress === 1 && producer(b.kind)) this.b.disruption.razed(b, attacker)
     const complete = b.progress === 1 && b.down <= 0
     b.down = Math.max(9, b.down)
     b.upgrade = null
@@ -278,7 +284,7 @@ export class Construction {
         this.drop('salvage', b)
       }
     }
-    this.b.say(side, 'lost', b.kind)
+    this.notifyOwner(b, 'lost')
   }
   disable(b: Structure, seconds: number, from?: Vec) {
     if (seconds > 0 && online(b)) this.b.disruption.open(b, -1, from)
@@ -287,7 +293,7 @@ export class Construction {
     if (b.upgrade) this.suspend(b)
     this.b.recovery.close(b)
     b.down = Math.max(b.down, seconds)
-    this.b.say(b.owner, 'disabled', b.kind)
+    this.notifyOwner(b, 'disabled')
   }
   releaseSoldier(u: Infantry) {
     const p = u.duty as Structure | Loot | undefined
@@ -716,6 +722,7 @@ export class Construction {
       i = p.target
     const action = p.action
     if (action === 'rally') {
+      if (townRecruitment(b,s)) return b.say(s, 'choiceLocked')
       t.rally = i
       b.say(s, 'raised')
       return
@@ -821,7 +828,7 @@ export class Construction {
     site.raising = -1
     t.captures++
     if (town(site)) b.award(s, 'capture', i)
-    if (keyVillage(site) || (site.name === 'outpost' && t.rally < 0)) t.rally = i
+    if (!townRecruitment(b,s) && (keyVillage(site) || (site.name === 'outpost' && t.rally < 0))) t.rally = i
     const former = b.teams[foe(s)]
     if (former.rally === i) former.rally = -1
     // Occupying a forward outpost restores a light garrison on the river
@@ -909,7 +916,8 @@ export class Construction {
         t.research.blood = t.research.until = 0
       }
       if (site.name === 'wagon' || site.name === 'smithy') b.expeditions.convert(i, s)
-      b.earn(b.game.nearestHero(s,site), 3, site.name === 'wagon' ? 'wagon' : 'discovery')
+      const recipient = !s && b.realms ? b.game.heroes[0] : b.game.nearestHero(s, site)
+      b.earn(recipient, 3, site.name === 'wagon' ? 'wagon' : 'discovery')
     }
     siteChangedHands(b, i, s)
     b.say(s, 'siteReward')

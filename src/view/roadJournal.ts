@@ -17,7 +17,7 @@ import { bridgeAction, crossingHint } from './crossingFX'
 import { BANK } from '../game/atlas'
 import { councilHint, road, distance } from './trails'
 import { visibility } from '../game/vision'
-import { realmName, townName } from './frontierText'
+import { hasRuinedFort, realmName, townName } from './frontierText'
 import { say } from './insight'
 import { pennant } from './standards'
 import { legionNews } from './legionBook'
@@ -120,18 +120,18 @@ function urgent(f:Frame){
 function journal(f:Frame, trail?:string[],story?:string[],post?:string[]){
   const v=f.basin!, j=v.journey!, {towns,escape,news}=v.frontier!
   const q=j.discoveries.includes('drum')?v.frontier!.horde:undefined
-  const seat=towns[j.town], name=seat?townName(seat):say('the old fort','旧要塞')
+  const current=towns[j.town], capital=towns[j.seat]
   const {dragon:d,regalia:r}=j
   if(post)return post
   const kingdom=kingdomHint(f)
   if(kingdom)return kingdom
   if(j.founded && f.tick-j.foundedAt<270 && !j.wealth?.trial&&(!j.heart?.trial||j.heart.coronation))
-    return [realmName(j),name+say(' crowns you sovereign','拥戴你为君主')]
+    return [realmName(j),capital ? townName(capital)+say(' crowns you sovereign','拥戴你为君主') : say('The people crown you sovereign','子民拥戴你为君主')]
   if(!j.founded && !f.heroes[0].hp)
     return [say('Wounded','受伤'),say('Recovering on the road…','正在路边休养…')]
   const oath=assemblyHint(f)
   if(oath)return oath
-  if(j.ready&&j.seat!==j.town)return [name,j.seat<0?say('F   Become lord of this town','F   成为当地领主'):say('F   Accept their pledge','F   接受效忠')]
+  if(j.ready&&current&&j.seat!==j.town)return [townName(current),j.seat<0?say('F   Become lord of this town','F   成为当地领主'):say('F   Accept their pledge','F   接受效忠')]
   const council=councilHint(f)
   if(council && dist2(f.heroes[0],towns[j.seat])<=360**2)return [townName(towns[j.seat]),council]
   if(story)return story
@@ -471,7 +471,7 @@ export function roadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
       wolfNames(f,name)
       heartNames(f,reduced,name)
     }
-    if(!j.founded && visibility(f,0,j.home))name(j.home,say('Ruined fort','旧要塞'),'#a2eaff',92)
+    if(hasRuinedFort(j) && visibility(f,0,j.home))name(j.home,say('Ruined fort','旧要塞'),'#a2eaff',92)
     for(const w of t.wagons)if(w.escort && visibility(f,0,w)===2){
       const e=w.escort
       if(e.saved || e.lost)continue

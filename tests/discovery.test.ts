@@ -66,7 +66,7 @@ for (const s of SIDES) {
       tick(2)
       assert.equal(item.owner, -1)
       assert.equal(b.teams[enemy].research.loaded, null)
-      const points = team.points
+      const points = b.teams.map((t) => t.points)
       use()
       use()
       tick(3)
@@ -81,14 +81,22 @@ for (const s of SIDES) {
       )
       assert.equal(offers(b, s, game.tick).length, 0)
       const index = item.worker
+      assert.equal(targets[index].duty, item)
+      assert.equal(targets.filter(u => u.duty === item).length, 1)
       tick(60 * 10)
       const r = unpack(pack(game)).basin!.teams[s].research
       assert(!b.loot.includes(item))
+      assert(!targets[index].duty)
+      assert.equal(targets.filter(u => u.duty === item).length, 0)
       assert.equal(r.loaded, k)
       assert.equal(r.last, k)
       assert.equal(team.asset, tokens[k])
       assert.equal(team.major, -1)
-      assert.equal(team.points - points, 5)
+      // Both sides earn only the opening era's passive point every 3s.
+      // The encounter and ruins cases each cross three such boundaries.
+      assert.deepEqual(b.teams.map((t, i) => t.points - points[i]), [3, 3])
+      assert.equal(team.era, 0)
+      assert(!b.teams[enemy].research.used)
       assert(!team.primary && !team.path && !team.secondary && !team.phase)
       assert(!team.native)
       assert.equal(game.army.count(hero), 40)
@@ -125,10 +133,8 @@ for (const s of SIDES) {
       assert.equal(more.owner, -1)
       assert.equal(offers(b, s, game.tick).length, 0)
       assert.equal(offers(b, enemy, game.tick).length, 1)
-      assert.equal(
-        choices(b, s).find((p) => p.target === more.id && p.action === item.kind)?.blocked,
-        undefined,
-      )
+      const pickup = choices(b, s).find((p) => p.target === more.id && p.action === item.kind)
+      assert(pickup && !pickup.blocked, 'A spent discovery must still allow ordinary salvage')
     })
 }
 test('a shared kill gives both a fair opportunity and F can interrupt, then recover the item normally', () => {
