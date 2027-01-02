@@ -14,6 +14,7 @@ export const moonTown=art!=='classic'&&art!=='painted'
 export const townWorks=moonTown&&art!=='5a'
 export const townDefense=townWorks&&art!=='5b1'
 export const townNetwork=townDefense&&art!=='5b2'
+export const townForts=townNetwork&&art!=='5b3'
 export const detailedTown=art==='painted'
 const maps:Partial<Record<District,HTMLCanvasElement>>={}
 let loading=false

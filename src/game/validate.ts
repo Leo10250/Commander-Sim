@@ -455,6 +455,7 @@ export function validBasin(v: BasinView, n: number, tick = 72000, growth = false
         number(p.max, 1) &&
         p.hp <= p.max &&
         (p.scar === undefined || p.scar===true) &&
+        (p.districtRepair===undefined || (p.districtRepair===true && p.span!==undefined && p.site>=0)) &&
         (p.clear === undefined || number(p.clear, 0, 12)) &&
         (p.outage === undefined || number(p.outage, 0, 20)) &&
         (p.work === undefined || number(p.work, 0, 1)) &&

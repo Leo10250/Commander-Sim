@@ -11,7 +11,7 @@ export const segmentHP = (gate: boolean, tier: number) =>
 
 // The first edge is the construction gate. Additional green crossings charge
 // no extra slot. The order follows the visible boundary, including its corners.
-type Corner = [number, number, 'gate'?]
+export type Corner = [number, number, 'gate'?]
 export type Section = Vec & {
   a: Vec
   b: Vec
@@ -25,7 +25,7 @@ export type Section = Vec & {
 }
 export type Circuit = { edges: Section[]; center: Vec; site: number; gates: Section[] }
 
-function circuit(site: number, center: Vec, vertices: Corner[], mirror = false): Circuit {
+export function circuit(site: number, center: Vec, vertices: Corner[], mirror = false): Circuit {
   const verts = vertices.map(([x, y]) => ({ x: mirror ? FIELD.width - x : x, y }))
   const edges = verts.map((a, i) => {
     const b = verts[(i + 1) % verts.length],

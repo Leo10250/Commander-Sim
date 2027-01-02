@@ -4,11 +4,13 @@ import {
   type Cargo, type LocalTech, type LocalWork, type NetworkEvent, type NetworkTown, type NetworkTrip, type StarNetwork,
 } from '../game/starNetwork'
 import {networkCamera} from './starNetworkCamera'
+import {townForts} from './starDistrict'
 
 const town=(n:StarNetwork,id:number)=>n.towns.find(t=>t.id===id)!
-const name=(t:NetworkTown)=>({
+export const townName=(t:Pick<NetworkTown,'role'>)=>({
   seat:say('Redwake','赤帆营'),orchard:say('Ashwick','灰木村'),forge:say('Westforge','西炉城'),
 })[t.role]
+const name=townName
 const work=(k:LocalWork)=>({
   garden:say('Moon orchard','月果园'),clinic:say('Wayside clinic','行旅医馆'),
   foundry:say('Steel foundry','炼钢坊'),depot:say('Trade depot','转运仓'),
@@ -30,7 +32,8 @@ const loadName=(p:NetworkTrip)=>p.tech?p.teacher+' · '+method(p.tech):cargo(p.c
 const outcome=(t:NetworkTown,k:LocalTech)=>({
   flow:say('Double local production','本地建材和特产产速翻倍'),
   graft:t.role==='seat'?'+1 '+dew()+' / 20s':'+1 '+cargo('kit')+' / 20s',
-  rivets:t.role==='seat'?say('Repairs cost 1 less (min 1)','每次修复少花 1 建材，最低 1'):say('Local builds cost 1 less','工程少花 1 建材'),
+  rivets:t.role==='seat'?say('Repairs cost 1 less (min 1)','每次修复少花 1 建材，最低 1'):
+    townForts?say('Builds and repairs cost 1 less (min 1)','工程和修复都少花 1 建材，最低 1'):say('Local builds cost 1 less','工程少花 1 建材'),
 })[k]
 
 export function networkEvent(n:StarNetwork,e:NetworkEvent){

@@ -1,0 +1,38 @@
+.ft-head,.ft-maintain {display:grid;grid-template-columns:1.12fr 1fr;gap:14px;align-items:stretch}
+.ft-head .df-choice {margin:0;align-items:stretch}
+#star-hud .ft-head .df-choice button {padding:7px;display:block}
+.ft-head em {color:#ffb68d;font-style:normal}
+#star-hud .ft-warning {text-align:left;display:block;color:var(--st-gold);background:linear-gradient(110deg,#493444,#28283c);border-color:#fbc9974d;padding:8px 14px}
+.ft-body .df-cols {grid-template-columns:1.12fr 1fr}
+#star-hud .ft-body .df-cols section {padding:13px 16px}
+#star-hud .ft-body .df-choice {margin:7px 0}
+#star-hud .ft-body .df-choice button {padding:7px 10px}
+#star-hud .ft-body .ft-test {color:#ffda99;border-color:#edb86c88}
+#star-hud .ft-body .df-line button {font-size:13px;color:#9aefdb;padding:6px 12px}
+.ft-map {padding:22px 25px;margin:10px 0;background:radial-gradient(ellipse at center,#2f4154,#14182a);border-radius:14px}
+.ft-plan {margin:auto;aspect-ratio:1.6;width:min(100%,265px);position:relative}
+#star-hud .ft-plan button {position:absolute;height:27px;padding:0;border:0;border-radius:2px;background:transparent;display:grid;place-items:center}
+#star-hud .ft-plan button:enabled:hover {background:#ffffff14}
+.ft-plan button::before {content:'';position:absolute;inset:8px 2px;border-radius:3px;background:#85b5c8;box-shadow:inset 0 2px 0 #ffffff40}
+.ft-plan button.gate::before {background:#52cdb1}
+.ft-plan button.blueprint::before {background:#404459}
+.ft-plan button.gap::before {background:repeating-linear-gradient(120deg,#ee8677 0 4px,#784950 4px 8px)}
+.ft-plan button.hit::before {background:#fb9a60}
+.ft-plan button[aria-pressed=true]::before,.ft-plan button:hover::before {outline:2px solid #ffda92;outline-offset:2px}
+.ft-plan i {width:11px;height:11px;background:#fff1be;transform:rotate(45deg);border:2px solid #324558}
+.ft-pin {position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:5px;pointer-events:none}
+.ft-pin canvas {width:32%}
+.ft-pin b {font-size:14px}
+.ft-maintain {margin-top:11px}
+.ft-maintain>div {align-content:center}
+.ft-body .ft-maintain .st-switch {margin:0;padding:8px 12px}
+.ft-maintain li {justify-content:space-between}
+.ft-maintain ol {max-height:114px}
+#star-hud .ft-maintain button:enabled {color:#96edd9}
+#star-hud .ft-maintain button:first-child {background:none;border-color:transparent;color:#ffe4ad}
+@media(max-width:735px){
+  .ft-head,.ft-maintain,.ft-body .df-cols {grid-template-columns:1fr;gap:6px}
+  #star-hud .ft-body {padding:7px}
+  #star-hud .ft-head .df-choice button {padding:6px 3px}
+  #star-hud .ft-head .df-choice small {font-size:11px}
+}

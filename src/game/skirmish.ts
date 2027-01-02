@@ -1,6 +1,6 @@
 import { diagnostics } from './diagnosticHooks'
 import { toStreet } from './starStreet'
-import { wallBetween } from './starWalls'
+import { wallBetween, fortBetween } from './starWalls'
 import { serviceDefense } from './merit'
 import { shellFalloff } from './troopCombat'
 import { callTarget, type FocusCall } from './breach'
@@ -149,6 +149,7 @@ export class Skirmish {
   // Hostile attacks use the same completed segments and gate as movement.
   starBlocked(a: Vec, p: Vec) {
     const v = this.b.starAge
+    if(v?.forts)return fortBetween(v.forts,a,p)
     if (!v?.street || !v.works || !v.wallProgress) return false
     return wallBetween(toStreet(v,a), toStreet(v,p), v.wallProgress, v.works.gateHp === 0, v.works.defense?.westHp === 0)
   }

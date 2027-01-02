@@ -3,7 +3,7 @@ import { buildSeconds } from './buildCosts'
 import { dist2, TILT, type Vec } from './model'
 import type { StarAge } from './starAge'
 import { bridge, homes, inside, plot, river, stall } from './streetMap'
-import { barGate, containWalls, wallWaypoint } from './starWalls'
+import { barGate, containWalls, wallWaypoint, containForts, fortWaypoint } from './starWalls'
 
 // The town art is already foreshortened. Translate feet, never roof tops.
 export const streetUnits = 1.9
@@ -87,6 +87,7 @@ function villageObstacle(v:StarAge,p:Vec,goal?:Vec){
 
 // Past the painted district the normal world terrain takes over.
 export function containStreet(v: StarAge, pos: Vec, hostile=false) {
+  if(v.forts)containForts(v.forts,pos,hostile)
   const p = toStreet(v, pos)
   if (!inDistrict(p)) {
     villageObstacle(v,pos)
@@ -96,7 +97,7 @@ export function containStreet(v: StarAge, pos: Vec, hostile=false) {
     if (box !== plot || v.towerAt !== undefined) skirt(p, box)
   }
   if (v.works) for (const site of workSites) if (hasSite(v,site.kind)) skirt(p,site)
-  if (v.wallProgress) {
+  if (!v.forts&&v.wallProgress) {
     containWalls(p,v.wallProgress)
     if (hostile) barGate(p,v.wallProgress,v.works?.gateHp===0,v.works?.defense?.westHp===0)
   }
@@ -143,7 +144,8 @@ export function streetWaypoint(v: StarAge, pos: Vec, goal: Vec): Vec | undefined
     if (entering || Math.abs(to.y - bridge.y) > deck)
       to = { x: bridge.x + (entering ? side : exit) * (bridge.halfLength + 12), y: bridge.y }
   }
-  if (v.wallProgress) to = wallWaypoint(p,to,v.wallProgress)
+  if(v.forts)to=toStreet(v,fortWaypoint(v.forts.towns[0],pos,fromStreet(v,to)))
+  else if (v.wallProgress) to = wallWaypoint(p,to,v.wallProgress)
   for (const box of buildings(v)) {
     if (box === plot && v.towerAt === undefined) continue
     const detour = corner(p, to, box)

@@ -1,6 +1,9 @@
 import { Container, Sprite, Texture } from 'pixi.js'
 import { TILT, type Frame, type Side, type Vec } from '../game/model'
-import { villageSites } from '../game/starStreet'
+import { streetUnits, villageSites } from '../game/starStreet'
+import type { StarAge } from '../game/starAge'
+import { drawFort } from './starWalls'
+import { FortSignals, fortAlert, fortPoint } from './starDefenseArt'
 import { linkRoad } from '../game/kingsRoad'
 import type { NetworkTown } from '../game/starNetwork'
 import { visibility } from '../game/vision'
@@ -79,6 +82,8 @@ function effects(g:Brush,t:NetworkTown,time:number,lesson:number,seat:boolean){
 
 class Hamlet{
   readonly floor=new Sprite()
+  readonly rear=new Container()
+  private signals?:FortSignals
   private land?:Tile
   private course?:Tile
   private fx=canvas(560,410)
@@ -88,7 +93,8 @@ class Hamlet{
     if(old)Texture.from(old.image).destroy(true)
     return {key,image}
   }
-  draw(next:Draw,actors:Sprite[],t:NetworkTown,x:number,y:number,z:number,tick:number,quiet:boolean,royal:boolean){
+  draw(next:Draw,actors:Sprite[],t:NetworkTown,x:number,y:number,z:number,tick:number,quiet:boolean,v:StarAge,giant:number){
+    const royal=v.era===2
     const seat=t.role==='seat',orchard=t.role==='orchard'
     const clock=quiet?0:tick/60
     const tier=royal?3:t.tech.length?2:1
@@ -105,9 +111,9 @@ class Hamlet{
       sp.zIndex=3000+streetDepth(round(y+depth*z),solid)
       return sp
     }
-    const cover=(key:string,art:HTMLCanvasElement,dx:number,dy:number,width:number,soft=true)=>{
+    const cover=(key:string,art:HTMLCanvasElement,dx:number,dy:number,width:number,soft=true,inset=0)=>{
       const height=width*art.height/art.width
-      const behind=behindCover(feet,dx,dy,width*.5,height)
+      const behind=behindCover(feet,dx,dy-inset,width*.5,height-inset)
       if(behind.length){
         let cut=this.cuts.get(key)
         const w=round(width*2),h=round(height*2)
@@ -132,7 +138,7 @@ class Hamlet{
         }
         art=cut.g.canvas
       }
-      put(art,dx,dy,width,1,dy,soft,true)
+      put(art,dx,dy,width,1,dy-inset,soft,true)
     }
     const person=(role:StreetRole,dx:number,dy:number,face:Facing,action:'walk'|'idle'|'hammer')=>{
       const art=inhabitant(role,face,action,clock,tier)
@@ -141,6 +147,46 @@ class Hamlet{
       actors.push(unit)
     }
     const lesson=t.lesson?min(1,max(0,(tick-t.lesson.start)/(t.lesson.end-t.lesson.start))):-1
+    const fort=v.forts?.towns.find(a=>a.id===t.id)
+    if(!seat||fort){
+      const rx=fort?775:360,ry=fort?500:240
+      for(const actor of actors)if(actor.visible&&actor.alpha>0&&Math.abs(actor.x-x)<rx*z&&Math.abs(actor.y-y)<ry*z)
+        feet.push({x:(actor.x-x)/z,y:(actor.y-y)/z})
+    }
+    if(fort){
+      const k=streetUnits,alert=fortAlert(v,fort)
+      let count=0
+      if(fort.repair&&t.owned&&(!v.works!.raiders.length||v.forts!.focus!==t.id)){
+        const part=fort.parts[fort.repair.part],m=fortPoint(fort,part)
+        for(const sign of [-1,1]){
+          const dx=part.dx*sign*27+part.nx*30,dy=part.dy*sign*27+part.ny*30
+          person('worker',m.x*k+dx,m.y*k+dy*TILT,dx>0?'left':'right','hammer')
+        }
+      }
+      drawFort(fort,v.era,tick,alert,
+        (id,art,u,h,w,bottom)=>{
+          const inset=bottom*k*w/art.width
+          // The campaign lodges on the north side still teach and heal.
+          // Keep their roofs and workers in front of the rear parapet.
+          if(!seat&&h*k<-178){
+            let sp=this.rear.children[count++] as Sprite|undefined
+            if(!sp)this.rear.addChild(sp=new Sprite())
+            sp.visible=true
+            sp.texture=Texture.from(art)
+            sp.texture.source.scaleMode='linear'
+            sp.anchor.set(.5,1)
+            sp.position.set(round(x+u*k*z),round(y+(h*k+inset)*z))
+            sp.scale.set(w*k*z/art.width)
+            return
+          }
+          cover(id,art,u*k,h*k+inset,w*k,true,inset)
+        },
+        (_,art,u,h,w,bottom)=>put(art,u*k,h*k+bottom*k*w/art.width,w*k,1,-989,true),quiet)
+      for(let i=count;i<this.rear.children.length;i++)this.rear.children[i].visible=false
+      this.rear.visible=count>0
+      this.signals??=new FortSignals()
+      this.signals.draw(v,fort,tick,quiet,giant,(art,u,h,w,anchor,depth,soft)=>put(art,u*k,h*k,w*k,anchor,depth*k,soft))
+    }
     if(seat&&!t.lesson&&!t.tech.some(k=>k!=='flow'))return
     if(t.lesson){
       const q=seat?-106:0,u=seat?83:87
@@ -159,8 +205,6 @@ class Hamlet{
       this.floor.anchor.set(.5,214/400)
       this.floor.position.set(round(x),round(y))
       this.floor.scale.set(z/2)
-      for(const actor of actors)if(actor.visible&&actor.alpha>0&&Math.abs(actor.x-x)<360*z&&Math.abs(actor.y-y)<240*z)
-        feet.push({x:(actor.x-x)/z,y:(actor.y-y)/z})
       if(!t.activeTeacher&&t.owned)person(orchard?'farmer':'worker',-128,-35,'right','idle')
       for(let i=0;i<min(4,1+floor(t.population/5));i++){
         const a=clock*(.28+i*.025)+i*2.27
@@ -248,6 +292,8 @@ class Hamlet{
 export class NetworkArt {
   private plots=new Map<number,Hamlet>()
   readonly floors=new Container()
+  readonly rear=new Container()
+  hide(){this.floors.visible=this.rear.visible=false}
   private approach?:{road:Vec[];lane:Sprite;x:number;y:number}
   // Only the short spur from the orchard road to the new market gate
   // is missing from the old terrain. Follow the wagon survey here too.
@@ -285,23 +331,27 @@ export class NetworkArt {
   }
   draw(next:Draw,actors:Sprite[],frame:Frame,side:Side,ox:number,oy:number,z:number,width:number,height:number,quiet:boolean){
     const v=frame.basin!.starAge!,network=v.network!
-    this.floors.visible=true
+    this.floors.visible=this.rear.visible=true
     this.drawApproach(linkRoad(0,1,undefined,v),ox,oy,z)
-    for(const hamlet of this.plots.values())hamlet.floor.visible=false
+    for(const hamlet of this.plots.values())hamlet.floor.visible=hamlet.rear.visible=false
     for(const trip of network.trips){
       const x=ox+trip.x*z,y=oy+trip.y*TILT*z
       if(x<-130*z||x>width+130*z||y<-130*z||y>height+130*z||visibility(frame,side,trip)!==2)continue
       drawCargo(next,actors,trip,x,y,z,quiet)
     }
+    const id=v.works?.sieger
+    const giant=id===undefined?undefined:frame.basin!.creatures.find(m=>m.id===id)
     for(const t of network.towns){
       const x=ox+t.x*z,y=oy+t.y*TILT*z
-      if(x<-340*z||x>width+340*z||y<-210*z||y>height+254*z||visibility(frame,side,t)!==2)continue
+      const wide=v.forts&&t.role==='seat'?745:v.forts?440:340
+      if(x<-wide*z||x>width+wide*z||y<-(v.forts?500:210)*z||y>height+(v.forts?600:254)*z||visibility(frame,side,t)!==2)continue
       let hamlet=this.plots.get(t.id)
       if(!hamlet){
         this.plots.set(t.id,hamlet=new Hamlet())
         this.floors.addChild(hamlet.floor)
+        this.rear.addChild(hamlet.rear)
       }
-      hamlet.draw(next,actors,t,x,y,z,frame.tick,quiet,v.era===2)
+      hamlet.draw(next,actors,t,x,y,z,frame.tick,quiet,v,giant?giant.hp/giant.max:0)
     }
   }
 }

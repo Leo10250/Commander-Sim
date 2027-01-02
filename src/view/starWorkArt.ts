@@ -75,7 +75,7 @@ export class WorkArt{
     const w=v.works!
     if(w.kit>0)cover('stockpile',supplies(w.kit),stockpile.x,stockpile.y,28,0,true)
     if(hasSite(v,'wall'))drawStarWalls(cover,v.wallProgress??0,v.era,
-      !!w.raiders.length||w.wallAt!==undefined&&tick-w.wallAt<130,tick,!w.gateHp,w.defense?.westHp===0,w.defense?.front)
+      !!w.raiders.length||w.wallAt!==undefined&&tick-w.wallAt<130,tick,!w.gateHp,w.defense?.westHp===0,w.defense?.front,!!v.forts)
     for(const p of workSites){
       if(!hasSite(v,p.kind))continue
       const art=projectArt(p.kind,v.era)

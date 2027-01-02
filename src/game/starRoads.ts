@@ -4,6 +4,7 @@ import { dist2, type Vec } from './model'
 import type { StarAge } from './starAge'
 import { fromStreet } from './starStreet'
 import { ramparts } from './starWalls'
+import { targetPart } from './starFort'
 
 export type RoadTrip = Vec & {
   from:number; to:number; via?:number; at:number; length:number; dir:number
@@ -60,7 +61,7 @@ function blockedGate(b:Basin,v:StarAge,t:RoadTrip){
   if(!w?.raiders.length || t.waited>=45*60)return false
   const side=w.defense?.front??'east'
   const gate=ramparts.find(w=>w.name===side)!
-  const at=fromStreet(v,{x:gate.line,y:(gate.gap[0]+gate.gap[1])/2})
+  const at=v.forts?targetPart(v):fromStreet(v,{x:gate.line,y:(gate.gap[0]+gate.gap[1])/2})
   // Check the lane the driver intends to rejoin, even while parked beside it.
   const dx=Math.cos(t.dir),dy=Math.sin(t.dir)
   const lane=t.shoulder?{x:t.x+dy*t.shoulder,y:t.y-dx*t.shoulder}:t

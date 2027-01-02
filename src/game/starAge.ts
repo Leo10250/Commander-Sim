@@ -8,14 +8,15 @@ import { makeStarQuest, questStep, type StarQuest } from './starQuest'
 import { guardStreet } from './starStreet'
 import { advanceWorks, createWorks, worksOrder, type StarWorks, type WorkOrder } from './starWorks'
 import { createDefense, defenseOrder, type DefenseOrder } from './starDefense'
-import { advanceGuard, createGuard, guardOrder, type GuardOrder } from './starGuard'
+import { advanceGuard, createGuard, guardOrder, recruitWatch, type GuardOrder } from './starGuard'
+import { createForts, fortOrder, type FortOrder, type FortState } from './starFort'
 import { createNetwork, advanceNetwork, networkOrder, refreshSeat, type StarNetwork, type NetworkOrder } from './starNetwork'
 
 // One local chapter, with separate permissions to run projects and ratify a new age.
 export const runes=['leaf','bell','wind','ember','flow','seal'] as const
 export type Rune=typeof runes[number]
 type Course='garden'|'watch'
-export type StarOrder='lead'|'realm'|'ratify'|'hold'|'ascend'|'dismiss'|'cast'|'tower'|Course|Rune|WorkOrder|DefenseOrder|GuardOrder|NetworkOrder
+export type StarOrder='lead'|'realm'|'ratify'|'hold'|'ascend'|'dismiss'|'cast'|'tower'|Course|Rune|WorkOrder|DefenseOrder|GuardOrder|NetworkOrder|FortOrder
 export type StarAge=Vec & {
   era:1|2; phase:'mentor'|'core'|'craft'|'trial'|'ready'|'festival'|'reign'
   tech:Rune[]; plan?:Course; live:boolean; quest:StarQuest
@@ -25,7 +26,7 @@ export type StarAge=Vec & {
   mentorBy?:'group'|'hero'; coreBy?:'group'|'hero'; captain?:string
   nectar:number
   street:boolean; towerAt?:number; towerReady?:true; bolt?:Vec & {tick:number}
-  works?:StarWorks; wallProgress?:number; network?:StarNetwork
+  works?:StarWorks; wallProgress?:number; network?:StarNetwork; forts?:FortState
 }
 
 export const runeTime=360
@@ -42,9 +43,9 @@ export function canStudy(v:StarAge,k:Rune){
   return true
 }
 
-export type StarStart=Pick<StarAge,'auto'|'consent'|'street'> & {construction?:boolean; defense?:boolean; network?:boolean}
+export type StarStart=Pick<StarAge,'auto'|'consent'|'street'> & {construction?:boolean; defense?:boolean; network?:boolean;forts?:boolean}
 const isRune=(order:StarOrder):order is Rune=>runes.some(k=>k===order)
-export function startStarAge(b:Basin,{auto,consent,street,construction,defense,network}:StarStart={auto:false,consent:false,street:false}){
+export function startStarAge(b:Basin,{auto,consent,street,construction,defense,network,forts}:StarStart={auto:false,consent:false,street:false}){
   const j=b.journey!
   j.found(kindIndex.healer,{shape:2,pattern:3,emblem:2})
   if(!j.founded||b.game.partner)return
@@ -59,8 +60,12 @@ export function startStarAge(b:Basin,{auto,consent,street,construction,defense,n
   b.starAge=v
   if(v.works&&defense){
     v.works.defense=createDefense(createGuard())
-    advanceGuard(b,v)
     if(network)v.network=createNetwork(b,v)
+    if(forts&&v.network){
+      v.forts=createForts(b,v)
+      recruitWatch(b,v)
+    }
+    advanceGuard(b,v)
   }
   b.survey[0].refresh(b,0)
   return ()=>advance(b,v)
@@ -133,6 +138,7 @@ export function starOrder(b:Basin,order:StarOrder){
       }
       return
     default:
+      if(order.startsWith('fort:'))return fortOrder(b,v,order as FortOrder)
       if(order.startsWith('net:'))return networkOrder(b,v,order as NetworkOrder)
       if(order.startsWith('guard:'))return guardOrder(b,v,order as GuardOrder)
       if(order.startsWith('defense:')||order.startsWith('repair:')){

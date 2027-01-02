@@ -8,6 +8,7 @@ import { ramparts } from './starWalls'
 import { incomeSeconds, maintainTown, note, operating, type DefenseEvent, type Front, type Site, type StarDefense } from './starDefense'
 import { advanceGuard } from './starGuard'
 import { townRaid } from './starRaids'
+import { maintainForts, refreshForts, type FortMark } from './starFort'
 import { bridge, plot } from './streetMap'
 import { healHero, maxHealth } from './vitals'
 import { stock, STORE_LIMIT } from './wealth'
@@ -27,7 +28,7 @@ export const projects = {
 
 type WorkEvent = 'built' | 'growth' | 'trained' | 'healed' | 'repelled' | 'raid' | 'lost' | 'saved'
   | 'siege' | 'strike' | 'breach' | 'restored'
-export type WorkLog = { at:number; event:WorkEvent|DefenseEvent; amount:number; kind?:WorkKind; site?:Site; front?:Front }
+export type WorkLog = { at:number; event:WorkEvent|DefenseEvent; amount:number; kind?:WorkKind; site?:Site; front?:Front; mark?:FortMark }
 type ReportStats = {disabled:number;fixed:number;losses:number}
 type Totals = { population:number; trained:number; healed:number; repelled:number; lost:number; materials:number; saved:number; breaches:number }
 export type WorkRecap = Totals & ReportStats & { at:number; seconds:number; built:WorkKind[] }
@@ -280,7 +281,8 @@ function raid(b:Basin, v:StarAge, w:StarWorks, now:number) {
 }
 
 function defend(b:Basin, v:StarAge, w:StarWorks, now:number) {
-  if (now%10 || !w.gateHp || !w.done.includes('wall') || w.wallAt !== undefined && now-w.wallAt < 3*second) return
+  if (now%10 || !w.done.includes('wall') || w.wallAt !== undefined && now-w.wallAt < 3*second) return
+  if (!(v.forts?v.forts.towns[0].parts.find(p=>p.gate&&p.side==='east')?.hp:w.gateHp))return
   const gate = fromStreet(v,gateSite)
   let hits = 0
   for (const m of b.creatures) {
@@ -301,10 +303,11 @@ function travel(b:Basin, v:StarAge, w:StarWorks, now:number) {
   const h = b.game.heroes[0]
   if (!h.hp || h.back) return
   const d = dist2(h,v)
+  const losses=()=>v.forts?.towns.reduce((n,t)=>n+t.guard.losses,0)??w.defense?.guard.losses??0
   if (!w.away && d > 450**2 && !inTown(v,h)) {
     const {population,trained,healed,repelled,lost,materials,saved,breaches} = w
     w.away = {at:now,count:w.done.length,population,trained,healed,repelled,lost,materials,saved,breaches,
-      disabled:w.defense?.disabled??0,fixed:w.defense?.fixed??0,losses:w.defense?.guard.losses??0}
+      disabled:w.defense?.disabled??0,fixed:w.defense?.fixed??0,losses:losses()}
   }
   if (w.away && (d < 330**2 || inTown(v,h))) {
     const start = w.away
@@ -318,7 +321,7 @@ function travel(b:Basin, v:StarAge, w:StarWorks, now:number) {
       healed:Math.round((w.healed-start.healed)*10)/10, repelled:w.repelled-start.repelled, saved:w.saved-start.saved,
       lost:w.lost-start.lost, materials:w.materials-start.materials, breaches:w.breaches-start.breaches,
       disabled:(w.defense?.disabled??0)-start.disabled,fixed:(w.defense?.fixed??0)-start.fixed,
-      losses:(w.defense?.guard.losses??0)-start.losses,
+      losses:losses()-start.losses,
     }
   }
 }
@@ -328,12 +331,14 @@ export function advanceWorks(b:Basin, v:StarAge) {
   if (!w || b.game.outcome !== null) return
   const now = b.game.tick, h = b.game.heroes[0]
   w.triage = !!h.hp && h.hp < maxHealth(h)*.55
+  if(v.forts)maintainForts(b,v)
   if(w.defense)maintainTown(b,v)
   build(b,v,w,now)
   // A raid arriving on the tick the east gate closes sees the finished ward.
   const p = w.current
   v.wallProgress = w.done.includes('wall') ? 1 :
     p?.kind === 'wall' ? Math.min(1,(now-p.start)/(p.end-p.start)) : 0
+  if(v.forts)refreshForts(b,v)
   services(b,v,w,now)
   if(w.defense){
     advanceGuard(b,v)

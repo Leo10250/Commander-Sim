@@ -1,4 +1,7 @@
 import { ramparts, wallProgress, type Rampart } from '../game/starWalls'
+import type { Vec } from '../game/model'
+import { percent, type TownFort, type FortPart } from '../game/starFort'
+import { fortPoint, scorched } from './starDefenseArt'
 import { canvas, oval, random, rect, type Brush } from './art'
 
 type Cover = (name:string, art:HTMLCanvasElement, x:number, y:number, w:number, bottom:number, soft?:boolean)=>void
@@ -483,18 +486,134 @@ function gateWard(g:Brush,span:number,vertical:boolean,royal:boolean,alert:boole
 function drawWard(cover:Cover,w:Rampart,royal:boolean,alert:boolean,tick:number){
   const span=2*(w.gap[1]-w.gap[0]), mid=(w.gap[0]+w.gap[1])/2
   const frame=floor(tick/(alert?5:12))%8
-  const key='ward'+span+royal+alert+frame
+  const key='ward'+w.vertical+span+royal+alert+frame
   const art=piece(key,w.vertical?52:span+40,w.vertical?span+64:84,
     g=>gateWard(g,span,w.vertical,royal,alert,frame))
   cover('gate-'+w.name,art,w.vertical?w.line:mid,w.vertical?w.gap[1]:w.line+2,art.width/2,10,true)
 }
 
+// A single rampart kit for the straight street grid and the oblique village
+// circuits. Move one pixel column (or row on returns) at a time so the
+// masonry follows the surveyed endpoints without tilting the windows.
+function span(dx:number,dy:number,royal:boolean,east:boolean,phase:Phase){
+  const vertical=abs(dy)>abs(dx),step=dx*dy<0?-1:1
+  const w=abs(dx),h=abs(dy)
+  if(vertical){
+    const source=piece('return'+h+royal+east+phase,48,h+72,g=>returnWall(g,royal,phase,east))
+    if(!w)return source
+    return piece('bend'+[w,h,step,royal,east,phase],w+48,h+72,g=>{
+      for(let i=0;i<h+72;i++){
+        const x=round(w*min(1,Math.max(0,(i-28)/h)))
+        g.drawImage(source,0,i,48,1,step===1?x:w-x,i,48,1)
+      }
+    })
+  }
+  const source=piece('parapet'+[w,royal,phase],w+2,80,g=>wall(g,royal,phase))
+  if(!h)return source
+  return piece('slope'+[w,h,step,royal,phase],w+2,80+h,g=>{
+    for(let i=0;i<w+2;i++){
+      const y=round(h*i/(w+1))
+      g.drawImage(source,i,0,1,80,i,step===1?y:h-y,1,80)
+    }
+  })
+}
+
+// Low rubble belongs below boots. Leave a visible track through the
+// centre, with the heaviest stones and snapped sockets at the two ends.
+function breach(dx:number,dy:number,gate:boolean){
+  const w=abs(dx),h=abs(dy)
+  return piece('breach'+[dx,dy,gate],w+42,h+44,g=>{
+    const r=random(73191+w+h),n=round(Math.hypot(w,h)/4)
+    g.translate(w/2+21,h/2+25)
+    for(let i=0;i<=n;i++){
+      const t=i/n-.5
+      const x=round(dx*t+r()*12-6),y=round(dy*t+r()*10-5)
+      oval(g,'#311c3055',x,y+1,10,4)
+      if(abs(t)<.2){
+        rect(g,'#755158',x,y,4,2)
+        rect(g,'#d6b896',x,y-1,3,1)
+        continue
+      }
+      const a=round(4+8*r()),b=round(4+abs(t)*14*r())
+      rect(g,ink,x-a/2,y-b,a,b+2)
+      rect(g,'#715262',x-a/2+1,y-b+1,a-2,b-1)
+      rect(g,gate&&i%4===1?'#c4802d':'#a37a74',x-a/2+1,y-b+1,a-3,b-3)
+      rect(g,'#e2c4a5',x-a/2+1,y-b+1,a-2,2)
+      if(i%6===1)rect(g,'#ff8f43',x+2,y,4,2)
+    }
+  })
+}
+
+// Section order is clockwise in the capital, either way in the villages.
+export function drawFort(t:TownFort,era:1|2,tick:number,target:number,cover:Cover,ground:Cover,quiet:boolean){
+  const royal=era===2
+  const tower=(key:string,q:Vec,corner:boolean,p:FortPart)=>{
+    const art=piece('bastion'+era+corner,72,142,g=>turret(g,royal,corner))
+    cover(key,scorched(art,percent(p)),q.x,q.y+9,36,8,true)
+  }
+  const n=t.parts.length
+  for(const p of t.parts){
+    if(!p.built)continue
+    const a=fortPoint(t,p.a),b=fortPoint(t,p.b),m=fortPoint(t,p)
+    const dx=round(2*(b.x-a.x)),dy=round(2*(b.y-a.y))
+    const length=Math.hypot(dx,dy)
+    const vertical=abs(dy)>abs(dx),name='wall'+p.index
+    const hp=percent(p)
+    const job=t.repair?.part===p.index?t.repair:undefined
+    const progress=job?(tick-job.start)/(job.end-job.start):-1
+    if(!hp){
+      const rub=breach(dx,dy,p.gate)
+      ground(name,rub,m.x,m.y+abs(dy)/4,rub.width/2,19,true)
+      if(!job)continue
+    }
+    if(p.gate){
+      const alert=target===p.index
+      const frame=quiet?0:floor(tick/(alert?5:12))%8
+      const len=round(length)
+      if(hp>0){
+        const art=piece('ward'+vertical+len+royal+alert+frame,vertical?52:len+40,vertical?len+64:84,
+          g=>gateWard(g,len,vertical,royal,alert,frame))
+        cover(name,scorched(art,hp),m.x,m.y+(vertical?len/4:2),art.width/2,10,true)
+      }
+      for(const s of [-1,1]){
+        const u=m.x+s*dx*(.25+13/length),y=m.y+s*dy*(.25+13/length)
+        if(hp>0)tower(name+s,{x:u,y},false,p)
+        else if(job){
+          const h=26+floor(progress*5)*13
+          const building=piece('post'+h,50,104,g=>scaffold(g,25,98,h))
+          cover(name+s,building,u,y,25,6,true)
+        }
+      }
+      continue
+    }
+    // Repair progressively rebuilds a fallen span. Damaged standing walls
+    // retain their height and their collision until the masons finish.
+    const prev=t.parts[(p.index+n-1)%n]
+    const next=t.parts[(p.index+1)%n]
+    // The top course of a return projects 21 street pixels above its
+    // base. End it against the jamb, not through the roof of the tower.
+    const trim=(q:FortPart,upper:boolean)=>{
+      if(!q.built||!q.hp||!q.gate&&q.side===p.side)return 0
+      if(!vertical)return q.gate?21:10
+      return upper?(q.gate?40:29):(q.gate?9:0)
+    }
+    const start=trim(prev,dy>0),end=trim(next,dy<0)
+    const scale=1-2*(start+end)/length,shift=(start-end)/length
+    const u=m.x+dx*shift/2,edge=m.y+dy*shift/2+abs(dy)*scale/4
+    const stage:Phase=hp?3:progress>.66?2:progress>.33?1:0
+    const art=span(round(dx*scale),round(dy*scale),royal,p.side==='east',stage)
+    cover(name,hp?scorched(art,hp):art,u,edge+(vertical?0:6),art.width/2,vertical?8:6,true)
+    if(prev.built&&prev.hp&&hp&&!prev.gate&&prev.side!==p.side)tower('turn'+p.index,a,true,p)
+  }
+}
+
 export function drawStarWalls(cover:Cover,progress:number,era:1|2,alert=false,tick=0,eastOpen=false,
-  westOpen=false,front?:'east'|'west') {
+  westOpen=false,front?:'east'|'west',constructionOnly=false) {
   const royal=era===2
   for(const [i,w] of ramparts.entries()){
     const fraction=wallProgress(i,progress)
     if(!fraction)break
+    if(constructionOnly&&fraction===1)continue
     const phase:Phase=fraction===1?3:fraction>.64?2:fraction>.3?1:0
     drawRun(cover,w,w.start,w.gap[0],royal,phase,progress===1)
     drawRun(cover,w,w.gap[1],w.end,royal,phase,progress===1)

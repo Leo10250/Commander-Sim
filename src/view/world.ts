@@ -233,7 +233,7 @@ export class World {
     networkCamera.town=0
     delete networkCamera.trip
     if(this.moon)this.moon.floor.visible=false
-    if(this.networkArt)this.networkArt.floors.visible=false
+    this.networkArt?.hide()
     if(this.bodies.sortableChildren){
       this.sprites.forEach((s,i)=>{s.zIndex=i})
       this.bodies.sortChildren()
@@ -376,15 +376,17 @@ export class World {
         const district=town.network.towns.find(t=>t.id===networkCamera.town&&t.role!=='seat')
         const subject=trip??district
         if(subject){
-          this.scale=Math.min(this.width/(trip?920:800),this.height/(trip?565:510))*Math.min(this.zoom,1.12)
+          // Keep the outer parapet and the impact point in the overview.
+          const circuit=!!town.forts&&!trip
+          this.scale=Math.min(this.width/(trip?920:circuit?935:800),this.height/(trip?565:circuit?950:510))*Math.min(this.zoom,circuit?1.02:1.12)
           this.cam.x=subject.x
-          this.cam.y=subject.y-(trip?18:33)
+          this.cam.y=subject.y-(trip?18:circuit?54:33)
           return
         }
       }
-      this.scale=town.works?Math.min(this.width/1590,this.height/945)*Math.min(this.zoom,1.07):Math.min(this.width/1320,this.height/736)*this.zoom
+      this.scale=town.works?Math.min(this.width/1590,this.height/(town.forts?1160:945))*Math.min(this.zoom,1.07):Math.min(this.width/1320,this.height/736)*this.zoom
       this.cam.x=town.x-(town.works?36:0)
-      this.cam.y=town.y-(town.works?4:20)
+      this.cam.y=town.y-(town.forts?34:town.works?4:20)
       return
     }
     // Equal maximum view area on wide and tall screens.
@@ -714,7 +716,8 @@ export class World {
     // markers still sort in the same pool but cannot create a cutaway.
     const streetActors: Sprite[] | undefined = star?.street ? [] : undefined
     const guardDuty=star?.works?.defense?.guard
-    const sentries:{body:Sprite;captain:boolean}[]|undefined=guardDuty?.id?[]:undefined
+    const watches=star?.forts?.towns.map(t=>t.guard)??(guardDuty?[guardDuty]:[])
+    const sentries:{body:Sprite;captain:boolean;group:number}[]|undefined=watches.some(g=>g.id)?[]:undefined
     const nextActor = streetActors ? () => {
       const sprite = nextSprite()
       streetActors.push(sprite)
@@ -876,7 +879,7 @@ export class World {
         // Keep nearby offscreen guards in the badge selection as we pan.
         const x=ox+p.x*z,y=oy+p.y*z*TILT,pad=180*z
         if (x < -pad || y < -pad || x>this.width+pad || y>this.height+pad) continue
-        if(panorama&&star&&s===this.side&&!u.swing&&!guardDuty?.slots.includes(i)&&dist2(p,star)<165**2){
+        if(panorama&&star&&s===this.side&&!u.swing&&!watches.some(g=>g.slots.includes(i))&&dist2(p,star)<165**2){
           if(onParade.some(other=>dist2(p,other)<44**2))continue
           onParade.push(p)
         }
@@ -979,8 +982,10 @@ export class World {
           s===1?i:undefined,
           frame,motion,dye,undying,
         )
-        if(s===0&&body&&sentries&&guardDuty&&u.hp>0&&u.group===guardDuty.id&&guardDuty.slots.includes(i))
-          sentries.push({body,captain:!!guardDuty.captain&&guardDuty.slots[0]===i})
+        if(s===0&&body&&sentries&&u.hp>0&&u.group){
+          const g=watches.find(g=>g.id===u.group&&g.slots.includes(i))
+          if(g)sentries.push({body,captain:!!g.captain&&g.slots[0]===i,group:g.id})
+        }
         const peer=flags.peer&&dye===flags.peer.seat
         const legion=(peer?flags.peer:flags.own)?.legion
         const roster=peer?peerRoll:roll
@@ -1097,13 +1102,14 @@ export class World {
           motions?.get(-1000001-s),
         )
     }
-    if(this.networkArt)this.networkArt.floors.visible=false
+    this.networkArt?.hide()
     if(star && streetActors){
       this.bodies.sortableChildren=true
       for(let i=0;i<used;i++)this.sprites[i].zIndex=streetDepth(this.sprites[i].y)+3000
       if(star.network){
         if(!this.networkArt){
           this.networkArt=new NetworkArt()
+          this.app.stage.addChildAt(this.networkArt.rear,this.app.stage.getChildIndex(this.trade))
           this.app.stage.addChildAt(this.networkArt.floors,this.app.stage.getChildIndex(this.ramparts))
         }
         this.networkArt.draw(nextSprite,streetActors,f,this.side,ox,oy,z,this.width,this.height,reduced)
@@ -1116,8 +1122,8 @@ export class World {
       const giant=sieger===undefined?undefined:creatures.find(m=>m.id===sieger)
       this.moon.draw(nextSprite,star,streetActors,ox,oy,z,f.tick,reduced,this.width,this.height,giant?giant.hp/giant.max:0,creatures)
       // Pin badges only to rendered soldiers, never to their intended post.
-      const leader=sentries?.find(p=>p.captain)?.body
-      if(sentries)for(const {body,captain} of sentries){
+      if(sentries)for(const {body,captain,group} of sentries){
+        const leader=sentries.find(p=>p.group===group&&p.captain)?.body
         const pin=nextSprite()
         pin.texture=watchBadge(captain)
         pin.tint=0xffffff

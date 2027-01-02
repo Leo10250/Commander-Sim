@@ -1,4 +1,35 @@
-import type { Vec } from './model'
+import { dist2, type Vec } from './model'
+import type { FortState, TownFort, FortPart } from './starFort'
+import { intersects, portal, pushFrom, sideOf, WALL_BODY } from './rampart'
+
+const intact=(p:FortPart)=>p.built&&p.hp>0
+export function fortBetween(f:FortState,from:Vec,to:Vec){
+  return f.towns.some(t=>t.parts.some(p=>intact(p)&&intersects(p,from,to)))
+}
+
+export function containForts(f:FortState,pos:Vec,hostile:boolean){
+  for(const t of f.towns){
+    if(Math.abs(pos.x-t.x)>820||Math.abs(pos.y-t.y)>600)continue
+    for(const p of t.parts)if(intact(p)&&(hostile||!p.gate))pushFrom(p,pos)
+  }
+}
+
+// Friendly walkers can take a live gate or any breach. Stop at the near
+// lip first so that a diagonal approach doesn't stick to the gatepost.
+export function fortWaypoint(t:TownFort,p:Vec,to:Vec):Vec{
+  const obstacle=t.parts.find(s=>intact(s)&&!s.gate&&intersects(s,p,to,WALL_BODY-1))
+  if(!obstacle)return to
+  let best=Infinity,goal=to
+  for(const s of t.parts){
+    if(intact(s)&&!s.gate)continue
+    const cost=Math.sqrt(dist2(p,s))+Math.sqrt(dist2(s,to))
+    if(cost>=best)continue
+    best=cost
+    const dir=sideOf(s,p)<0?-1:1
+    goal=portal(s,dist2(p,s)<39**2?-dir:dir,26)
+  }
+  return goal
+}
 
 // Each stretch is defined from the centre of one corner to the next. The
 // two numbers in gap are the jambs. All lengths are native street pixels.

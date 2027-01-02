@@ -531,6 +531,8 @@ export type Structure = Vec & {
   serial?:number
   /** Index into this site's surveyed perimeter, with 0 as the buildable gate. */
   span?: number
+  /** The district spends its own materials to repair this surveyed span. */
+  districtRepair?: true
   tier?: number
   kind: Building
   owner: Side

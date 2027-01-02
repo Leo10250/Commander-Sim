@@ -463,7 +463,7 @@ export function nextTier(p:Structure) {
   return p.kind==='bastion'?'fort':p.kind==='fort'?'castle':undefined
 }
 export function canRestore(p:Structure){
-  return !p.vacant && p.progress===1 && p.hp<p.max
+  return !p.districtRepair && !p.vacant && p.progress===1 && p.hp<p.max
 }
 export function serviceBlock(v:BasinView,s:Side,b:Structure,action:'restart'|'mend'|'fort'|'castle',automatic=false):Plot['blocked'] {
   const site=v.sites[b.site]

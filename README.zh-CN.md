@@ -6,9 +6,9 @@
 
 ## 当前试玩
 
-**本地单人 · 第二章 · Phase 5B-3**　运行 `npm run kingdom` 后，[打开三城商路](http://127.0.0.1:5319/?world=starAge&lang=zh-CN)。在 **B → 三城** 给灰木村建月果园，派一车月果去赤帆营。点「跟车」看它进城，再试着把嫁接术教给王城。西炉城的炼钢坊还能培养工匠，教会王城用更少的建材修复建筑。试玩不读写战役存档。
+**本地单人 · 第二章 · Phase 5B-3.1**　运行 `npm run kingdom` 后，[打开三城守望](http://127.0.0.1:5319/?world=starAge&lang=zh-CN)。点「查看三城防线」，在灰木村平面图上选一段南墙，点「引敌攻此处」。观察巨人如何破墙入城，战后按 **B → 城防** 花当地建材修复。每城都能单独开启自动修复。试玩不读写战役存档。
 
-Leo 希望先自己决定建设顺序，也想看见远征期间王国做了什么。地方建设和运输传艺默认都由你安排，可以分别交给王国。王城受损时，你会先送一车钢锭救急，还是派导师去教铆接术，省下以后的修复费用？[试玩说明](docs/civilization-research/phase-5b/README.md) · [上一版 5B-2](http://127.0.0.1:5319/?world=starAge&art=5b2&lang=zh-CN) · [5B-1](http://127.0.0.1:5319/?world=starAge&art=5b1&lang=zh-CN) · [5A](http://127.0.0.1:5319/?world=starAge&art=5a&lang=zh-CN) · [独立街区](http://127.0.0.1:5319/?world=street&lang=zh-CN) · [三条路线试玩](http://127.0.0.1:5319/?world=firstAge)
+Leo 觉得三城的城门和普通墙段应该遵守同一套规则。现在 8 座城门和 34 段墙都能单独攻破。出门冒险时，你能看懂敌军从哪里打进来，放心让当地驻军守下一波吗？[试玩说明](docs/civilization-research/phase-5b/README.md) · [上一版 5B-3](http://127.0.0.1:5319/?world=starAge&art=5b3&lang=zh-CN) · [5B-2](http://127.0.0.1:5319/?world=starAge&art=5b2&lang=zh-CN) · [5B-1](http://127.0.0.1:5319/?world=starAge&art=5b1&lang=zh-CN) · [5A](http://127.0.0.1:5319/?world=starAge&art=5a&lang=zh-CN) · [独立街区](http://127.0.0.1:5319/?world=street&lang=zh-CN) · [三条路线试玩](http://127.0.0.1:5319/?world=firstAge)
 
 普通战役仍可玩 [IV.5.6 后续试玩 · 王国募兵](CAMPAIGN.md#kingdom-recruitment)。
 

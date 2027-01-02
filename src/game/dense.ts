@@ -26,6 +26,7 @@ const buildings = [
   'status',
   'work',
   'beds',
+  'districtRepair',
 ] as const satisfies readonly (keyof PackedPost)[]
 
 // Only present conditions consume bytes on ordinary dense rows. Lock
@@ -58,6 +59,7 @@ function packPosts(items: Structure[]) {
       status(p),
       p.work,
       p.beds,
+      p.districtRepair,
     ]
     while (cells.length && cells[cells.length - 1] === undefined) cells.pop()
     return cells

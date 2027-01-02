@@ -1,4 +1,5 @@
 import {dist2,MID,TILT,type Frame,type Vec} from '../game/model'
+import {schoolScale} from './starNetworkCamera'
 import {BANK} from '../game/atlas'
 import type {Garden,Medic} from '../game/orchardCrown'
 import {wagonPosition,type Culture} from '../game/frontier'
@@ -215,7 +216,8 @@ export function orchardGround(g:Brush,f:Frame,time:number,quiet:boolean){
     if(!visibility(f,0,h))continue
     g.save()
     g.translate(q.x,q.y*TILT)
-    g.scale(2,2)
+    const scale=schoolScale(f,q.town)
+    g.scale(scale,scale)
     staff(g,q,t,h.level,f.tick)
     g.restore()
   }

@@ -1,7 +1,9 @@
 import { Texture } from 'pixi.js'
 import type { StarAge } from '../game/starAge'
 import type { Mob } from '../game/content'
-import { toStreet } from '../game/starStreet'
+import { streetUnits, toStreet } from '../game/starStreet'
+import { TILT, type Vec } from '../game/model'
+import { mark as fortMark, percent, type TownFort } from '../game/starFort'
 import { defenseSites, siteHP, siteBuilt, isGate, sites, type Site } from '../game/starDefense'
 import { say } from '../i18n'
 import { canvas, oval, rect, type Brush } from './art'
@@ -14,7 +16,9 @@ const worn=new WeakMap<HTMLCanvasElement,Map<number,HTMLCanvasElement>>()
 // the original alpha so roofs still cut away, and fields remain walkable.
 export function weathered(v:StarAge,site:Site,art:HTMLCanvasElement){
   if(!v.works?.defense)return art
-  const hp=siteHP(v.works,site)
+  return scorched(art,siteHP(v.works,site))
+}
+export function scorched(art:HTMLCanvasElement,hp:number){
   if(hp>=100)return art
   const severity=hp<=0?3:hp<=50?2:1
   let cache=worn.get(art)
@@ -130,7 +134,8 @@ const label=(site:Site)=>({
   shrine:say('Spring','治疗圣所'), barracks:say('Barracks','法师兵营'),
 })[site]
 
-function gauge(g:Brush,site:Site,hp:number,repair:number,seconds:number,giant:number,active:boolean,warning:number){
+function gauge(g:Brush,site:Site,hp:number,repair:number,seconds:number,giant:number,active:boolean,warning:number,
+  name=label(site),down?:string){
   const fixing=repair>=0
   const color=fixing?'#93f6de':hp<=40?'#ff866e':active?'#ffca81':'#ffde9d'
   const compact=!active&&!fixing&&hp>0
@@ -151,11 +156,11 @@ function gauge(g:Brush,site:Site,hp:number,repair:number,seconds:number,giant:nu
   g.font='bold 26px "Microsoft YaHei UI",sans-serif'
   g.fillStyle='#fff2d9'
   g.textAlign='left'
-  g.fillText(label(site),12,y+31,143)
+  g.fillText(name,12,y+31,143)
   g.fillStyle=color
   g.textAlign='right'
   const status=fixing?say('Fix ','修复 ')+seconds+'s':warning?say('Raid ','来袭 ')+warning+'s':
-    hp?round(hp)+'%':isGate(site)?say('Breached','已破门'):say('Offline','已停用')
+    hp?round(hp)+'%':down??(isGate(site)?say('Breached','已破门'):say('Offline','已停用'))
   g.fillText(status,287,y+31,127)
   bar(13,y+42,274,fixing?repair:hp/100,color)
   if(giant){
@@ -169,6 +174,76 @@ function gauge(g:Brush,site:Site,hp:number,repair:number,seconds:number,giant:nu
 
 type Put=(art:HTMLCanvasElement,x:number,y:number,w:number,anchor:number,depth:number,soft?:boolean)=>void
 type Mark={fx:Brush;gauge:Brush;frame:number;key:string}
+const newMark=():Mark=>({fx:canvas(156,174),gauge:canvas(300,96),frame:-1,key:''})
+
+export function fortAlert(v:StarAge,t:TownFort){
+  const f=v.forts!,w=v.works!
+  if(t.id!==f.focus||w.fleeing||!f.locked&&!w.raiders.length)return -1
+  const p=t.parts[f.part]
+  return !p||w.raiders.length&&(!p.built||!p.hp||w.defense!.battle?.breach)?-1:p.index
+}
+
+// Same units as Moonwell, relative to each surveyed town centre.
+export function fortPoint(t:TownFort,p:Vec){
+  return {x:(p.x-t.x)/streetUnits,y:(p.y-t.y)*TILT/streetUnits}
+}
+
+// Read and draw the exact span the giant is hitting, even when the
+// player is looking at a village while the capital is offscreen.
+export class FortSignals{
+  private marks=new Map<number,Mark>()
+  draw(v:StarAge,t:TownFort,tick:number,quiet:boolean,giant:number,put:Put){
+    const w=v.works!,target=fortAlert(v,t)
+    const warning=!w.raiders.length?max(0,Math.ceil((w.nextRaid-tick)/60)):0
+    for(const p of t.parts){
+      const active=p.index===target
+      const job=t.repair?.part===p.index?t.repair:undefined
+      const hp=p.built?percent(p):0
+      const ago=t.hit?.part===p.index?tick-t.hit.at:Infinity
+      if(!active&&!job&&(hp>=100||!hp&&ago>210))continue
+      const {x,y}=fortPoint(t,p)
+      const progress=job?max(0,min(1,(tick-job.start)/max(1,job.end-job.start))):-1
+      const seconds=job?max(0,Math.ceil((job.end-tick)/60)):0
+      const enemy=active?giant:0
+      let m=this.marks.get(p.index)
+      if(!m)this.marks.set(p.index,m=newMark())
+      const frame=floor(tick/(quiet?15:4))
+      const paused=job&&w.raiders.length>0&&v.forts!.focus===t.id
+      const working=job&&!paused
+      const windup=!quiet&&active&&w.gateStrike!==undefined?(w.gateStrike-tick)/54:-1
+      const name=({north:say('North','北'),south:say('South','南'),east:say('East','东'),west:say('West','西')})[p.side]
+        +(!p.built?say(' approach','侧入口'):p.gate?say(' gate','门'):say(' wall ','墙 ')+fortMark(t,p).number)
+      const key=[name,hp,active,round(progress*100),seconds,round(enemy*100),active&&warning,!!paused].join('/')
+      if(m.frame!==frame||m.key!==key){
+        const g=m.fx
+        g.clearRect(0,0,156,174)
+        g.save()
+        g.translate(78,128)
+        if(!quiet&&ago<11){
+          g.globalAlpha=.75*(1-ago/11)
+          oval(g,'#ff6926',0,-16,24,21)
+          oval(g,'#fff5ba',0,-16,17,14)
+          g.globalAlpha=1
+        }
+        sparks(g,'east',quiet?0:tick/60,active,!!working,p.built?hp:100,quiet?-1:ago/36,windup)
+        g.restore()
+        Texture.from(g.canvas).source.update()
+        m.frame=frame
+      }
+      put(m.fx.canvas,x,y+46,156,1,700)
+      if(m.key!==key){
+        gauge(m.gauge,'east',hp,working?progress:-1,seconds,enemy,active,active?warning:0,name,
+          p.built?say('Breached','已攻破'):say('Open','未设防'))
+        Texture.from(m.gauge.canvas).source.update()
+        m.key=key
+      }
+      // Label inward from the point of impact, clear of a giant's head.
+      const inset=(active||ago<=210)?61:0
+      put(m.gauge.canvas,x+inset*p.nx,y-(p.gate?54:38)+inset*p.ny,94,1,active?720:710,true)
+    }
+  }
+}
+
 export class DefenseArt {
   private marks=new Map<Site,Mark>()
   private fire?:Brush
@@ -176,7 +251,8 @@ export class DefenseArt {
     const w=v.works!, d=w.defense!
     const gateUp=siteBuilt(v,d.front)&&siteHP(w,d.front)>0
     const countdown=d.alarm===d.wave&&!w.raiders.length?max(0,Math.ceil((w.nextRaid-tick)/60)):0
-    const target=(countdown||w.raiders.length)&&!w.fleeing?(d.attacking??(gateUp?d.front:d.target)):undefined
+    const target=v.forts?d.attacking:
+      (countdown||w.raiders.length)&&!w.fleeing?(d.attacking??(gateUp?d.front:d.target)):undefined
     // Follow the actual attacker and strike tick, including diagonal hits
     // across the courtyard. A dead or interrupted enemy leaves no projectile.
     if(!quiet&&target&&d.attacking)for(const id of w.raiders){
@@ -200,13 +276,13 @@ export class DefenseArt {
       }
     }
     for(const site of sites){
-      if(!siteBuilt(v,site))continue
+      if(v.forts&&isGate(site)||!siteBuilt(v,site))continue
       const gate=isGate(site)
       const hp=siteHP(w,site), active=site===target, job=d.repair?.site===site?d.repair:undefined
       if(hp>=100&&!active&&!job)continue
       let mark=this.marks.get(site)
       if(!mark){
-        mark={fx:canvas(156,174),gauge:canvas(300,96),frame:-1,key:''}
+        mark=newMark()
         this.marks.set(site,mark)
       }
       const {x,y}=defenseSites[site]

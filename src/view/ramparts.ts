@@ -354,6 +354,9 @@ export class Ramparts extends Container {
       for (let pass = 0; pass < 2; pass++) {
         for (const [index,p] of v.buildings.entries()) {
           if (p.vacant || p.span === undefined || (p.kind === 'gate') !== (pass === 1)) continue
+          // Network villages use these exact spans, with the same wards
+          // and damage pass as the capital inside their body-depth layer.
+          if (v.starAge?.forts&&p.districtRepair)continue
           const e = edgeOf(p)!
           const condition = state(p)
           if (

@@ -1,4 +1,5 @@
 import { TILT, dist2, type Frame, type Vec } from '../game/model'
+import { schoolScale } from './starNetworkCamera'
 import { visibility } from '../game/vision'
 import { answered, wolfHealth, type WolfLodge } from '../game/wolfCrown'
 import { npc, townLivery, type NpcPalette } from './npcArt'
@@ -199,7 +200,8 @@ export function wolfGround(g:Brush,f:Frame,time:number,quiet:boolean){
     const age=f.tick-l.bell
     const dye=garrisonDye(f,l.town,l.owner),cloth=companyPaint(dye)
     const palette=townLivery(f,l.town,l.owner)
-    g.save();g.translate(Math.round(l.x),Math.round(l.y*TILT));g.scale(2,2)
+    const scale=schoolScale(f,l.town)
+    g.save();g.translate(Math.round(l.x),Math.round(l.y*TILT));g.scale(scale,scale)
     g.drawImage(lodge(stage),-73,-87)
     if(l.royal)stamp(g,[
       '....k....','k..kgk..k','kgkkwkkgk','kgggwgggk','.kkkkkkk.','.kggwggk.','.kkkkkkk.'
