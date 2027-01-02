@@ -53,7 +53,10 @@ function light(a:Uint8Array, v:BasinView, s:Side, hero:Unit|Vec & {hp:number}, u
   const ownsTown=(id:number)=>v.frontier!.towns[id].owner===s && !realms?.otherTowns.includes(id)
   if(s!==0 || v.journey?.founded!==false)illuminate(a,realms ? v.journey!.home : CAMPS[s],515)
   if(t.fires)watchfires().forEach((p,i)=>{if(t.fires!&(1<<i))illuminate(a,p,495)})
-  for(const town of v.frontier?.towns??[])if(ownsTown(town.id))illuminate(a,town,475)
+  for(const town of v.frontier?.towns??[])if(ownsTown(town.id)){
+    // The expanded capital includes a market and bridge beyond the old walls.
+    illuminate(a,town,s===0&&v.starAge?.street&&town.id===0?785:475)
+  }
   if(hero.hp)illuminate(a,hero,v.journey?560:480)
   if(s===0&&v.journey?.harvest?.forge.ally&&(!realms||!v.journey.harvest.partnerForge)){
     for(const m of v.journey.harvest.machines)if(m.ally&&m.hp)illuminate(a,m,m.role==='forge'?400:245)

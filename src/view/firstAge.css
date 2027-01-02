@@ -1,0 +1,105 @@
+[data-first-path=magic] { --age:#9bf3dc; --age-rim:#428b86; --age-bg:#163d47 }
+[data-first-path=clan] { --age:#ffd687; --age-rim:#bd7749; --age-bg:#4b3033 }
+[data-first-path=titan] { --age:#b1dcff; --age-rim:#6588b5; --age-bg:#23365b }
+#veil .panel.age-lobby {
+  width:min(100%,930px);background:#111d30;box-shadow:0 12px 40px #050b1ac9,inset 0 0 0 2px #bf985f,inset 0 0 0 5px #3b3540
+}
+#app #veil .panel.age-lobby .head {height:0;min-height:0;border:none;background:none;z-index:1;overflow:visible}
+.age-lobby .head h2 {position:absolute;clip-path:inset(50%)}
+.age-lobby .head .utility {right:10px;top:10px}
+.age-lobby .content {padding:26px 28px 20px;gap:21px}
+.age-intro span {color:#e9bd7b;font-size:14px;letter-spacing:.14em;font-weight:700}
+.age-intro strong {display:block;font-size:clamp(22px,3vw,32px);color:#fff1cc;margin:6px 0}
+.age-intro p {font-size:15px;margin:0}
+.age-choices {display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.age-choice {display:flex;flex-direction:column;gap:0;background:linear-gradient(var(--age-bg),#111a2b);border:1px solid var(--age-rim);
+  box-shadow:0 4px 0 #081020;padding:0;text-align:left;cursor:pointer;min-width:0;color:var(--age);font:inherit}
+.age-choice img {width:100%;image-rendering:pixelated;display:block;border-bottom:2px solid var(--age-rim)}
+.age-choice span {padding:15px 16px;flex:1}
+.age-choice strong,.age-choice small {display:block}
+.age-choice b {font-size:15px;color:var(--age)}
+.age-choice strong {margin:5px 0 8px;color:#fff3d9;font-size:18px;line-height:1.25}
+.age-choice small {font-size:14px;color:#d3dfed;line-height:1.55;font-weight:500}
+.age-choice em {align-self:stretch;margin:0 16px 16px;padding:9px;background:var(--age-bg);border:1px solid var(--age-rim);
+  font-size:15px;font-style:normal;font-weight:800;text-align:center}
+.age-choice:is(:hover,:focus-visible) {border-color:var(--age);outline:2px solid var(--age);outline-offset:2px}
+.age-choice:is(:hover,:focus-visible) em {color:#111d30;background:var(--age)}
+.age-foot {display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:14px;color:#e0e7f0}
+.age-foot span {color:#a8bbd2}
+#hud:has(#age-work) .era-panel {visibility:hidden}
+#hud:has(#age-work:not(.folded)) :is(#paths-key,#local-updates,#road-note,.world-panel .global,#build-launch,#road-goal,#lineage-toggle) {display:none!important}
+#hud:has(#age-work:not(.folded)) #road-receipt:not(.urgent),#hud:has(.age-flourish:not(:empty)) :is(#news,#advance) {display:none!important}
+#hud:has(#age-work) #advance[data-kind=era] {display:none!important}
+#age-work {position:absolute;z-index:2;top:var(--gap);left:var(--gap);width:294px;max-width:calc(100vw - 28px);text-align:left;
+  background:#0e192bf5;border:2px solid #091225;box-shadow:0 3px 5px #06112b73,inset 0 0 0 1px var(--age-rim);color:#f5eedf;
+  padding:1px;font-size:14px;pointer-events:auto}
+#age-work button {cursor:pointer;border:0;font:inherit;color:inherit;font-weight:700;line-height:1.3}
+#age-work .age-top {width:100%;display:flex;gap:7px;align-items:center;background:var(--age-bg);padding:9px 10px;color:var(--age)}
+.age-top strong {color:#ffe1a6}
+.age-top i {margin-left:auto}
+.age-top i::after {content:'−'}
+#age-work.folded .age-top i::after {content:'+'}
+#age-work.folded :is(.age-sites,.age-info p,.age-actions,.age-progress,.age-gain) {display:none}
+.age-sites,.age-gain {display:flex;justify-content:space-between;padding:10px 11px 0;font-weight:650;color:#f6dca4}
+.age-sites .proved,.age-gain {color:#8bf5be}
+#age-work p {margin:7px 11px 10px;font:inherit;line-height:1.48;color:#e8eef6}
+.age-progress {height:3px;background:#2b3b53}
+.age-progress i {display:block;background:var(--age);height:100%;transform-origin:left}
+.age-actions {display:flex;gap:5px;padding:8px;flex-wrap:wrap}
+#age-work .age-actions button {flex:auto;padding:7px 5px;background:#253953;color:#e3edf7;font-size:13px;border:1px solid #536888}
+#age-work .age-actions .age-main {background:var(--age);color:#0f2531;border-color:var(--age-rim)}
+#age-work .age-actions button:is(:focus-visible,:hover) {outline:1px solid white;filter:brightness(1.18)}
+#age-work.drop .age-actions .age-main {background:#ffda65}
+#age-work kbd {font-size:12px;padding:0 3px;border:1px solid #0c1939;border-radius:3px}
+.age-flourish:not(:empty) {position:fixed;top:12%;left:50%;transform:translateX(-50%);width:min(410px,95vw);padding:12px 15px;pointer-events:none;
+  color:#ffe7a4;text-align:center;background:linear-gradient(90deg,transparent,#101928ef 14%,#101928ef 86%,transparent);
+  border-image:linear-gradient(90deg,transparent,#efc977,transparent) 1;border-block:2px solid}
+.age-flourish strong {display:block;font-size:23px;margin-bottom:5px}
+.age-flourish span {font-size:15px;color:#e4fcff}
+@media(max-width:850px),(max-height:610px){
+  #age-work {transform:scale(.85);transform-origin:top left}
+  .age-flourish:not(:empty) {position:absolute;left:50%;top:100%;width:100%}
+  .age-flourish strong {font-size:18px}
+  .age-lobby .content {padding:13px;gap:12px}
+  .age-choices {gap:10px}
+  .age-choice span {padding:10px}
+  .age-choice strong {font-size:16px}
+  .age-choice small {font-size:13px;line-height:1.35}
+  .age-choice em {margin:0 10px 10px;padding:6px}
+}
+@media(max-width:650px){
+  .age-choices {grid-template-columns:1fr}
+  .age-choice {display:grid;grid-template-columns:32% 1fr;align-items:center}
+  .age-choice img {border:0;grid-row:1/3}
+  .age-choice em {margin-bottom:6px;font-size:13px}
+  .age-choice strong {display:none}
+  .age-intro p {font-size:13px}
+  .age-foot {font-size:12px}
+}
+@media(max-height:510px) {
+  #age-work {width:243px;transform:scale(.82)}
+  #age-work .age-actions button {font-size:14px}
+  #age-work .age-sites {display:none}
+  #age-work .age-flourish:not(:empty) {top:0;left:calc(100% + 24px);transform:none}
+}
+@media(orientation:portrait) and (max-width:650px){
+  #age-work {top:62px;width:min(345px,110vw);transform:scale(.9)}
+  #age-work .age-actions button {min-height:38px}
+}
+@media(pointer:coarse) {
+  #age-work kbd {display:none}
+}
+@media(orientation:landscape) and (max-height:520px) {
+  #app #veil .age-lobby .content {gap:10px;padding:8px 12px}
+  .age-intro {min-height:36px;padding:0 42px}
+  .age-intro span,.age-intro p,.age-choice strong {display:none}
+  .age-intro strong {font-size:18px;margin:5px 0}
+  .age-lobby .head .utility {top:5px;right:5px}
+  .age-choices {grid-template-columns:repeat(3,1fr)}
+  .age-choice {display:flex;align-items:stretch}
+  .age-choice img {width:100%;height:clamp(67px,24vh,125px);object-fit:cover;object-position:center 55%}
+  .age-choice span {padding:5px 8px}
+  .age-choice b,.age-choice small {font-size:12px}
+  .age-choice em {margin:0 6px 6px;font-size:13px;padding:5px}
+  .age-foot {font-size:12px}
+}

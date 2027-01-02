@@ -21,6 +21,9 @@ import { wagonClothTexture } from './playerWagon'
 import { vigilSite } from './roadVigilArt'
 import { rivalPost } from './rivalArt'
 import { convoyTravel, ironWagon } from './convoyArt'
+import { starResidents } from './starTownLife'
+import { streetFootman, streetFootScale } from './moonwell'
+import { districtProp } from './starDistrict'
 
 type Sheet = ReturnType<typeof peopleAtlas>
 type Adventure = ReturnType<typeof journeyAtlas>
@@ -169,6 +172,10 @@ function caravan(f: Frame, w: FrontierWagon | MountainRoad | IronConvoy, dir: nu
   const { view, flip, stride, angle, hx: tx, hy: ty } = teamPose(dir, travel / size, moving)
   const team = a.teams[view + 1]
   const scale = z * size
+  if(f.basin?.starAge&&districtProp(1)){
+    draw(districtProp(1),x,y,112*z/districtProp(1).width,alpha,dx<0)
+    return
+  }
   const hx = tx * scale, hy = ty * scale
   if (moving && z > .48) for (let i = 0; i < 4; i++) {
     const u = ((tick + i * 9) % 36) / 36
@@ -202,7 +209,7 @@ function caravan(f: Frame, w: FrontierWagon | MountainRoad | IronConvoy, dir: nu
 }
 
 function traveller(f: Frame, u: Traveller, clock: number, x: number, y: number, z: number,
-  quiet: boolean, art: Adventure, sheet: Sheet, draw: Draw) {
+  quiet: boolean, art: Adventure, sheet: Sheet, draw: Draw, actor: Draw) {
   const age = clock * .06 - u.hit
   const striking = !quiet && u.target && age >= 0 && age < 17
   const dx = u.target ? u.target.x - u.x : 0, dy = u.target ? (u.target.y - u.y) * TILT : 0
@@ -212,13 +219,14 @@ function traveller(f: Frame, u: Traveller, clock: number, x: number, y: number, 
   const moving = u.moving && !quiet
   const step = gait(frames.kind, u.id, clock, moving, quiet)
   const pose = striking ? (age < 10 ? frames.cut : frames.follow) : moving ? frames.walk[step] : frames.idle[step / 2]
-  draw(pose, x, y, z, 1, Math.cos(angle) < 0)
+  const size=f.basin?.starAge?.street&&streetFootman(frames.kind)?streetFootScale:1
+  actor(pose, x, y, z*size, 1, Math.cos(angle) < 0)
   if (striking && age < 12) {
     const v = age / 12
     if (frames.kind === 'mage' || frames.kind === 'horseBow') {
       const aim = {x:dx, y:dy-14}
-      const sx = (Math.cos(angle)<0?-1:1)*(frames.kind==='mage'?12:17)
-      const sy = frames.kind==='mage'?-19:-24
+      const sx = (Math.cos(angle)<0?-1:1)*(frames.kind==='mage'?12:17)*size
+      const sy = frames.kind==='mage'?-19*size:-24
       const distance = Math.hypot(aim.x-sx, aim.y-sy)
       const trail = frames.kind === 'mage' ? art.bolt : sheet.shaft
       draw(trail, x+(sx+aim.x)*z*.5, y+(sy+aim.y)*z*.5,
@@ -241,15 +249,29 @@ function traveller(f: Frame, u: Traveller, clock: number, x: number, y: number, 
   }
 }
 
-// The ruts sit beneath the architecture. The people and wagons are in
-// front of the town, but never cover a soldier or a player in combat.
+// A street can lend us its depth-sorted sprite pool for moving characters.
+// Roads and static town art always stay on the underlying landscape.
+export function lifeDraw(take: (road: boolean) => Sprite): Draw {
+  return (tex, x, y, scale, opacity = 1, flip = false, angle = 0, stretch = 0, road = false) => {
+    const sprite = take(road)
+    sprite.visible = true
+    sprite.texture = tex
+    sprite.tint = 0xffffff
+    sprite.anchor.set(.5, stretch ? .5 : .75)
+    sprite.position.set(Math.round(x), Math.round(y))
+    sprite.rotation = angle
+    sprite.alpha = opacity
+    sprite.scale.set(stretch || (flip ? -scale : scale), scale)
+  }
+}
+
 export class FrontierLife extends Container {
   readonly roads = new Container()
   private sheet?: Sheet
   private journey?: Adventure
   private used = 0
   private laid = 0
-  private draw: Draw = (tex, x, y, scale, opacity = 1, flip = false, angle = 0, stretch = 0, road = false) => {
+  private draw = lifeDraw(road => {
     const pool = road ? this.roads : this
     const i = road ? this.laid++ : this.used++
     let sprite = pool.children[i] as Sprite | undefined
@@ -257,17 +279,12 @@ export class FrontierLife extends Container {
       sprite = new Sprite()
       pool.addChild(sprite)
     }
-    sprite.visible = true
-    sprite.texture = tex
-    sprite.anchor.set(.5, stretch ? .5 : .75)
-    sprite.position.set(Math.round(x), Math.round(y))
-    sprite.rotation = angle
-    sprite.alpha = opacity
-    sprite.scale.set(stretch || (flip ? -scale : scale), scale)
-  }
+    return sprite
+  })
 
   update(f: Frame, me: Side, ox: number, oy: number, z: number, width: number, height: number, quiet: boolean,
-    clock = f.tick * 1000 / 60, wagon?: ReturnType<typeof homeCart>) {
+    clock = f.tick * 1000 / 60, wagon?: ReturnType<typeof homeCart>,
+    actor: Draw = this.draw, detail: Draw = this.draw) {
     const world = f.basin?.frontier
     this.visible = this.roads.visible = !!world
     if (!world) return
@@ -292,7 +309,8 @@ export class FrontierLife extends Container {
           this.draw(a.roads[(from + i) % 3], x, y, z, .91, false, angle, (distance / count + 2) * z / 48, true)
       }
     }
-    for(const town of world.towns)if(town.life)for(const work of town.life.projects){
+    const star=f.basin?.starAge
+    for(const town of world.towns)if(town.life&&!(star&&town.id===0))for(const work of town.life.projects){
       const x=ox+work.x*z,y=oy+work.y*TILT*z
       if(!visible(x,y,142*z)||visibility(f,me,work)!==2)continue
       const active=work.done===undefined?!town.life.pause:
@@ -326,7 +344,7 @@ export class FrontierLife extends Container {
           drawLetterSite(letter,pass.letters[0].win,clock*.06,x,y,z,town.owner===0&&!town.danger,quiet,a,this.draw)
     }
     const memory=journey?.memory
-    if(memory){
+    if(memory&&!(star&&memory.town===0)){
       const town=world.towns[memory.town]
       for(const d of memory.districts){
         const x=ox+d.x*z,y=oy+d.y*TILT*z
@@ -335,6 +353,7 @@ export class FrontierLife extends Container {
       }
     }
     for (const hall of journey?.stewards ?? []) {
+      if(star&&hall.town===0)continue
       const x = ox + hall.x*z, y = oy + hall.y*TILT*z
       if (visible(x, y, 142*z) && visibility(f, me, hall) === 2)
         drawSteward(hall, clock*.06, x, y, z, quiet, a, this.draw,
@@ -342,8 +361,10 @@ export class FrontierLife extends Container {
     }
     for (const t of world.towns) {
       const x = ox + t.x * z, y = oy + t.y * TILT * z
-      if (visible(x, y, 310 * z) && visibility(f, me, t) === 2)
-        residents(t, clock * .06, x, y, z, quiet, a, this.draw)
+      if (!visible(x, y, 310 * z) || visibility(f, me, t) !== 2)continue
+      if(star?.street&&t.id===0)continue
+      if(star&&t.id===0)starResidents(t,star.era,clock*.06,x,y,z,quiet,this.draw)
+      else residents(t, clock * .06, x, y, z, quiet, a, this.draw)
     }
     // The storehouse sits beside the east gate, clear of the capture ring.
     // A report can mark a town on the chart but cannot light it in the field.
@@ -393,28 +414,28 @@ export class FrontierLife extends Container {
       const p = wagonPosition(w, world.towns[w.to], f.tick)
       const travel = Math.sqrt(dist2(w, world.towns[w.from])) + p.ahead
       const alpha = w.escort || w.requested ? unit(p.near/45) : unit(Math.min(p.near - p.ahead, travel) / 45)
-      caravan(f, w, w.dir, travel, alpha, f.tick, ox + p.x * z, oy + p.y * TILT * z, z, quiet, a, this.draw, art)
+      caravan(f, w, w.dir, travel, alpha, f.tick, ox + p.x * z, oy + p.y * TILT * z, z, quiet, a, actor, art)
       if(w.escort && w.stopped)for(let i=0;i<w.load;i++){
         const time=f.tick-w.escort.at-i*7
         const left=1-unit(time/55)
         if(left<=0)continue
         const j=i%3===0?'porter':i%3===1?'baker':'farmer'
         const x=(i%2?-1:1)*(65+i*10)*left,y=(i%3-1)*49*left
-        this.draw(a.actor(j,'flee',quiet?0:Math.floor(Math.max(time,0)/3)%8),
+        actor(a.actor(j,'flee',quiet?0:Math.floor(Math.max(time,0)/3)%8),
           ox+(w.x+x)*z,oy+(w.y*TILT+y)*z,z*(i%2?1:.8),unit(left*6),x>0)
       }
     }
     if(road&&wagon){
       const x=ox+wagon.x*z,y=oy+wagon.y*TILT*z
       if(visible(x,y,94*z)&&visibility(f,me,wagon)===2)
-        caravan(f,road,wagon.dir,road.progress,1,clock*.06,x,y,z,quiet,a,this.draw)
+        caravan(f,road,wagon.dir,road.progress,1,clock*.06,x,y,z,quiet,a,actor)
     }
     if (!me) for (const cart of journey?.conquest?.rival?.convoys ?? []) {
       const c = convoyPosition(cart, f.tick)
       const x = ox + c.x * z, y = oy + c.y * TILT * z
       if (!visible(x, y, 98 * z) || visibility(f, me, c) !== 2) continue
       if (onRoad(c)) {
-        caravan(f, c, c.dir, convoyTravel(c), 1, clock * .06, x, y, z, quiet || f.tick < c.depart, a, this.draw)
+        caravan(f, c, c.dir, convoyTravel(c), 1, clock * .06, x, y, z, quiet || f.tick < c.depart, a, actor)
       } else if (!quiet && c.state === 'captured' && f.tick - c.at < 84) {
         for (let i = 0; i < 12; i++) {
           const u = (clock * .06 - c.at - i * 2) / 60
@@ -430,12 +451,12 @@ export class FrontierLife extends Container {
       const seat=wagonBanner(f,cart)
       if(visible(x,y,95*z))drawRelief(cart,x,y,z,quiet,a,this.draw,seat,wagonFlag(f,seat))
     }
-    if(journey?.people)drawPeople(f,ox,oy,z,width,height,quiet,this.draw)
+    if(journey?.people)drawPeople(f,ox,oy,z,width,height,quiet,detail,actor)
     if (art && world.folk) for (const u of world.folk) {
       const x = ox + u.x * z, y = oy + u.y * TILT * z
       if (u.hp <= 0 || !visible(x, y, 86 * z) || visibility(f, me, u) !== 2) continue
       traveller(f, u, clock, x, y, z, quiet || !!u.target && f.tick-u.hit<17 && visibility(f, me, u.target) !== 2,
-        art, a, this.draw)
+        art, a, detail, actor)
     }
     for (let i = this.used; i < this.children.length; i++) this.children[i].visible = false
     for (let i = this.laid; i < this.roads.children.length; i++) this.roads.children[i].visible = false

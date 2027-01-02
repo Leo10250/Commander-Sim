@@ -1,4 +1,5 @@
 import { travelFactor } from './atlas'
+import { streetWaypoint } from './starStreet'
 import { approachRate, commanderClearance, movementLimit, rearGuard, rearStation, troopSpeed } from './troopMovement'
 import { enemyKingdom, enemySummons, isSummon, rivalBuilding } from './kingdomCombat'
 import { cityHostiles } from './cityWatch'
@@ -562,7 +563,8 @@ export function maneuver(b: Basin, s: Side, group: Formation) {
     const path = spec.air ? destination : waypoint(u,stationGoal,b.freeze,b.journey?.walking?.breaches)
     const onStation=close&&!rotation
     const route=mark&&'site' in mark&&!outside ? mark : bank??rendezvous??active
-    const steer=spec.air||onStation?path:b.navigation.walk(u,path,s,route,!!campaign || !!passage || !!opening && !!assault)
+    const street = !spec.air && !onStation && b.starAge?.street && streetWaypoint(b.starAge, u, destination)
+    const steer=street || (spec.air||onStation?path:b.navigation.walk(u,path,s,route,!!campaign || !!passage || !!opening && !!assault))
     const goal = spec.air || onStation ? path : aroundAllies(u,steer,b,s,u.duty)
     const dx = goal.x - u.x, dy = goal.y - u.y
     const d = Math.hypot(dx, dy)

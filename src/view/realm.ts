@@ -485,7 +485,8 @@ export class Realm {
         const other=remembered ? undefined : otherTown(town,j)
         const ceremony=!other&&!!j?.opening&&j.heart?.coronation?.town===town.id&&town.owner===0&&f.tick-j.foundedAt<ceremonyTicks
         const news=capture?.note??headline(f,town,ceremony)
-        if(!ceremony||news){
+        const inCapital=f.basin.starAge&&town.id===0&&town.owner===0&&!town.danger&&!capture
+        if(!inCapital&&(!ceremony||news)){
           const council=councilTown(f.basin)===town
           // Avoid "Redwake · Citadel / Occupied by the orcs" on top of
           // an allied giant. Identify the settlement and flag explicitly.

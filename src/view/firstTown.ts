@@ -155,6 +155,9 @@ function construction(g: Brush, f: Frame, screen: (p: Vec) => Vec, z: number, re
   const j = f.basin!.journey!, seat = townSeat(t,j)
   const trim = buildingTrim(t.owner,seat,!!j.company && !j.realms)
   const job = p.job ?? (building ? p : undefined)
+  // In the star chapter the starter tower is part of the eastern ward.
+  // Keep construction and subsequent upgrades on their normal job layer.
+  if (f.basin?.starAge && p.town === 0 && tower && !p.level && !job) return
   const h = screen(f.heroes[0]), culture = homeland(f)
   g.save()
   g.translate(Math.round(pos.x), Math.round(pos.y))

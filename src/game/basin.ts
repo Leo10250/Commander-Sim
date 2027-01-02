@@ -201,6 +201,8 @@ export class Basin implements BasinView {
     this.realms = new Realms(this, guest)
   }
   kingsford?:import('./ford').Kingsford
+  declare firstAge?: BasinView['firstAge']
+  declare starAge?: BasinView['starAge']
   gauntlet?: BasinView['gauntlet']
   onslaught?: BasinView['onslaught']
   get ford(){return this.kingsford?.view}
@@ -307,6 +309,8 @@ export class Basin implements BasinView {
       creatures:this.cityGuards?.length?creatures.concat(this.cityGuards.filter(m=>m.hp)):creatures,
       zones, event:this.journey?.unliving?.eclipse.event??event, stage, bites, freeze,
       gauntlet:this.gauntlet,
+      ...(this.firstAge && {firstAge:this.firstAge}),
+      ...(this.starAge && {starAge:this.starAge}),
       onslaught:this.onslaught,
       ...(this.game.outcome!==null && {record:this.record}) }
   }

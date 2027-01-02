@@ -62,6 +62,10 @@ import './view/fallNotice.css'
 import { Command } from './view/command'
 import { AdventureHud } from './view/adventure'
 import { updateGauntlet } from './view/gauntletHUD'
+import { updateAgeHUD } from './view/firstAgeUI'
+import { starKey, updateStarHUD, type StarAction } from './view/starUI'
+import { moonTown } from './view/starDistrict'
+import { ageAction, agePaths, type AgePath, type AgeOrder } from './game/firstAge'
 import { updateOnslaught } from './view/onslaughtHUD'
 import { prepareOnslaught } from './view/battleGuide'
 import type { World } from './view/world'
@@ -73,6 +77,14 @@ import { checkUpdate, startUpdates } from './view/release'
 import './view/release.css'
 import { startWebAnalytics } from './webAnalytics'
 
+// The street rehearsal owns its input and clock. Never open a campaign or a
+// network room in the background of the rehearsal.
+if ((import.meta.env.DEV || import.meta.env.MODE === 'war') && !location.hash &&
+    new URLSearchParams(location.search).get('world') === 'street') {
+  void import('./view/street').then(({ startStreet }) => startStreet())
+} else startCampaign()
+
+function startCampaign() {
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)!
 const app = find('#app')
 app.innerHTML = `<div id="landscape" aria-hidden="true"></div><div id="title"></div><div id="field" hidden></div><div id="hud" hidden></div>
@@ -125,6 +137,25 @@ let retrySave=false
 let savingToLeave=false
 let drill: EventName | 'intro' | 'crisis' | undefined
 let trial:Trial|undefined
+let starStart:import('./game/starAge').StarStart|undefined
+function issueStarOrder(order:StarAction){
+  if(!active()||trial!=='starAge'||room||planningLive()||!frame?.basin?.starAge)return
+  if(order==='restart')return setup('solo')
+  if(order==='pause'||order==='resume'){
+    if(order==='pause')controls.releaseField()
+    engineMessage({type:'pause',paused:order==='pause'})
+    return
+  }
+  sound.click()
+  engineMessage({type:'starAge',round,order})
+}
+let firstPath:AgePath='magic'
+function issueAgeOrder(order:AgeOrder|'restart'){
+  if(!active()||trial!=='firstAge'||room||planningLive()||!frame?.basin?.firstAge)return
+  if(order==='restart')return setup('solo')
+  sound.click()
+  engineMessage({type:'firstAge',round,order})
+}
 let waitingForArena=false
 let waitingForBriefing=false
 function chooseTrial(id:string|null) {
@@ -319,6 +350,12 @@ const controls = new Controls(field, {
       return true
     }
     if (decision==='armory') return hud.armory?.key(key,repeat,backwards) ?? false
+    if(!decision&&frame?.basin?.starAge&&starKey(key,repeat))return true
+    if(key==='KeyO'&&!decision&&frame?.basin?.firstAge){
+      const order=ageAction(frame.basin.firstAge,frame.heroes[0],frame.tick)
+      if(order&&!repeat)issueAgeOrder(order)
+      return true
+    }
     if (key==='KeyC' && hud.lineage?.available) {
       if (!repeat) toggleLineage()
       return true
@@ -783,7 +820,7 @@ function rebuildHud(restored = false) {
     // visible frame. Keep the choice available in C without interrupting play.
     hud.lineage.skipInitial = !frame && !restored && (trial&&startsRival(trial)?'checkpoint':true)
     hud.lineage.lastPrompt = lastPrompt
-    hud.lineage.ready = () => active() && !waitingForArena && !document.hidden &&
+    hud.lineage.ready = () => active() && (trial!=='firstAge'&&trial!=='starAge'||decision==='lineage') && !waitingForArena && !document.hidden &&
       (!decision || decision === 'lineage') && !road.open && !command.open &&
       !command.paths?.open && !command.realm?.active && !controls.choosing && fallen.hidden
   }
@@ -793,7 +830,7 @@ function rebuildHud(restored = false) {
       hud.armory.lastPrompt=lastSkillPrompt??0
       hud.armory.skipInitial=!frame&&!restored
       hud.armory.learn=order=>engineMessage(order)
-      hud.armory.readyForSkills=()=>active()&&!waitingForArena&&!document.hidden&&!decision&&
+      hud.armory.readyForSkills=()=>active()&&trial!=='starAge'&&!waitingForArena&&!document.hidden&&!decision&&
         !road.open&&!command.open&&!command.paths?.open&&!command.realm?.active&&!controls.choosing&&
         !tactics.active&&!hud.sidebar&&!hud.overview?.open&&!library.open&&!hud.lineage?.open&&
         !hud.celebrating&&fallen.hidden&&legends.hidden
@@ -974,6 +1011,8 @@ function present(data: ArrayBuffer, reconnect = data) {
   coRulers.update(f)
   if(!f.basin?.journey?.decision)hud.resolvePrompts(f,side)
   if(f.basin?.gauntlet)updateGauntlet(hudRoot,f.basin.gauntlet,action=>engineMessage({type:'practice',round,action}),f)
+  if(f.basin?.firstAge)updateAgeHUD(hudRoot,f,issueAgeOrder)
+  if(f.basin?.starAge)updateStarHUD(hudRoot,f,issueStarOrder,hud.skills!)
   if(f.basin?.onslaught)updateOnslaught(hudRoot,f,toggle=>engineMessage({type:'onslaught',round,toggle}))
   if(command.paths)command.paths.onTrade=(decree,town)=>engineMessage({type:'decree',round,decree,town})
   if(command.paths)command.paths.onDiplomacy=order=>engineMessage({type:'diplomacy',round,order})
@@ -1092,7 +1131,9 @@ function run(match: ArmySetting, id: number, ms: number,restored?:Resumed) {
   world.reset(side, !size)
   world.battlefieldView=titanDemo(trial)?demoView():'fixed'
   if(trial==='away'||trial==='pursuit'||trial==='bell')world.zoomBy(-.18)
-  if(trial==='onslaught')world.zoomBy(.025)
+  if(trial==='firstAge')world.zoomBy(.22)
+  if(trial==='starAge')world.zoomBy(.10)
+  else if(trial==='onslaught')world.zoomBy(.025)
   else if(titanDemo(trial))world.zoomBy(-.21)
   else if(startsTown(trial))world.zoomBy(.12)
   else if(trial==='allies')world.zoomBy(.34)
@@ -1124,6 +1165,8 @@ function run(match: ArmySetting, id: number, ms: number,restored?:Resumed) {
       type: 'start',
       solo: !room || !!expedition,
       trial: room ? undefined : trial,
+      ...(!room&&trial==='firstAge'&&{firstPath}),
+      ...(!room&&trial==='starAge'&&{starStart}),
       round,
       size,
       paused: true,
@@ -1966,6 +2009,11 @@ document.addEventListener('click', (e) => {
       void readyUp()
       break
     case 'start':
+      if(trial==='firstAge')firstPath=agePaths.find(p=>p===el.dataset.firstPath)??'magic'
+      if(trial==='starAge')starStart={
+        auto:el.dataset.starStart==='realm',street:moonTown,
+        consent:!!veil.querySelector<HTMLInputElement>('[data-star-consent]')?.checked,
+      }
       if (stage === 'lobby' && (!room || ready)) void begin()
       break
     case 'again':
@@ -2010,3 +2058,4 @@ else {
 startWebAnalytics()
 startUpdates(()=>stage==='home'&&!room&&!overlay&&!preparing&&!engine&&!openingSave&&
   !saves.loading&&!saves.saving&&!expeditionSaves.loading&&!expeditionSaves.saving&&!document.querySelector('dialog[open]'))
+}

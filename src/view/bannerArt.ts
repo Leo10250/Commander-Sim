@@ -178,6 +178,7 @@ export function bannerArt(g:Brush,f:Frame,screen:Project,z:number,reduced:boolea
     tag({x:at.x,y:at.y-Math.max(47,z*65)},title+' »',p.marching,crest(p.role),gold)
   }
   for(const p of a.posts){
+    if(!command&&f.basin?.starAge&&p.town===0&&!p.returning)continue
     const training=p.town>=0&&!p.paused&&p.nextBatch>0
     if(!p.stationed&&!(training&&p.drill>0))continue
     const base=p.town<0?CAMPS[0]:towns[p.town]

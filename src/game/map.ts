@@ -22,6 +22,7 @@ import {
 
 import { atlas, BANK, riverRoutes, crossingWidth, FROST, PIERS, configureWorld, worldKey } from './atlas'
 import { obstaclesNear } from './landscape'
+import { containStreet } from './starStreet'
 import { onFootbridge } from './crossing'
 import { targetSight } from './vision'
 export { BANK, CROSSINGS, crossingWidth, FROST, PIERS } from './atlas'
@@ -294,8 +295,9 @@ function skirtTerrain(pos: Vec) {
   }
 }
 export function contain(pos: Vec, world: Battlefield, side: number) {
-  if(world.journey && !airborne(pos))skirtTerrain(pos)
-  if (isWater(pos, world.freeze) && !onFootbridge(pos,world.journey?.road)) pos.x = MID.x + (pos.x < MID.x ? -BANK : BANK)
+  const street = world.starAge?.street && !airborne(pos) && containStreet(world.starAge, pos)
+  if(!street && world.journey && !airborne(pos))skirtTerrain(pos)
+  if (!street && isWater(pos, world.freeze) && !onFootbridge(pos,world.journey?.road)) pos.x = MID.x + (pos.x < MID.x ? -BANK : BANK)
   // A short-lived break stops ground traffic at the lip of a timber bridge.
   if (Math.abs(pos.x - MID.x) < 30 && world.journey?.walking?.breaches.some(g=>Math.abs(g.y-pos.y)<64))
     pos.x=MID.x+(pos.x<MID.x?-30:30)

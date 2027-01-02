@@ -16,6 +16,8 @@ import { detail, supplyText, t, zh, type Word } from './i18n'
 import type { LinkState } from './room'
 import {worldTrial} from './game/worldTrial'
 import {worldLobby} from './view/worldTrials'
+import {firstAgeLobby} from './view/firstAgeUI'
+import { starLobby } from './view/starUI'
 import {heartTrial} from './game/heart'
 import {heartLobby} from './view/heartTrials'
 import {wealthTrial} from './game/wealth'
@@ -146,6 +148,8 @@ function fieldPlan(s: Setup) {
 }
 
 export function warLobby(trial:Trial,campaign='') {
+  if(trial==='starAge')return panel('solo',starLobby(),'home','star-lobby')
+  if(trial==='firstAge')return panel('solo',firstAgeLobby(),'home','age-lobby')
   if(trial==='ford')return fordLobby()
   if(worldTrial(trial))return panel('solo',campaign+worldLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby world-lobby')
   if(heartTrial(trial))return panel('solo',heartLobby(trial)+btn('start','start',true),'home','lobby war-lobby dragon-lobby legion-lobby')

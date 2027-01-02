@@ -1120,7 +1120,7 @@ export class Paths {
     g.restore()
   }
   guide(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:number,reduced:boolean,alarm?:import('./fieldReports').FieldReport) {
-    if(f.basin?.gauntlet)return
+    if(f.basin?.gauntlet||f.basin?.starAge&&!alarm&&!this.tracker.pinned)return
     const trail:Tale|undefined=alarm?{kind:'front',title:alarm.title,mark:alarm.title,hint:alarm.detail,story:'',place:alarm.destination}:this.tracked, h=f.heroes[0]
     if(!h.hp || this.open)return
     const basin=f.basin!, local=roadTarget(f), plot=basin.teams[0].focus

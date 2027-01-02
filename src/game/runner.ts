@@ -9,6 +9,8 @@ import { startRaid } from './highway'
 import { settleDispute } from './reprisals'
 import { estateOrder } from './estates'
 import { Battle } from './battle'
+import { ageOrder, type AgePath, type AgeOrder } from './firstAge'
+import { starOrder, type StarOrder, type StarStart } from './starAge'
 import { learn, type Learn } from './talents'
 import { remember } from './memorial'
 import { passOrder, type PassOrder } from './mountainPass'
@@ -42,7 +44,9 @@ export type Control =
   | { type:'saveCampaign'; round:number; requestId:number; client:ClientMemory; scope?:SaveScope }
   | { type:'loadCampaign'; data:ArrayBuffer; preview?:true; scope?:SaveScope }
   | { type: 'adventure'; round: number; action: unknown }
-  | { type: 'start'; size: Army; solo: boolean; round: number; scenario: Scenario; paused?: boolean; trial?: Trial }
+  | { type: 'start'; size: Army; solo: boolean; round: number; scenario: Scenario; paused?: boolean; trial?: Trial; firstPath?:AgePath; starStart?:StarStart }
+  | { type: 'starAge'; round:number; order:StarOrder }
+  | { type: 'firstAge'; round:number; order:AgeOrder }
   | ({ type: 'input'; side: Side } & Packet)
   | { type: 'guestSeen'; round: number; tick: number }
   | { type: 'pause'; paused: boolean }
@@ -275,7 +279,7 @@ function handle(msg: Control, guest = false) {
         new CampaignSave(battle,msg.scenario,startsTown(msg.trial)?msg.trial:undefined):undefined
       trialStep = undefined
       if ((import.meta.env.DEV || import.meta.env.MODE==='war') && msg.trial) {
-        const step = deployTrial(battle,msg.trial)
+        const step = deployTrial(battle,msg.trial,msg.firstPath,msg.starStart)
         if (typeof step === 'function') trialStep = step
       }
       lastWorks = 0
@@ -302,6 +306,16 @@ function handle(msg: Control, guest = false) {
       send()
       break
     }
+    case 'starAge':
+      if(solo && battle?.round===msg.round && battle.outcome===null && battle.basin?.starAge){
+        starOrder(battle.basin,msg.order)
+        send()
+      }
+      break
+    case 'firstAge':
+      if(solo && !paused && battle?.round===msg.round && battle.outcome===null && battle.basin?.firstAge)
+        ageOrder(battle.basin,msg.order)
+      break
     case 'practice': {
       const circuit=battle?.basin?.gauntlet
       if(!solo||!circuit||battle?.round!==msg.round)return

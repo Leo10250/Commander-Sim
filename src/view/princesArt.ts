@@ -1,4 +1,5 @@
 import {wheelTravel} from './frontierMotion'
+import {propSheets} from './starDistrict'
 import {crossingWidth} from '../game/atlas'
 import {dist2,TILT,type Frame,type Side,type Vec} from '../game/model'
 import type { Culture } from '../game/frontier'
@@ -490,6 +491,15 @@ function caravan(g:Brush,w:Merchant,t:number,f:Frame,quiet:boolean,defenders?:nu
   const owner=wagonBanner(f,w)
   const dye=owner===undefined?guildDyes[w.id]:companyPaint(owner).base
   const livery:Livery=raidTarget(f,w)?'target':foreignCaravan(f,w)?'foreign':owner==='enemy'?'local':owner??'local'
+  if(f.basin?.starAge&&propSheets[1]&&w.tier!==3&&!raided&&!w.grab&&!w.shot&&livery!=='target'&&dist2(f.basin.starAge,w)<670**2){
+    g.save()
+    g.translate(w.x,w.y*TILT)
+    if(flip)g.scale(-1,1)
+    g.imageSmoothingEnabled=true
+    g.drawImage(propSheets[1],-55,-83,110,110)
+    g.restore()
+    return
+  }
   const guard=owner==='enemy'?'red':owner===0?'host':owner===1?'guest':owner??'neutral'
   const shooter=raided?-1:w.guards.findIndex(hp=>hp>0)
   const age=w.shot?f.tick-w.shot.at:Infinity

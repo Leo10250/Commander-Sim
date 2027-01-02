@@ -20,9 +20,9 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**IV.5.6 follow-up · Kingdom recruitment**. Leo found it hard to tell what the workshops were training and wanted to plan his army without managing every town. After claiming a town, open **Tab → Army → Kingdom recruitment** or **B → Recruit → Kingdom recruitment**. Pick a unit and set how many to keep. Preview the next class before confirming. Leave the list empty to keep local traditions.
+**Playable locally · Chapter II · [The first royal work](CAMPAIGN.md#the-first-royal-work)**. Run `npm run kingdom` and [take the mage crown](http://127.0.0.1:5319/?world=starAge). Press **O** to open the council, delegate the quest and set automatic advancement independently. By default the realm waits for your approval. Visit Esen and deliver the core yourself to learn both runes immediately. The spell on the combat bar (**Y**) becomes Nova in Age II. This local trial leaves campaign saves alone.
 
-Try it in solo, shared rule or separate kingdoms. Can you tell which town is training your next soldier, who will command them and what to do when that town comes under attack? [Recruitment rules](CAMPAIGN.md#kingdom-recruitment) · [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
+Leo liked Redwake’s art, mistook study and construction for quest progress, and saw people disappear at the fruit stall. The tracker now shows the goal, step and reward. Travellers, soldiers and the ruler sort by their feet at stalls and houses. Can you follow a patrol through town and tell when it needs you? [Street rehearsal](http://127.0.0.1:5319/?world=street) · [Painted version](http://127.0.0.1:5319/?world=starAge&art=painted) · [Earlier rehearsal](http://127.0.0.1:5319/?world=firstAge) · [Chapter notes](docs/civilization-research/phase-4/README.md)
 
 **Chapter V direction** — The finale combines a war among kingdoms, hard choices about what to save and extraordinary powers earned through the campaign. Players who build and sustain towns can wield supernatural powers of their own. In separate kingdoms, both rulers can pursue different and even incompatible endings. [The Last War](CAMPAIGN.md#chapter-v--the-last-war)
 

@@ -310,7 +310,10 @@ export function save(key: string, value: string) {
   }
 }
 
-const initial = setting('language', navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en')
+const localChapter = (import.meta.env?.DEV || import.meta.env?.MODE==='war') && typeof location!=='undefined'
+  && new URLSearchParams(location.search).get('world')==='starAge'
+const initial = (localChapter && new URLSearchParams(location.search).get('lang')) ||
+  setting('language', navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en')
 export let zh = initial === 'zh-CN'
 export const say = (en: string, cn: string) => zh ? cn : en
 export const t = (word: Word): string => phrases[word][zh ? 1 : 0]

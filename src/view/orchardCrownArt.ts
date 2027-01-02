@@ -193,6 +193,7 @@ export function orchardGround(g:Brush,f:Frame,time:number,quiet:boolean){
   const heart=f.basin!.journey!.heart!
   const t=quiet?0:time
   for(const q of heart.gardens.gardens){
+    if(f.basin?.starAge&&q.town===0)continue
     const h=heart.homes.find(k=>k.town===q.town&&k.kind==='healer')
     if(!h)continue
     for(const [i,a] of q.trees.entries())if(visibility(f,0,a)){

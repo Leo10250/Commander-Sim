@@ -199,7 +199,7 @@ export class LineagePicker {
       this.close()
     }
     const kingdom=!this.side&&basin.journey?.founded?realmName(basin.journey):undefined
-    const title=heading(team.phase)
+    const title=basin.firstAge&&team.phase===0?say('Army tradition','军备路线'):heading(team.phase)
     const used=structuresAt(basin,this.side,-1).length
     const key=join(current[0],team.legend?.id??'',String(team.era),String(used),kingdom??'')
     if(this.keyframe!==key){

@@ -100,6 +100,7 @@ export function oathColors(key:keyof typeof crests):Record<string,string>{
 }
 
 export function oathBadge(g:Brush,f:Frame,x:number,y:number,reduced:boolean){
+  if(f.basin?.starAge)return
   const b=f.basin!,j=b.journey!,h=f.heroes[0],key=j.heart?.coronation?.kind
   if(!j.founded||h.back||h.slot!==-1||f.tick-j.foundedAt<170||!hasCrest(key,!!j.opening))return
   const colors=oathColors(key)

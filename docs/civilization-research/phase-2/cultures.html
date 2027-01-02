@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>六代文明图志 · Commander Sim</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f9f4e8;color:#122f3a;font:16px/1.65 "Microsoft YaHei","PingFang SC",sans-serif;margin:0}
+header{background:#102c37;color:#fff6de;border-top:5px solid #efbd71}
+.wrap,main{width:min(1240px,92%);margin:auto}
+nav,.meta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+nav{letter-spacing:.12em;font:bold 14px Georgia,serif;color:#f6ce90;padding:20px 0;border-bottom:1px solid #49606a}
+a{color:#095c56;text-underline-offset:4px}nav a{font:15px sans-serif;letter-spacing:0;color:#f6ce90}
+a:focus-visible{outline:3px solid #dc8345}
+h1,h2,h3{line-height:1.32;font-family:Georgia,"Songti SC","SimSun",serif;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4vw,54px);margin:24px 0 8px;letter-spacing:.06em}
+p{margin:4px 0}header p{padding-bottom:25px;color:#d0e0df}
+input{position:absolute;clip-path:inset(50%);height:1px;width:1px}
+.tabs{display:grid;grid-template-columns:116px repeat(6,1fr);align-items:stretch;gap:6px;margin-top:24px}
+.tabs b{display:flex;align-items:center;color:#8b492d}
+.tabs label{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px;text-align:center;cursor:pointer;line-height:1.38;font-weight:bold;padding:10px 2px;background:#ece5d5}
+.tabs label:hover{background:#e0d7bc}
+small{font-size:12px;font-weight:400}
+section,article{display:none}
+section{margin:28px 0 18px}
+h2{font-size:clamp(23px,2.15vw,33px);margin-bottom:6px}
+.deck,.lines{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px}
+article{background:#fffdf8;border:1px solid #d9d2bf;overflow:hidden;box-shadow:0 3px 9px #1b332c09}
+.art{display:block;aspect-ratio:3/2;overflow:hidden;position:relative;background:#d6ccb5}
+.art img{position:absolute;width:200%;height:300%;max-width:none;image-rendering:pixelated}
+.caption{padding:14px 17px 18px}
+.meta{font-size:13px;font-weight:bold;letter-spacing:.06em;color:#8c4728}.meta span{color:#145952}
+h3{font-size:23px;margin:8px 0 5px}
+.caption p,.lines{font-size:15px;color:#304c51}
+.lines{margin:18px 0}.lines div{border-top:2px solid #156259;padding:10px 0}.lines b{display:block;color:#17433f;font-size:18px}
+aside{background:#e9e3d3;border-left:4px solid #a35a35;padding:16px 22px;margin:10px 0 15px}
+footer{padding:24px 0 40px;margin-top:24px;border-top:1px solid #c7bead;font-size:14px;color:#4c6060}
+@media(max-width:950px){.deck,.lines{grid-template-columns:1fr 1fr}.tabs{grid-template-columns:repeat(6,1fr)}.tabs b{grid-column:1/-1}}
+@media(max-width:660px){.tabs{grid-template-columns:repeat(3,1fr);gap:4px;font-size:15px;margin-top:12px}.tabs label{padding:9px 2px;gap:3px}.tabs b{padding-top:3px}.deck,.lines{grid-template-columns:1fr}.lines{gap:6px}section{margin:22px 0 12px}header p{font-size:14px;padding-bottom:15px}nav{padding:15px 0}h1{margin-top:14px}}
+@media print{.tabs,nav{display:none}.deck{grid-template-columns:1fr 1fr}article{break-inside:avoid}}
+#v0:checked ~ .tabs [for=v0]{color:#fff7de;background:#145952}#v0:focus-visible ~ .tabs [for=v0]{outline:3px solid #d36d3b;outline-offset:1px}#v0:checked ~ .deck .t0,#v0:checked ~ .s0{display:block}
+#v1:checked ~ .tabs [for=v1]{color:#fff7de;background:#145952}#v1:focus-visible ~ .tabs [for=v1]{outline:3px solid #d36d3b;outline-offset:1px}#v1:checked ~ .deck .t1,#v1:checked ~ .s1{display:block}
+#v2:checked ~ .tabs [for=v2]{color:#fff7de;background:#145952}#v2:focus-visible ~ .tabs [for=v2]{outline:3px solid #d36d3b;outline-offset:1px}#v2:checked ~ .deck .t2,#v2:checked ~ .s2{display:block}
+#v3:checked ~ .tabs [for=v3]{color:#fff7de;background:#145952}#v3:focus-visible ~ .tabs [for=v3]{outline:3px solid #d36d3b;outline-offset:1px}#v3:checked ~ .deck .t3,#v3:checked ~ .s3{display:block}
+#v4:checked ~ .tabs [for=v4]{color:#fff7de;background:#145952}#v4:focus-visible ~ .tabs [for=v4]{outline:3px solid #d36d3b;outline-offset:1px}#v4:checked ~ .deck .t4,#v4:checked ~ .s4{display:block}
+#v5:checked ~ .tabs [for=v5]{color:#fff7de;background:#145952}#v5:focus-visible ~ .tabs [for=v5]{outline:3px solid #d36d3b;outline-offset:1px}#v5:checked ~ .deck .t5,#v5:checked ~ .s5{display:block}
+#v6:checked ~ .tabs [for=v6]{color:#fff7de;background:#145952}#v6:focus-visible ~ .tabs [for=v6]{outline:3px solid #d36d3b;outline-offset:1px}#v6:checked ~ .deck .t6,#v6:checked ~ .s6{display:block}
+#v7:checked ~ .tabs [for=v7]{color:#fff7de;background:#145952}#v7:focus-visible ~ .tabs [for=v7]{outline:3px solid #d36d3b;outline-offset:1px}#v7:checked ~ .deck .t7,#v7:checked ~ .s7{display:block}
+#v8:checked ~ .tabs [for=v8]{color:#fff7de;background:#145952}#v8:focus-visible ~ .tabs [for=v8]{outline:3px solid #d36d3b;outline-offset:1px}#v8:checked ~ .deck .t8,#v8:checked ~ .s8{display:block}
+#v9:checked ~ .tabs [for=v9]{color:#fff7de;background:#145952}#v9:focus-visible ~ .tabs [for=v9]{outline:3px solid #d36d3b;outline-offset:1px}#v9:checked ~ .deck .t9,#v9:checked ~ .s9{display:block}
+#v10:checked ~ .tabs [for=v10]{color:#fff7de;background:#145952}#v10:focus-visible ~ .tabs [for=v10]{outline:3px solid #d36d3b;outline-offset:1px}#v10:checked ~ .deck .t10,#v10:checked ~ .s10{display:block}
+#v11:checked ~ .tabs [for=v11]{color:#fff7de;background:#145952}#v11:focus-visible ~ .tabs [for=v11]{outline:3px solid #d36d3b;outline-offset:1px}#v11:checked ~ .deck .t11,#v11:checked ~ .s11{display:block}
+</style>
+</head>
+<body>
+<header id="top"><div class="wrap"><nav>COMMANDER SIM　·　02 <a href="review.html#breakthrough">第一批铁件的去向 ↗</a></nav>
+<h1>六代文明图志</h1><p>六条路线，三十六幅人物与街景概念。选一代横看六种文化，或选一条路线跟一个人走过六代。</p></div></header>
+<main>
+<input type="radio" id="v0" name="view" aria-label="比较同代文化 · 古代">
+<input type="radio" id="v1" name="view" aria-label="比较同代文化 · 工械">
+<input type="radio" id="v2" name="view" aria-label="比较同代文化 · 蒸汽">
+<input type="radio" id="v3" name="view" aria-label="比较同代文化 · 电气" checked>
+<input type="radio" id="v4" name="view" aria-label="比较同代文化 · 自主">
+<input type="radio" id="v5" name="view" aria-label="比较同代文化 · 折跃">
+<input type="radio" id="v6" name="view" aria-label="看一条路线 · 机械化">
+<input type="radio" id="v7" name="view" aria-label="看一条路线 · 外星科技">
+<input type="radio" id="v8" name="view" aria-label="看一条路线 · 魔法">
+<input type="radio" id="v9" name="view" aria-label="看一条路线 · 神话">
+<input type="radio" id="v10" name="view" aria-label="看一条路线 · 部落">
+<input type="radio" id="v11" name="view" aria-label="看一条路线 · 巨兽">
+<div class="tabs"><b>比较同一代</b><label for="v0"><small>I</small>古代</label><label for="v1"><small>II</small>工械</label><label for="v2"><small>III</small>蒸汽</label><label for="v3"><small>IV</small>电气</label><label for="v4"><small>V</small>自主</label><label for="v5"><small>VI</small>折跃</label><b>追溯一条路线</b><label for="v6"><small>工业</small>机械化</label><label for="v7"><small>工业</small>外星科技</label><label for="v8"><small>奥术</small>魔法</label><label for="v9"><small>奥术</small>神话</label><label for="v10"><small>蛮荒</small>部落</label><label for="v11"><small>蛮荒</small>巨兽</label></div>
+<section class="s0"><h2>古代　·　让河水做工，或让守卫能控关</h2><p>第一次独自远行，留在城里的人能照顾谁？　<a href="#research">本代研究 ↓</a></p></section>
+<section class="s1"><h2>工械　·　由固定机械走向批量生产</h2><p>你能利用地形改变队伍的走法吗？　<a href="#research">本代研究 ↓</a></p></section>
+<section class="s2"><h2>蒸汽　·　从预先备货走向实时调度</h2><p>你能把在一座城造好的东西，用在另一条战线上吗？　<a href="#research">本代研究 ↓</a></p></section>
+<section class="s3"><h2>电气　·　让设备离开固定站独立工作</h2><p>你能在途中改变计划，救到原本来不及救的人吗？　<a href="#research">本代研究 ↓</a></p></section>
+<section class="s4"><h2>自主　·　让遥远的两个地方成为近邻</h2><p>没有固定城镇的地方，能不能成为下一次远征的起点？　<a href="#research">本代研究 ↓</a></p></section>
+<section class="s5"><h2>折跃　·　把旅途积累的力量用在故乡</h2><p>当来回不再花时间，你想让这个世界变成什么样？　<a href="#research">本代研究 ↓</a></p></section>
+<section class="s6"><h2>机械化　·　铜齿与钢轨</h2><p>红辫与铜齿徽章贯穿六代。皮围裙、护目镜、调度耳机与装甲分别交代她今天如何工作。　<a href="concepts/forge.png">原画 ↗</a></p></section>
+<section class="s7"><h2>外星科技　·　棱镜与重力</h2><p>白发勘探员从残片上磨出第一片镜片。观察、复制与驾驭异星器物各有一套工具。　<a href="concepts/alien.png">原画 ↗</a></p></section>
+<section class="s8"><h2>魔法　·　星墨与镜廊</h2><p>银白卷发与星形耳坠辨认同一位施术者。她从亲手绘符，走到让术式独立运作。　<a href="concepts/star.png">原画 ↗</a></p></section>
+<section class="s9"><h2>神话　·　龙焰与日轮</h2><p>火焰胸针、龙鳞与翼形护具记录养龙人和幼龙一同成长。龙的职责随聚落扩大而变化。　<a href="concepts/myth.png">原画 ↗</a></p></section>
+<section class="s10"><h2>部落　·　赤纹与根城</h2><p>红辫、颊痕与织纹连起林地猎手和根城统领。往后走，绳结、鞍具和活木建筑会愈加精密。　<a href="concepts/clan.png">原画 ↗</a></p></section>
+<section class="s11"><h2>巨兽　·　象牙与山歌</h2><p>蓝编绳、豹纹和短笛延续到象牙礼冠。居所由岸边营地长成由巨兽驮负的城区。　<a href="concepts/beast.png">原画 ↗</a></p></section>
+<div class="deck"><article class="t0 t6"><a class="art" href="concepts/forge.png" aria-label="查看机械化六代原画"><img src="concepts/forge.png" alt="机械化 · 古代 · 炉边锻工" style="left:-0%;top:-0%"></a><div class="caption"><div class="meta">工业　/　机械化<span>I　古代</span></div><h3>炉边锻工</h3><p>用手锤打出第一套车轴，决定运粮还是运石。</p></div></article>
+<article class="t1 t6"><a class="art" href="concepts/forge.png" aria-label="查看机械化六代原画"><img src="concepts/forge.png" alt="机械化 · 工械 · 河谷水闸" style="left:-100%;top:-0%"></a><div class="caption"><div class="meta">工业　/　机械化<span>II　工械</span></div><h3>河谷水闸</h3><p>水轮带动闸机。最后一车过桥前要有人挡住追兵。</p></div></article>
+<article class="t2 t6"><a class="art" href="concepts/forge.png" aria-label="查看机械化六代原画"><img src="concepts/forge.png" alt="机械化 · 蒸汽 · 蒸汽机床" style="left:-0%;top:-100%"></a><div class="caption"><div class="meta">工业　/　机械化<span>III　蒸汽</span></div><h3>蒸汽机床</h3><p>用一条产线为几座镇加工通用零件，或先备桥节。</p></div></article>
+<article class="t3 t6"><a class="art" href="concepts/forge.png" aria-label="查看机械化六代原画"><img src="concepts/forge.png" alt="机械化 · 电气 · 机动调度" style="left:-100%;top:-100%"></a><div class="caption"><div class="meta">工业　/　机械化<span>IV　电气</span></div><h3>机动调度</h3><p>无线电指挥已经离站的抢修车到另一处故障点。</p></div></article>
+<article class="t4 t6"><a class="art" href="concepts/forge.png" aria-label="查看机械化六代原画"><img src="concepts/forge.png" alt="机械化 · 自主 · 自展救护站" style="left:-0%;top:-200%"></a><div class="caption"><div class="meta">工业　/　机械化<span>V　自主</span></div><h3>自展救护站</h3><p>无人机在远郊展开诊所。留站救人还是收回载具？</p></div></article>
+<article class="t5 t6"><a class="art" href="concepts/forge.png" aria-label="查看机械化六代原画"><img src="concepts/forge.png" alt="机械化 · 折跃 · 城市折跃站" style="left:-100%;top:-200%"></a><div class="caption"><div class="meta">工业　/　机械化<span>VI　折跃</span></div><h3>城市折跃站</h3><p>通勤广场接入全境，远方的援军和货物瞬时抵达。</p></div></article>
+<article class="t0 t7"><a class="art" href="concepts/alien.png" aria-label="查看外星科技六代原画"><img src="concepts/alien.png" alt="外星科技 · 古代 · 坠星勘探" style="left:-0%;top:-0%"></a><div class="caption"><div class="meta">工业　/　外星科技<span>I　古代</span></div><h3>坠星勘探</h3><p>勘明残骸，把珍贵晶片留给工匠或带进下一座遗迹。</p></div></article>
+<article class="t1 t7"><a class="art" href="concepts/alien.png" aria-label="查看外星科技六代原画"><img src="concepts/alien.png" alt="外星科技 · 工械 · 聚光镜场" style="left:-100%;top:-0%"></a><div class="caption"><div class="meta">工业　/　外星科技<span>II　工械</span></div><h3>聚光镜场</h3><p>校准镜架，把热量引到提水装置或山口信标。</p></div></article>
+<article class="t2 t7"><a class="art" href="concepts/alien.png" aria-label="查看外星科技六代原画"><img src="concepts/alien.png" alt="外星科技 · 蒸汽 · 晶芯装配" style="left:-0%;top:-100%"></a><div class="caption"><div class="meta">工业　/　外星科技<span>III　蒸汽</span></div><h3>晶芯装配</h3><p>复制成组能源匣，给营地器具或重载车换装。</p></div></article>
+<article class="t3 t7"><a class="art" href="concepts/alien.png" aria-label="查看外星科技六代原画"><img src="concepts/alien.png" alt="外星科技 · 电气 · 阵列导航" style="left:-100%;top:-100%"></a><div class="caption"><div class="meta">工业　/　外星科技<span>IV　电气</span></div><h3>阵列导航</h3><p>沿天线覆盖范围校正车队路线，改赴刚发现的空地。</p></div></article>
+<article class="t4 t7"><a class="art" href="concepts/alien.png" aria-label="查看外星科技六代原画"><img src="concepts/alien.png" alt="外星科技 · 自主 · 反重力平台" style="left:-0%;top:-200%"></a><div class="caption"><div class="meta">工业　/　外星科技<span>V　自主</span></div><h3>反重力平台</h3><p>悬空站越过峭壁独立施工，货物投放与撤离共用运载器。</p></div></article>
+<article class="t5 t7"><a class="art" href="concepts/alien.png" aria-label="查看外星科技六代原画"><img src="concepts/alien.png" alt="外星科技 · 折跃 · 空间折面" style="left:-100%;top:-200%"></a><div class="caption"><div class="meta">工业　/　外星科技<span>VI　折跃</span></div><h3>空间折面</h3><p>用三角形空间裂口接通异地。整批货与人员同时抵达。</p></div></article>
+<article class="t0 t8"><a class="art" href="concepts/star.png" aria-label="查看魔法六代原画"><img src="concepts/star.png" alt="魔法 · 古代 · 草药刻符" style="left:-0%;top:-0%"></a><div class="caption"><div class="meta">奥术　/　魔法<span>I　古代</span></div><h3>草药刻符</h3><p>把单张护符留给村医，或随身携带去山口救人。</p></div></article>
+<article class="t1 t8"><a class="art" href="concepts/star.png" aria-label="查看魔法六代原画"><img src="concepts/star.png" alt="魔法 · 工械 · 引潮水廊" style="left:-100%;top:-0%"></a><div class="caption"><div class="meta">奥术　/　魔法<span>II　工械</span></div><h3>引潮水廊</h3><p>以石拱束住水流，灌溉高田或让出一段浅滩。</p></div></article>
+<article class="t2 t8"><a class="art" href="concepts/star.png" aria-label="查看魔法六代原画"><img src="concepts/star.png" alt="魔法 · 蒸汽 · 符印工坊" style="left:-0%;top:-100%"></a><div class="caption"><div class="meta">奥术　/　魔法<span>III　蒸汽</span></div><h3>符印工坊</h3><p>成批压印阵片，普通队伍也能携带结界离城。</p></div></article>
+<article class="t3 t8"><a class="art" href="concepts/star.png" aria-label="查看魔法六代原画"><img src="concepts/star.png" alt="魔法 · 电气 · 共鸣镜阵" style="left:-100%;top:-100%"></a><div class="caption"><div class="meta">奥术　/　魔法<span>IV　电气</span></div><h3>共鸣镜阵</h3><p>沿镜廊传来可信求援，路上的队伍立刻换道。</p></div></article>
+<article class="t4 t8"><a class="art" href="concepts/star.png" aria-label="查看魔法六代原画"><img src="concepts/star.png" alt="魔法 · 自主 · 守护灵庭院" style="left:-0%;top:-200%"></a><div class="caption"><div class="meta">奥术　/　魔法<span>V　自主</span></div><h3>守护灵庭院</h3><p>留一只灵狐在林间照料伤员，施术者可以继续前进。</p></div></article>
+<article class="t5 t8"><a class="art" href="concepts/star.png" aria-label="查看魔法六代原画"><img src="concepts/star.png" alt="魔法 · 折跃 · 星门长廊" style="left:-100%;top:-200%"></a><div class="caption"><div class="meta">奥术　/　魔法<span>VI　折跃</span></div><h3>星门长廊</h3><p>镜中雪城真正成为出口，人物与珍贵典籍零时直达。</p></div></article>
+<article class="t0 t9"><a class="art" href="concepts/myth.png" aria-label="查看神话六代原画"><img src="concepts/myth.png" alt="神话 · 古代 · 守卵人" style="left:-0%;top:-0%"></a><div class="caption"><div class="meta">奥术　/　神话<span>I　古代</span></div><h3>守卵人</h3><p>用恒温地炉孵化龙卵，决定把幼龙交给哪位导师。</p></div></article>
+<article class="t1 t9"><a class="art" href="concepts/myth.png" aria-label="查看神话六代原画"><img src="concepts/myth.png" alt="神话 · 工械 · 翼索吊台" style="left:-100%;top:-0%"></a><div class="caption"><div class="meta">奥术　/　神话<span>II　工械</span></div><h3>翼索吊台</h3><p>让幼龙拉起谷底的货篮，腾出地面山道。</p></div></article>
+<article class="t2 t9"><a class="art" href="concepts/myth.png" aria-label="查看神话六代原画"><img src="concepts/myth.png" alt="神话 · 蒸汽 · 龙炎窑阵" style="left:-0%;top:-100%"></a><div class="caption"><div class="meta">奥术　/　神话<span>III　蒸汽</span></div><h3>龙炎窑阵</h3><p>调度火龙给连续窑炉供热，烧出可替换的护板。</p></div></article>
+<article class="t3 t9"><a class="art" href="concepts/myth.png" aria-label="查看神话六代原画"><img src="concepts/myth.png" alt="神话 · 电气 · 空中驿道" style="left:-100%;top:-100%"></a><div class="caption"><div class="meta">奥术　/　神话<span>IV　电气</span></div><h3>空中驿道</h3><p>在落台之间用翼号召回飞行中的信使，改送前线。</p></div></article>
+<article class="t4 t9"><a class="art" href="concepts/myth.png" aria-label="查看神话六代原画"><img src="concepts/myth.png" alt="神话 · 自主 · 庇护龙巢" style="left:-0%;top:-200%"></a><div class="caption"><div class="meta">奥术　/　神话<span>V　自主</span></div><h3>庇护龙巢</h3><p>护翼展开成野外医疗营，巨龙驻守期间无法参战。</p></div></article>
+<article class="t5 t9"><a class="art" href="concepts/myth.png" aria-label="查看神话六代原画"><img src="concepts/myth.png" alt="神话 · 折跃 · 双龙日门" style="left:-100%;top:-200%"></a><div class="caption"><div class="meta">奥术　/　神话<span>VI　折跃</span></div><h3>双龙日门</h3><p>两龙衔起日轮，门下的驮队一步抵达雪国。</p></div></article>
+<article class="t0 t10"><a class="art" href="concepts/clan.png" aria-label="查看部落六代原画"><img src="concepts/clan.png" alt="部落 · 古代 · 寻踪猎手" style="left:-0%;top:-0%"></a><div class="caption"><div class="meta">蛮荒　/　部落<span>I　古代</span></div><h3>寻踪猎手</h3><p>放出猎犬寻找失散队员，或护送第一队驮兽。</p></div></article>
+<article class="t1 t10"><a class="art" href="concepts/clan.png" aria-label="查看部落六代原画"><img src="concepts/clan.png" alt="部落 · 工械 · 兽力绞盘" style="left:-100%;top:-0%"></a><div class="caption"><div class="meta">蛮荒　/　部落<span>II　工械</span></div><h3>兽力绞盘</h3><p>牵牛转绞盘，拉起沉重木闸。要不要等最后一队人？</p></div></article>
+<article class="t2 t10"><a class="art" href="concepts/clan.png" aria-label="查看部落六代原画"><img src="concepts/clan.png" alt="部落 · 蒸汽 · 鞍具作坊" style="left:-0%;top:-100%"></a><div class="caption"><div class="meta">蛮荒　/　部落<span>III　蒸汽</span></div><h3>鞍具作坊</h3><p>批量鞣制通用鞍架，沿途换兽也不用重新装货。</p></div></article>
+<article class="t3 t10"><a class="art" href="concepts/clan.png" aria-label="查看部落六代原画"><img src="concepts/clan.png" alt="部落 · 电气 · 烽塔与战角" style="left:-100%;top:-100%"></a><div class="caption"><div class="meta">蛮荒　/　部落<span>IV　电气</span></div><h3>烽塔与战角</h3><p>靠山脊传号，让骑队在岔口折向受袭的河谷。</p></div></article>
+<article class="t4 t10"><a class="art" href="concepts/clan.png" aria-label="查看部落六代原画"><img src="concepts/clan.png" alt="部落 · 自主 · 行走医寨" style="left:-0%;top:-200%"></a><div class="caption"><div class="meta">蛮荒　/　部落<span>V　自主</span></div><h3>行走医寨</h3><p>背负诊所的巨兽随军迁往下一处营地。选址要留足落脚空间。</p></div></article>
+<article class="t5 t10"><a class="art" href="concepts/clan.png" aria-label="查看部落六代原画"><img src="concepts/clan.png" alt="部落 · 折跃 · 活木根门" style="left:-100%;top:-200%"></a><div class="caption"><div class="meta">蛮荒　/　部落<span>VI　折跃</span></div><h3>活木根门</h3><p>交织的根系接通远方峡谷，居民和兽队无须再跋涉。</p></div></article>
+<article class="t0 t11"><a class="art" href="concepts/beast.png" aria-label="查看巨兽六代原画"><img src="concepts/beast.png" alt="巨兽 · 古代 · 初结兽伴" style="left:-0%;top:-0%"></a><div class="caption"><div class="meta">蛮荒　/　巨兽<span>I　古代</span></div><h3>初结兽伴</h3><p>用短笛引导幼象搬运木材，也可以把它留给营地。</p></div></article>
+<article class="t1 t11"><a class="art" href="concepts/beast.png" aria-label="查看巨兽六代原画"><img src="concepts/beast.png" alt="巨兽 · 工械 · 重载索台" style="left:-100%;top:-0%"></a><div class="caption"><div class="meta">蛮荒　/　巨兽<span>II　工械</span></div><h3>重载索台</h3><p>猛犸牵动轮盘，把重木从岸边吊到高台。</p></div></article>
+<article class="t2 t11"><a class="art" href="concepts/beast.png" aria-label="查看巨兽六代原画"><img src="concepts/beast.png" alt="巨兽 · 蒸汽 · 长途驮城" style="left:-0%;top:-100%"></a><div class="caption"><div class="meta">蛮荒　/　巨兽<span>III　蒸汽</span></div><h3>长途驮城</h3><p>成套背架组成货栈，整支商队可以跨山搬迁。</p></div></article>
+<article class="t3 t11"><a class="art" href="concepts/beast.png" aria-label="查看巨兽六代原画"><img src="concepts/beast.png" alt="巨兽 · 电气 · 山谷回声" style="left:-100%;top:-100%"></a><div class="caption"><div class="meta">蛮荒　/　巨兽<span>IV　电气</span></div><h3>山谷回声</h3><p>让号塔在峡谷里接力，引导载重鹿群避开塌方。</p></div></article>
+<article class="t4 t11"><a class="art" href="concepts/beast.png" aria-label="查看巨兽六代原画"><img src="concepts/beast.png" alt="巨兽 · 自主 · 背城巨灵" style="left:-0%;top:-200%"></a><div class="caption"><div class="meta">蛮荒　/　巨兽<span>V　自主</span></div><h3>背城巨灵</h3><p>让带工坊和民居的巨兽越过荒原，决定下一座移动城镇在哪里停驻。</p></div></article>
+<article class="t5 t11"><a class="art" href="concepts/beast.png" aria-label="查看巨兽六代原画"><img src="concepts/beast.png" alt="巨兽 · 折跃 · 天鲸之门" style="left:-100%;top:-200%"></a><div class="caption"><div class="meta">蛮荒　/　巨兽<span>VI　折跃</span></div><h3>天鲸之门</h3><p>双牙拱门在天鲸引导下接入全网，跨海迁居也无需路途时间。</p></div></article></div>
+<div id="research"></div>
+<section id="lab0" class="s0"><h2>I　古代 · 可以先研究什么</h2><p>以工业路线为例。每项都能独立改善现在的生活。具体技术随文化而变。</p><div class="lines"><div><b>轮轴木作</b>把原来抬不动的石料装车，先修路还是给城墙运料？</div><div><b>沟渠测绘</b>找到合适坡度引水，先救下游菜地还是给医圃供水？</div><div><b>绳索滑轮</b>把工匠和材料吊上城墙，打开原本够不到的维修位。</div><div><b>石拱砌筑</b>加固一处门洞，决定给车队留多宽的出口。</div><div><b>草药炮制</b>把药制成随身敷包，带第一支小队去山里救人。</div><div><b>驮畜驯养</b>驮回原来要放弃的矿料，或让坐骑把伤员带走。</div></div><aside><strong>两项候选工程，择一即可</strong><p>轮轴木作与沟渠测绘 → 高田水轮。水第一次越过高度差流入田地。</p><p>绳索滑轮与石拱砌筑 → 绞盘重闸。让一辆粮车通过，随即闭闸封路。</p></aside><p>从废矿里带回完好的滑轮，匠人可以直接试吊。没有样件也能自行打制。 即使两条工程路线都已开放，你可能更想先做药包、带伤员撤离，或护送一位新师傅回乡。</p></section>
+<section id="lab1" class="s1"><h2>II　工械 · 可以先研究什么</h2><p>以工业路线为例。每项都能独立改善现在的生活。具体技术随文化而变。</p><div class="lines"><div><b>水力锻锤</b>把开垦用的硬土犁和要塞门箍排进同一座工坊，选择谁先拿货。</div><div><b>量规制模</b>给磨坊换上别处制的同尺寸轮齿，省去等原匠人回来的路。</div><div><b>鼓风冶炼</b>打造能承受重载的铁链，让悬崖升降台运起满载货车。</div><div><b>桁架拼接</b>用短木梁搭临时便桥，给斥候开辟一条步行小道。</div><div><b>连弩传动</b>改建守塔覆盖夹道，骑兵在盲区绕行时亲自去拦。</div><div><b>活字印图</b>把已测过的山路印给商队和后续探险者，省掉重复勘路。</div></div><aside><strong>两项候选工程，择一即可</strong><p>水力锻锤与量规制模 → 蒸汽机床。第一批同规格泵件装到不同泵上，设备稳定复工。</p><p>鼓风冶炼与桁架拼接 → 蒸汽轧制桥场。用成套桥节搭出第一座可过重车的桥。</p></aside><p>救出被困的铸工可省去试配合金的工序。工坊也能用普通矿料继续试。 故乡需要修磨坊，部队却要趁浅滩能走抢占山口。你可以先去争一处渡口，不为赶进度强修工厂。</p></section>
+<section id="lab2" class="s2"><h2>III　蒸汽 · 可以先研究什么</h2><p>以工业路线为例。每项都能独立改善现在的生活。具体技术随文化而变。</p><div class="lines"><div><b>发电机</b>先给码头装上电动吊机，让落潮前的最后一船货卸得下来。</div><div><b>有线电报</b>把两座哨所的警报传到道口，分清哪条路真的遇袭。</div><div><b>蓄电池</b>给山外灯塔供电，照亮一段远离电网的夜路。</div><div><b>无线测向</b>找到失联勘探队的信号，亲自往山里接人。</div><div><b>冷藏货运</b>把鲜药运到以前来不及送达的远方，让孤镇有能力开诊。</div><div><b>重型牵引</b>把一门重炮拖到高地，或把受损机车拉回厂。</div></div><aside><strong>两项候选工程，择一即可</strong><p>发电机与有线电报 → 电力调度站。道口收到新令，已出发的货物改变目的地并交付。</p><p>蓄电池与无线测向 → 机动救援网。抢修车在途中改赴另一处已知故障点，修好设备。</p></aside><p>亲自勘明山口中继线，减少绕设线路的工时。也可以交给测量队。 先把列车开到雪山脚下。回程可以带回伤员或把新找到的重型机械运回首都。</p></section>
+<section id="lab3" class="s3"><h2>IV　电气 · 可以先研究什么</h2><p>以工业路线为例。每项都能独立改善现在的生活。具体技术随文化而变。</p><div class="lines"><div><b>现场传感</b>识别管线破裂，决定派谁去抢修，避免白跑。</div><div><b>工业机械臂</b>把工坊改装成能修理不同工具的车间。</div><div><b>便携诊断</b>让医师把远方伤情传回来，选择救护队携带什么。</div><div><b>短程导航</b>引导无人运输器到已勘察的小块空地，给断路的队伍投送器材。</div><div><b>城区配电</b>在电源受损时把备用线切给医院或车站。</div><div><b>公共交通</b>开通往返港口和住宅区的线路，危急时改为撤离专车。</div></div><aside><strong>两项候选工程，择一即可</strong><p>现场传感与工业机械臂 → 自动维修站。在城外识别故障，独立修好一件工具并能撤收。</p><p>便携诊断与短程导航 → 自主救护站。在没有常驻医师的地点展开设备并实际救治。</p></aside><p>在野外给设备标出落点，可省去先遣队的测绘。城区内的测试也能由居民发起。 你可以坐镇后方调车和切换供电，也可以把调度交给当地人，亲自去修那条一直过不去的线。</p></section>
+<section id="lab4" class="s4"><h2>V　自主 · 可以先研究什么</h2><p>以工业路线为例。每项都能独立改善现在的生活。具体技术随文化而变。</p><div class="lines"><div><b>空间测绘</b>定位在山脉另一边反复出现的稳定信号，选一处建设前哨。</div><div><b>物相封装</b>把贵重样本完整运过危险地带，沿途仍需要护送。</div><div><b>远端校准</b>让探测器在两个前哨之间交换坐标，校正远端作业。</div><div><b>生命维持舱</b>让重伤者在脱离固定医院的情况下安全撤回。</div><div><b>移动工坊</b>拆收一座野外站，在更远的盆地重新展开。</div><div><b>群体建造</b>让一群工程机就地架设临时营地，给后续队伍落脚。</div></div><aside><strong>两项候选工程，择一即可</strong><p>空间测绘与物相封装 → 首次货物折跃。两处试验端库存同刻一减一增，装置可复用。</p><p>远端校准与生命维持舱 → 首次载人折跃。一支已就绪的队伍安全瞬达另一端，门仍可运行。</p></aside><p>亲自到山外寻找稳定落点，可以把第一条连接建到自己真正想去的地方。居民也能选择已知安全位置。 在建第一对门之前，先把流动基地移到真正值得往返的地方。可以是一座城和它的远端前哨。</p></section>
+<section id="lab5" class="s5"><h2>VI　折跃 · 可以先研究什么</h2><p>以工业路线为例。每项都能独立改善现在的生活。具体技术随文化而变。</p><div class="lines"><div><b>随行门站</b>把新站带到已勘察的野外营地，决定下一次接通哪里。</div><div><b>异地建造</b>由远方工匠协同重建一座被毁的城镇，保留幸存者的街名。</div><div><b>生态修复</b>让昔日工业区重新长出林地和农田，仍保留一座旧车站。</div><div><b>跨城医护</b>将待救治者自动送到有空位的医院，伤员不再堵在前线小站。</div><div><b>联防集结</b>给守将预授出兵条件，多城守军遇袭时自行集结。</div><div><b>异域勘察</b>派出远征队寻找新的安全落点，在陌生区域继续第一次探险。</div></div><aside><strong>不再升代，继续建设</strong><p>建设结局 → 让返乡者住进修复的街区。是否保留当年救过你的旧诊所？</p><p>远征结局 → 把最后一座孤立前哨接进王国，带着最初的伙伴回家。</p></aside><p>人物、全军和物资在已联网地点间零时间直达、按需自动补货，是刚进入本代就有的基础权益。后续研究只扩展用途。 没有第七代进度条。战争结束后也能走遍旧城，修复、重聚或继续远行。</p></section>
+<section class="s6"><h2>选一种时代，比较另外五条路线</h2><p>如果想看城镇可以研究什么，可切回上面的任意时代。每代附六项可研究的技术示例。</p></section>
+<section class="s7"><h2>选一种时代，比较另外五条路线</h2><p>如果想看城镇可以研究什么，可切回上面的任意时代。每代附六项可研究的技术示例。</p></section>
+<section class="s8"><h2>选一种时代，比较另外五条路线</h2><p>如果想看城镇可以研究什么，可切回上面的任意时代。每代附六项可研究的技术示例。</p></section>
+<section class="s9"><h2>选一种时代，比较另外五条路线</h2><p>如果想看城镇可以研究什么，可切回上面的任意时代。每代附六项可研究的技术示例。</p></section>
+<section class="s10"><h2>选一种时代，比较另外五条路线</h2><p>如果想看城镇可以研究什么，可切回上面的任意时代。每代附六项可研究的技术示例。</p></section>
+<section class="s11"><h2>选一种时代，比较另外五条路线</h2><p>如果想看城镇可以研究什么，可切回上面的任意时代。每代附六项可研究的技术示例。</p></section>
+<footer><p>本页是离线设计图册。六个名称标记共同技术跨度，奥术的第三代可以是符印工坊，蛮荒的第四代可以是号塔。点击任一立绘可查看该路线的完整原图。</p>
+<p>每组固定一位代表人物来比较服饰和城市变化。不会强制更换玩家角色、种族、誓言或地方居民。画面由 imagegen 生成，未接入游戏。</p>
+<p><a href="#top">回到选择 ↑</a>　·　<a href="review.html#home">街区改建对照</a>　·　<a href="review.html#breakthrough">升代决策</a></p></footer>
+</main></body>
+</html>

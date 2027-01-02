@@ -240,6 +240,7 @@ function lane(g:Brush,path:Vec[]){
 export function heartGround(g:Brush,f:Frame,time:number,quiet:boolean,onScreen:(p:Vec)=>boolean){
   const v=f.basin!.journey!.heart!,clock=quiet?0:time
   for(const a of v.homes){
+    if(f.basin?.starAge&&a.town===0&&a.owner===0)continue
     if(visibility(f,0,a)!==2)continue
     lane(g,a.path)
     if(!onScreen(a))continue
@@ -433,6 +434,7 @@ function pupil(a:Hearth,clock:number){
 export function heartNames(f:Frame,quiet:boolean,name:(p:Vec,text:string,color:string,height:number)=>void,ambient=name){
   const b=f.basin!,v=b.journey!.heart!,hero=f.heroes[0]
   for(const a of v.homes){
+    if(b.starAge&&a.town===0&&a.owner===0)continue
     if(b.journey!.opening&&a.capital&&a.owner===0&&visibility(f,0,a)===2&&
       (dist2(hero,a)<360**2||f.tick-b.journey!.foundedAt<390)){
       const height=a.kind==='healer'?119:a.kind==='fireDrake'?208:169

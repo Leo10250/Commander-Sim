@@ -1,4 +1,9 @@
 import { deathMark } from './deathMark'
+import { paintFirstAge } from './firstAgeField'
+import { starTownArt, paintStarTown } from './starTown'
+import { districtFX, districtMap, districtProp, districtWidth, plazaY, starFigure, starSoldier } from './starDistrict'
+import { paintStarTrail } from './starTrail'
+import { Moonwell, streetCostume, streetQuality, streetFootman, streetFootScale, streetPersonHeight, streetUnits, streetView } from './moonwell'
 import { atlas, configureWorld, travelFactor } from '../game/atlas'
 import { passMarker } from './passScreen'
 import { homeCart } from '../game/mountainRoad'
@@ -79,7 +84,8 @@ import { LegendMoments } from './legendMoments'
 import { HitArt, bodyMotion } from './hitArt'
 import { Ramparts } from './ramparts'
 import { Districts } from './evolution'
-import { FrontierLife } from './frontierLife'
+import { FrontierLife, lifeDraw } from './frontierLife'
+import { streetDepth } from './streetDepth'
 import { FrontierMotion, followAxis, soldierPosition, strideHeading } from './frontierMotion'
 import { walkingCity } from './walkingCity'
 import { frontierArt, frontierFlags, townBanner, townMemory } from './frontierArt'
@@ -136,6 +142,8 @@ export class World {
   private trade = new WealthGround()
   private propsArt = new Map<string, Texture>()
   private sprites: Sprite[] = []
+  private bodies = new Container()
+  private moon?:Moonwell
   private shroud = new Shroud()
   private landSeed = -1
   private highway = false
@@ -187,17 +195,17 @@ export class World {
       this.app.stage.addChild(tent)
       this.tents.push(tent)
     }
-    this.app.stage.addChild(this.landmarks,this.trade,this.ramparts,this.props,...this.passSites,this.residents)
+    this.app.stage.addChild(this.landmarks,this.trade,this.ramparts,this.props,...this.passSites,this.residents,this.bodies)
     this.resize()
   }
 
-  private resize() {
+  private resize(resolution=1) {
     this.width = window.innerWidth
     this.height = window.innerHeight
     this.dpr = Math.min(1.5, window.devicePixelRatio || 1)
     this.overlay.canvas.width = Math.round(this.width * this.dpr)
     this.overlay.canvas.height = Math.round(this.height * this.dpr)
-    this.app.renderer.resize(this.width, this.height)
+    this.app.renderer.resize(this.width, this.height,resolution)
   }
 
   prepare(duel: boolean) {
@@ -216,6 +224,14 @@ export class World {
   }
 
   reset(side: Side, duel: boolean) {
+    streetView.wide=false
+    streetView.quality=2
+    if(this.moon)this.moon.floor.visible=false
+    if(this.bodies.sortableChildren){
+      this.sprites.forEach((s,i)=>{s.zIndex=i})
+      this.bodies.sortChildren()
+      this.bodies.sortableChildren=false
+    }
     if(duel){resetLandscape();this.prepare(true);this.floor.texture = this.lands.get(true)!}
     this.current = this.previous = undefined
     this.guestWalk.reset()
@@ -346,8 +362,16 @@ export class World {
       this.cam.y = p.y
       return
     }
+    if(f.basin?.starAge?.street&&streetView.wide&&!sidebar){
+      this.scale=Math.min(this.width/1320,this.height/736)*this.zoom
+      this.cam.x=f.basin.starAge.x
+      this.cam.y=f.basin.starAge.y-20
+      return
+    }
     // Equal maximum view area on wide and tall screens.
+    const works=f.basin?.firstAge??f.basin?.starAge
     const windowScale = f.basin?.ford ? Math.min(this.width/1360,this.height/770)*this.zoom :
+      works ? Math.min(campaignScale(this.width,this.height,this.zoom),this.width/695*this.zoom) :
       duel ? Math.max(this.width/814,this.height/535)*this.zoom : campaignScale(this.width,this.height,this.zoom)
     this.scale = Math.max(
       windowScale,
@@ -365,7 +389,13 @@ export class World {
     const top=vertical(Math.min(274,this.height*.36))
     const bottom=vertical(Math.min(287,this.height*.38))
     // Keep lines of battle and the player in view together on the approach.
-    const target=this.inspecting??(f.basin?.ford?{
+    // Keep the two endpoints in view while leading the mammoth. Blend
+    // back to the usual follow camera on the road beyond the worksite.
+    const framing=works?clamp((420-Math.sqrt(dist2(p,works)))/200,0,f.basin?.starAge?.street ? .4 : .78):0
+    const target=this.inspecting??(works&&framing?{
+      x:p.x+(works.x-p.x)*framing,
+      y:p.y+(works.y+(f.basin?.starAge?.street?-110:f.basin?.starAge?27:48)-p.y)*framing,
+    }:f.basin?.ford?{
       x:p.x+clamp((MID.x-p.x)*.87,-this.width*.26/this.scale,this.width*.26/this.scale),
       y:p.y+clamp((MID.y-p.y)*.62,-this.height*.17/this.scale,this.height*.17/this.scale)
     }:p)
@@ -379,7 +409,11 @@ export class World {
   paint(now: number, cmd: Input, latency: number, reduced: boolean, text: (key: string) => string, visible=true, sidebar=false, inset=false, masks?: readonly DOMRectReadOnly[], command?:Command) {
     const f = this.current
     if (!f) return
-    if (this.width !== innerWidth || this.height !== innerHeight) this.resize()
+    const resolution=f.basin?.starAge?.street?streetQuality(innerWidth,innerHeight).scale:1
+    const filter=resolution>(devicePixelRatio||1)?'auto':''
+    const surface=this.app.canvas as HTMLCanvasElement
+    if(surface.style.imageRendering!==filter)surface.style.imageRendering=filter
+    if (this.width !== innerWidth || this.height !== innerHeight || this.app.renderer.resolution!==resolution) this.resize(resolution)
     const prior = this.previous
     const dt = this.last ? clamp((now - this.last) / 1000, 0, 0.06) : 0
     this.zoomAt(now)
@@ -389,7 +423,8 @@ export class World {
     this.follow(f,cmd,dt,Math.min(dt*rate,remaining/1000),delay,sidebar,inset,now)
     this.last = now
     const free = command?.open ? command.view(dt) : command?.realm?.eye(f,dt)
-    const shake = reduced || free || f.basin?.onslaught?.frozen ? 0 : this.effects.shake(now) + this.legends.landing(f,now)
+    const panorama=f.basin?.starAge?.street&&streetView.wide&&!free&&!inset&&!sidebar
+    const shake = reduced || free || panorama || f.basin?.onslaught?.frozen ? 0 : this.effects.shake(now) + this.legends.landing(f,now)
     const z = free?.z ?? this.scale
     const eye = free ?? this.cam
     const {ox,oy,residual} = projectOrigin(this.width/2 - eye.x*z + shake, this.height/2 - eye.y*TILT*z + shake*.42, z)
@@ -429,19 +464,18 @@ export class World {
     this.trade.update(drawn,ox,oy,z,this.width,this.height,clock*.06,reduced)
     const pass=f.basin?.journey?.pass
     const wagon=pass?.road&&homeCart(pass.road,clock*.06-f.tick)
-    this.residents.update(drawn,this.side,ox,oy,z,this.width,this.height,reduced,clock,wagon)
     this.weather.paint(f,ox,oy,z,this.width,this.height,reduced,this.side)
     this.ramparts.update(f.basin,this.side,ox,oy,z,this.width,this.height,f,reduced)
     let count=0
-    const landmark=(image:HTMLCanvasElement,x:number,y:number,size:number,anchor:number,tint=0xffffff,alpha=1,rotation=0)=>{
+    const landmark=(image:HTMLCanvasElement|Texture,x:number,y:number,size:number,anchor:number,tint=0xffffff,alpha=1,rotation=0)=>{
       let sprite=this.landmarks.children[count++] as Sprite | undefined
       if(!sprite){
         sprite=new Sprite()
         this.landmarks.addChild(sprite)
       }
       sprite.anchor.set(.5,anchor)
-      sprite.texture=Texture.from(image)
-      sprite.texture.source.scaleMode='nearest'
+      sprite.texture=image instanceof Texture?image:Texture.from(image)
+      sprite.texture.source.scaleMode=image instanceof Texture?'linear':'nearest'
       sprite.visible=true
       sprite.position.set(Math.round(x),Math.round(y))
       sprite.scale.set(z*size)
@@ -488,12 +522,25 @@ export class World {
       this.bannerFrame=f
       for(const slot of this.banners)slot.town=undefined
     }
+    const star=f.basin?.starAge
+    const capital=star&&!star.street&&districtMap(star)
     if(frontier)for(const town of frontier.towns){
       const sight=visibility(f,this.side,town)
       if(!sight)continue
       const x=ox+town.x*z,y=oy+town.y*TILT*z
+      if(star?.street&&town.id===0)continue
+      if(capital&&town.id===0){
+        const half=districtWidth*z/2
+        if(x>=-half&&x<this.width+half&&y>=-half&&y<this.height+half)
+          landmark(capital,x,y+plazaY*z,districtWidth/capital.width,.5)
+        continue
+      }
       if(x < -350*z || x>this.width+350*z || y < -290*z || y>this.height+290*z)continue
       const still=reduced||sight<2
+      if(f.basin?.starAge && town.id===0){
+        landmark(starTownArt(f,still),x,y,2,.5)
+        continue
+      }
       if(sight<2 && town.owner===0 && f.basin?.journey?.realms){
         landmark(townMemory(town),x,y,1,.5)
         continue
@@ -592,6 +639,10 @@ export class World {
       for (const s of SIDES) if (hasCamp(f.basin,s) && (f.basin.teams[s].era || f.basin.teams[s].legend)) house(CAMPS[s],'capital',s,1.77)
       for (const [i,v] of f.basin.sites.entries()) {
         const name = v.name === 'wagon' && v.rescue ? 'releasedWagon' : v.name
+        if(capital&&name==='keep'&&districtProp(0)){
+          landmark(districtProp(0),ox+v.x*z,oy+(v.y*TILT+20)*z,1.05,.75)
+          continue
+        }
         if(frontier && (name==='ashwick'||name==='bramble'||name==='outpost'))continue
         const owner=f.basin.journey?.realms && v.owner===0 && visibility(f,this.side,v)!==2 ? -1 : v.owner
         const seat=f.partner && owner===0 ? siteSeat(f.basin,i) : undefined
@@ -631,14 +682,24 @@ export class World {
       let sprite = this.sprites[used++]
       if (!sprite) {
         sprite = new Sprite()
-        sprite.anchor.set(0.5, 0.75)
-        this.app.stage.addChild(sprite)
+        this.bodies.addChild(sprite)
         this.sprites.push(sprite)
       }
       sprite.visible = true
+      sprite.anchor.set(0.5,0.75)
       sprite.rotation = 0
       return sprite
     }
+    // Only bodies reveal the roof above them. Badges, spell effects, and
+    // markers still sort in the same pool but cannot create a cutaway.
+    const streetActors: Sprite[] | undefined = star?.street ? [] : undefined
+    const nextActor = streetActors ? () => {
+      const sprite = nextSprite()
+      streetActors.push(sprite)
+      return sprite
+    } : nextSprite
+    this.residents.update(drawn,this.side,ox,oy,z,this.width,this.height,reduced,clock,wagon,
+      streetActors && lifeDraw(nextActor),streetActors && lifeDraw(nextSprite))
     const ship=f.basin?.journey?.harvest
     if(ship?.mother.hp&&ship.fleet&&sight(f,this.side,ship.mother)===2){
       const pad=nextSprite()
@@ -689,10 +750,11 @@ export class World {
         y = oy + at.y * z * TILT
       const queen = wild && gear==='drake' && 'id' in at && typeof at.id==='number' && matriarch(at.id)
       const size = queen ? 1.94 : figureScale(gear,!f.size)
-      const unitScale = z * size
+      const footman=star?.street&&(wild||s===1)&&(hero||streetFootman(gear))
+      const unitScale = z * (footman?streetFootScale:size)
       const extent = 36*unitScale
       if (x < -extent || y < -extent || x > this.width + extent || y > this.height + 54*unitScale) return
-      const sprite = nextSprite()
+      const sprite = nextActor()
       const loan=held?.byBody.get(at)
       if(loan?.aim!==undefined){
         dir=loan.aim
@@ -700,18 +762,37 @@ export class World {
       }
       const look = hero ? (at === partner ? partner?.look : heroes[s].look) : undefined
       const body = gear ?? (look !== undefined ? 'sword' : undefined)
-      sprite.texture = body
+      const royal=hero&&local&&capital&&star&&starFigure(star,heroes[s],dir,f.tick,reduced)
+      const retainer=!hero&&!wild&&!s&&capital&&starSoldier(gear)
+      const street=star?.street&&!s&&!wild?streetCostume(star,hero,gear,state,dir,f.tick,reduced,
+        hero?!!heroes[s].moving:state==='walk'||state==='stride'||state==='sprint'):undefined
+      sprite.texture = street?.texture||royal||retainer|| (body
         ? this.figures(body, s, hero, state, wild, local, wild ? -1 : f.basin?.teams[s].era ?? 0,
           wild || dye==='neutral' ? undefined : at===partner ? allyAttire : f.basin?.teams[s],
           hero && local ? at===partner ? allyWorn : journey?.hoard.worn : loan, frame, dye, look,
           hero||loan?weaponPitch(state,dir):0,undying,
           wild&&'cityGuard' in at&&typeof at.cityGuard==='number'?frontier?.towns[at.cityGuard]?.city?.kind:undefined)
-        : this.atlas(s, hero, state, flash, axe, local)
+        : this.atlas(s, hero, state, flash, axe, local))
       // A red hit tint turns yellow uniforms orange. A neutral flash keeps
       // both companies recognisable in melee.
       sprite.tint = flash && body ? typeof dye==='number'||dye==='shared' ? 0xc4c4c4 : 0xff9891 : queen ? 0xe593ff : 0xffffff
       sprite.position.set(Math.round(x), Math.round(y))
       sprite.scale.set((Math.cos(dir) < 0 ? -1 : 1) * unitScale, unitScale)
+      if(street)sprite.scale.set(z*streetUnits*street.scale)
+      const costume=royal||retainer
+      if(costume){
+        const scale=z*(royal?64:41)/costume.height
+        sprite.scale.set(Math.cos(dir)<0?-scale:scale,scale)
+        sprite.y-=(royal?13:9)*z
+        if(!reduced){
+          if(frame%2||state==='stride')sprite.y-=1.25*z
+          if(state==='cut'||state==='bash'||state==='lift'){
+            const lunge=(state==='lift'?-3:6)*z
+            sprite.x+=lunge*Math.cos(dir)
+            sprite.y+=lunge*Math.sin(dir)*TILT
+          }
+        }
+      }
       sprite.alpha = faded ? (local ? 0.9 : 0.6) : 1
       if(guided&&!hero&&!local){
         const d=Math.hypot(at.x-f.heroes[this.side].x,at.y-f.heroes[this.side].y)
@@ -728,7 +809,7 @@ export class World {
         sprite.alpha*=motion.fade??1
       }
       if(hero && !reduced && f.basin)bodyMotion(at === partner ? partner : heroes[s],sprite,z,Math.min(age/1000,.032))
-      if (guard) {
+      if (guard && !panorama) {
         const badge = nextSprite()
         badge.texture = typeof dye === 'number' ? this.companyBadges[dye] : this.badges[s]
         badge.tint = 0xffffff
@@ -741,6 +822,9 @@ export class World {
     const majors:(()=>void)[]=[]
     this.enemyFeet.length = 0
     const guildSlots=new Set<number>()
+    // Sample only the packed ranks on the plaza. Out on the paths and in
+    // the fields each soldier should remain visible, even beside the ruler.
+    const onParade:Vec[]=[heroes[this.side]]
     for(const k of f.basin?.journey?.diaspora?.members??[])
       if(k.soldier!==undefined && k.side!==undefined)guildSlots.add(soldierId(k.side,k.soldier))
     const captiveSlots=new Set<number>()
@@ -770,6 +854,10 @@ export class World {
         // Keep nearby offscreen guards in the badge selection as we pan.
         const x=ox+p.x*z,y=oy+p.y*z*TILT,pad=180*z
         if (x < -pad || y < -pad || x>this.width+pad || y>this.height+pad) continue
+        if(panorama&&star&&s===this.side&&!u.swing&&dist2(p,star)<165**2){
+          if(onParade.some(other=>dist2(p,other)<44**2))continue
+          onParade.push(p)
+        }
         const badge=!!u.guard && (original || !guards.some(v=>dist2(v,p)<65**2))
         if(badge)guards.push(p)
         ranks.push({y:p.y,s,i,badge})
@@ -794,11 +882,11 @@ export class World {
       const x=ox+m.x*z,y=oy+m.y*TILT*z
       if(x < -128*z || x>this.width+128*z || y < -65*z || y>this.height+161*z || sight(f,this.side,m)!==2)return
       const d=m.undead,k=d.role,big=k==='giant'||k==='dragon'
-      const size=deadScale(k)
+      const size=deadScale(k)*(star?.street&&k==='revenant'?streetPersonHeight/deadSilhouette[k][1]:1)
       const loan=held?.byBody.get(m)
       const direction=loan?.aim??(d.moving?strideHeading(m)??m.dir:m.dir)
       const pose:Pose=loan?.aim===undefined?'idle':loan.released?(loan.weapon==='glacier'?'follow':'cut'):'lift'
-      const body=nextSprite()
+      const body=nextActor()
       const art=deadFigure(k,clock*.06,d,m.id*7,reduced,loan&&{
         id:loan.weapon,pose,pitch:weaponPitch(pose,direction),
       },!!f.partner)
@@ -985,9 +1073,29 @@ export class World {
           motions?.get(-1000001-s),
         )
     }
+    if(star && streetActors){
+      this.bodies.sortableChildren=true
+      for(let i=0;i<used;i++)this.sprites[i].zIndex=streetDepth(this.sprites[i].y)+3000
+      if(!this.moon){
+        this.moon=new Moonwell()
+        this.app.stage.addChildAt(this.moon.floor,this.app.stage.getChildIndex(this.residents))
+      }
+      this.moon.draw(nextSprite,star,streetActors,ox,oy,z,f.tick,reduced,this.width,this.height)
+    }else if(this.moon)this.moon.floor.visible=false
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.figures.flush()
     this.app.render()
+    if(panorama){
+      // Leave the council and construction controls live, without floating
+      // resource notices, unit nameplates or command marks over the town.
+      const g=this.overlay
+      g.save()
+      g.resetTransform()
+      g.clearRect(0,0,g.canvas.width,g.canvas.height)
+      g.restore()
+      this.shroud.draw(g,f,this.side,ox,oy,z,this.dpr)
+      return
+    }
     const focus=trial?.focus||trial?.mode==='simple'
     if(command && !inset){
       const labels=beginFieldLabels(this.overlay,masks,original)
@@ -1021,6 +1129,12 @@ export class World {
         if(drawn.basin.journey.history)chronicleArt(g,drawn,clock*.06,reduced)
         if(drawn.basin.journey.wanderers)travelersArt(g,drawn,clock*.06,reduced)
         if(drawn.basin.journey.relic)relicArt(g,drawn,clock*.06,reduced,held)
+        if(drawn.basin.firstAge)paintFirstAge(g,drawn,z,reduced)
+        if(drawn.basin.starAge){
+          if(capital)districtFX(g,drawn,z,reduced)
+          else if(!star?.street)paintStarTown(g,drawn,z,reduced)
+          paintStarTrail(g,drawn,z,reduced)
+        }
         g.restore()
       }
       if(afterlife)unlivingFX(this.overlay,drawn,this.side,heroes[0],ox,oy,z,clock*.06,reduced)

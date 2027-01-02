@@ -1,4 +1,5 @@
 import { say, zh } from '../i18n'
+import { propSheets } from './starDistrict'
 import { waypoint } from '../game/map'
 import { TILT, dist2, type Frame, type Vec } from '../game/model'
 import { harvest, type Deposit, type Raw } from '../game/riches'
@@ -211,7 +212,12 @@ export function richesPaint(g:Brush,f:Frame,time:number,quiet:boolean){
   for(const s of r.fields){
     const seen=visible(s)&&visibility(f,0,s)
     if(seen){
-      g.drawImage(artwork(s.good),Math.round(s.x)-90,Math.round(s.y*TILT)-126,180,168)
+      if(v.starAge&&propSheets[2]&&dist2(s,v.starAge)<660**2){
+        g.save()
+        g.imageSmoothingEnabled=true
+        g.drawImage(propSheets[2],s.x-54,s.y*TILT-76,108,108)
+        g.restore()
+      }else g.drawImage(artwork(s.good),Math.round(s.x)-90,Math.round(s.y*TILT)-126,180,168)
       if(seen===2){
         const c=goodColor(s.good)
         for(let k=0;k<4;k++){

@@ -184,7 +184,7 @@ function reliefCompany(g:Brush,role:Role,step:number){
 
 // Only static sites, the escort and occupied posts are considered. A
 // tiny pose cache keeps drawing independent of army size.
-export function drawPeople(f:Frame,ox:number,oy:number,z:number,width:number,height:number,quiet:boolean,draw:Draw){
+export function drawPeople(f:Frame,ox:number,oy:number,z:number,width:number,height:number,quiet:boolean,draw:Draw,actor:Draw=draw){
   const b=f.basin!,j=b.journey!,v=j.people
   if(!v)return
   const towns=b.frontier!.towns,time=quiet?0:f.tick
@@ -198,13 +198,13 @@ export function drawPeople(f:Frame,ox:number,oy:number,z:number,width:number,hei
     const body=sprite(role+frame,g=>drawFigure(g,role,p.id,frame))
     if(p.town!==undefined){
       if(towns[p.town].danger)continue
-      draw(body,x+(-82+p.id*48)*z,y+98*z,1.16*z)
+      actor(body,x+(-82+p.id*48)*z,y+98*z,1.16*z)
     }else if(escort){
       const right=Math.cos(f.heroes[0].dir)>0
-      draw(body,x+(right?-43:43)*z,y+21*z,z*1.3,1,!right)
+      actor(body,x+(right?-43:43)*z,y+21*z,z*1.3,1,!right)
     }else{
       draw(sprite('wreck',wreck),x-58*z,y+13*z,1.6*z)
-      draw(body,x-34*z,y+24*z,1.47*z)
+      actor(body,x-34*z,y+24*z,1.47*z)
       draw(sprite('sign',sign),x-34*z,y-(29+3*Math.sin(time/15))*z,1.62*z)
     }
   }
@@ -214,12 +214,12 @@ export function drawPeople(f:Frame,ox:number,oy:number,z:number,width:number,hei
     if(t.danger&&j.pledged.includes(t.id)&&visibility(f,0,t)===2){
       const p=envoyPost(t,v.seat),role=spouse.person.role,step=Math.floor(time/18)%2
       const art=sprite('ally'+role+step,g=>reliefCompany(g,role,step))
-      draw(art,ox+p.x*z,oy+p.y*TILT*z,1.4*z)
+      actor(art,ox+p.x*z,oy+p.y*TILT*z,1.4*z)
     }
   }
   for(const [i,c] of (v.family?.children??[]).entries()){
     const t=c.town===undefined?undefined:towns[c.town]
     if(!t||!j.pledged.includes(t.id)||t.danger||visibility(f,0,t)!==2)continue
-    draw(sprite('governor'+i,g=>drawFigure(g,'governor',i+1)),ox+(t.x+101)*z,oy+(t.y*TILT+72)*z,1.4*z)
+    actor(sprite('governor'+i,g=>drawFigure(g,'governor',i+1)),ox+(t.x+101)*z,oy+(t.y*TILT+72)*z,1.4*z)
   }
 }

@@ -439,6 +439,8 @@ function marker(g:Brush,v:WalkingView,f:Frame,z:number,seat?:Side){
   const {a,e,f:ty}=g.getTransform(),dpr=a/z
   const x=v.x*z+e/dpr,y=v.y*TILT*z+ty/dpr
   if(x<-110*z||x>innerWidth+110*z||y<0||y>innerHeight+245*z)return
+  // Don't pin a distant citadel's side quest under the canal tracker.
+  if(f.basin?.starAge && (x<0||x>innerWidth))return
   const board=f.basin?.journey?.opening?'F':'4'
   const {cx,cy,width,height}=citadelLayout(x,y,z,f.heroes[0].x*z+e/dpr,innerWidth,innerHeight)
   const mode=f.basin?.journey?.realms?.mode

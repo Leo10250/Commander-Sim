@@ -452,6 +452,8 @@ function scene(mode:WorldTrial){
 }
 export function worldLobby(mode:WorldTrial){
   const scenes:Record<WorldTrial,[string,string]>={
+    starAge:[say('The first star','星泉初明'),say('Crown a mage and awaken Redwake.','加冕为王，点亮赤帆营的第一条星泉。')],
+    firstAge:[say('First age','初代王国'),say('Build a working landmark in Redwake.','在赤帆营建成第一座跨代工程。')],
     titanRelief:[say('Reinforcements','援军抵达'),say('Hold the line while nine shield soldiers march in from the lower left. Once they reach the blue flag, press 3 to counterattack.','坚守阵地，等待九名盾兵从左下方赶来。他们抵达蓝旗后，按 3 发起反击。')],
     titans:[say('Hold Westforge','守住西炉城'),say('The rival army approaches from the right. Hold the line against their giants, then send your cavalry through to the archers. Watch for the dragons overhead.','敌军正从右侧逼近。先挡住巨人，再派骑兵突袭弓箭手。留意空中的巨龙。')],
     titanSiege:[say('Break the gate','攻破敌门'),say('Your giants and dragons face a fortified camp. Charge the gate on the right, follow the first breach and keep soldiers inside the inner ring to break the shield.','率领巨人和巨龙攻打右侧的敌营。冲向城门，跟着先锋穿过缺口，让士兵留在内圈，破除护盾。')],

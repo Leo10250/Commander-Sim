@@ -16,6 +16,7 @@ import {watchHint,watchSeal} from './patrolBook'
 import { bridgeAction, crossingHint } from './crossingFX'
 import { BANK } from '../game/atlas'
 import { councilHint, road, distance } from './trails'
+import { propSheets } from './starDistrict'
 import { visibility } from '../game/vision'
 import { hasRuinedFort, realmName, townName } from './frontierText'
 import { say } from './insight'
@@ -56,6 +57,13 @@ function heraldry(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec,z:numbe
     if(p.x < -330*z || p.x>innerWidth+330*z || p.y < -230*z || p.y>innerHeight+230*z)continue
     const banner=kingdomBanner(j,townSeat(town,j))
     if(!banner?.design && (!seal || !j.pledged.includes(i)))continue
+    if(f.basin?.starAge&&i===0&&propSheets[3]){
+      g.save()
+      g.imageSmoothingEnabled=true
+      g.drawImage(propSheets[3],p.x-145*z,p.y-17*z,81*z,81*z)
+      g.restore()
+      continue
+    }
     g.save()
     g.translate(Math.round(p.x-109*z),Math.round(p.y+87*z))
     g.scale(z*1.52,z*1.52)

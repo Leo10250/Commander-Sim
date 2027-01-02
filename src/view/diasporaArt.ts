@@ -746,6 +746,7 @@ export function diasporaPaint(g:Brush,f:Frame,z:number,tick:number,quiet:boolean
   g.save();g.imageSmoothingEnabled=false
   for(const q of v.houses){
     const t=l.towns[q.town]
+    if(b.starAge&&q.town===0&&t?.owner===0)continue
     if(!t||!visible(t,245))continue
     const p=workshopYard(t),y=p.y*TILT,unsafe=t.danger||heldByDead(f,t)
     foreground(g,h,p.x,y,160,88,d=>workshop(d,q,t,f.tick,quiet||unsafe?0:a+q.town,unsafe))

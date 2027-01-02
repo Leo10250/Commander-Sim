@@ -1,6 +1,6 @@
 # Commander Sim · Campaign roadmap
 
-**Playable locally · IV.5.6 follow-up — [Kingdom recruitment](#kingdom-recruitment)**. Try a normal campaign solo, with a co-ruler or in separate kingdoms. The previous Campaign Integration Playtest — From Wanderer to King included 7.3 and 9.1–9.15 through [#10](https://github.com/Leo10250/Commander-Sim/pull/10). Its verified build is `171b4dc17734` at `86dcdc3`. [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Playable experiments](#playable-experiments) · [Planned experiments](#planned-experiments)
+**Playable locally · Chapter II · [The first royal work](#the-first-royal-work)**. [Play the magic chapter](http://127.0.0.1:5319/?world=starAge) with the rebuilt street. Leo approved Redwake’s art direction. The current trial separates the quest tracker, council controls and combat skills. [Moonwell Street](#moonwell-street) remains playable separately. The [IV.5.6 recruitment follow-up](#kingdom-recruitment) remains available in normal solo and co-op campaigns. The previous Campaign Integration Playtest — From Wanderer to King included 7.3 and 9.1–9.15 through [#10](https://github.com/Leo10250/Commander-Sim/pull/10). Its verified build is `171b4dc17734` at `86dcdc3`. [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Playable experiments](#playable-experiments) · [Planned experiments](#planned-experiments)
 
 **Playtest question** — Can both rulers miss a war, then discover that its dead took the next town? On the latest shared map, the rival fell at 49:42. The players rarely met its army, even while exploring separately. Test ordinary solo and shared journeys before treating a two-front war or an enemy recovery as reliable. [World and battle investigation](docs/world-threat-investigation.zh-CN.md) · [Integration notes](docs/campaign-integration-playtest.zh-CN.md)
 
@@ -15,7 +15,7 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 | Chapter | Elapsed time | Force | What changes for the player | Where we stand |
 | --- | ---: | ---: | --- | --- |
 | I · The Wanderer | 0–30 min | 1–15 | *Where do I belong?* Find companions, earn a home, defend it and choose a civilization. | Playable through coronation. Keep testing how the first upgrades feel. |
-| II · The Young Kingdom | 30–75 min | 15–50 | *Can my kingdom survive without me?* Leave people in charge, ride away and discover what they accomplished. | Delegation, succession, local projects and automatic reinforcements are playable. Test how much of this you recognize on your return. |
+| II · The Young Kingdom | 30–75 min | 15–50 | *Can my kingdom survive without me?* Leave people in charge, ride away and discover what they accomplished. | Delegation, succession, local projects and automatic reinforcements are playable. [starAge](#the-first-royal-work) is playable from coronation to Age II. Test whether the tracker shows what needs the ruler’s attention during a delegated quest. [Moonwell Street](#moonwell-street) preserves the standalone prototype. |
 | III · The Age of Exploration | 75–150 min | 40–100 | *What else is out there?* Venture beyond familiar territory and bring back a power that changes life at home. | Playable through **8.8**, including the two-player crossing and **7.3** homecoming. Visit independent cities on new maps, learn specialties by sight and choose what to do with the Eternal Crown. |
 | IV · The Age of War | 150–240 min | 80–200 | *What happens when two kingdoms want the same land?* Command several fronts, disrupt supplies and confront rivals shaped by their own conquests. | Playable through **9.15**. The rival [raises troops](src/game/rivalEconomy.ts) and escorts [iron wagons](src/game/ironConvoy.ts). [Local captains](src/game/initiative.ts) respond to threats and [learn from ambushes](src/game/rivalry.ts). Lead a diversion while a veteran [besieges a supplier](src/game/captainSiege.ts). [Vaska](src/game/rivalCampaign.ts) can exploit a town her scouts saw empty out. Veterans on both sides can [take command](src/game/fieldSuccession.ts) under fire. Your [companies](src/game/companies.ts) remember who led them. Their [home towns](src/game/memorial.ts) remember the fallen. [Watch](src/view/watchView.ts) a distant battle through the handoff. A victorious company can [rebuild and defend a captured town](src/game/occupation.ts). [Enemy companies](src/game/enemyCompanies.ts) keep their standards through changes of command. Lead [two simultaneous attacks](src/game/offensive.ts) and decide where to commit your support company. The rival can [regroup and counterattack](src/game/tide.ts) after losing both towns. |
 | V · The Last War | 240–360 min | 150–300+ | *What kind of world have I created?* Face a crisis shaped by past choices. Fight, lead armies or wield supernatural power grown from your towns. Independent rulers can pursue conflicting endings. | The direction is agreed. [The Convergence](#chapter-v--the-last-war) is the leading proposal for the first crisis. Capturing the rival camp creates King’s Keep. Losing your own camp can still end the campaign. |
@@ -45,6 +45,28 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 **Recruitment feedback at `e6da924`.** Leo could not tell how much control the workshop gave him. In a controlled shared-kingdom drill starting at zero local recruits, a forge town set to Stormfang trained them at positions 9 and 12. With one free training slot remaining and no Thunderstone, the twelfth soldier was a catapult. A raider camp with its initial company already issued trained Ironwolf Knights at positions 3, 6, 9 and 12. These examples isolate town training. A direct hire was a separate order and went to the issuing captain.
 
 **Question for play.** Did someone you remember from a defence lead a mission later? Where did you encounter a new troop type? Was it clear when to intervene and who would stay behind? [Controlled comparison and remaining questions](docs/campaign-recovery.zh-CN.md#iv56--谁来扛旗)
+
+### Moonwell Street
+
+**Chapter II · Local solo rehearsal · [street](http://127.0.0.1:5319/?world=street)**. Lead six guards around the crescent hall with **WASD** or click the ground. **1** holds or calls the guards, **J** swings the sword. **B** orders a seven-second build at the east bridge. An archer defends against four raiders. After the wave, **B** repeats the defense and **R** resets the street. The rehearsal uses a separate local map and clock. Placement, costs, upgrades and saves in the campaign remain unchanged.
+
+**Feedback.** Leo preferred the modular layout and wanted sharper detail on the hall and its golden armillary sphere. The integrated chapter below uses new art. [Art and movement notes](docs/civilization-research/phase-4/modular-town.zh-CN.md)
+
+### The first royal work
+
+**Chapter II · Local solo chapter · [starAge](http://127.0.0.1:5319/?world=starAge)**. Start at the coronation with the healer oath. Seek Esen, win the core, build a raised canal, test it twice and choose when to proclaim the second age. Redwake, its council and its people change. **O** opens the five-step journal with six studies. A field patrol can gather the core. The council can choose the waterway and, with permission, announce the new age. This accelerated chapter has no campaign saves. [Playtest guide](docs/civilization-research/phase-4/README.md)
+
+**Integrated trial.** Press **V** for a fixed view of the same town as the quest progresses. **B** starts a seven-second tower build. In council-led play, the workers start after the sage's lesson. The finished archer fires on approaching enemies. The council hall, shop, fields, bridge, street and uniforms change in stages. The [painted version](http://127.0.0.1:5319/?world=starAge&art=painted) and [earlier procedural version](http://127.0.0.1:5319/?world=starAge&art=classic) remain available.
+
+**Art direction approved.** Leo approved Redwake’s look and spotted a traveller disappearing in front of a fruit stall. Stalls, houses and towers now use the same depth and cutaway rules for the ruler, patrols, enemies and travellers. The integrated trial keeps crops underfoot and sorts their front fence separately. Check whether you can follow a party around the market before and after the age change.
+
+**Phase 5A · Playtest feedback.** The steps invited completion, but Leo mistook automatic study for quest progress. He missed the reason for the canal, the distinction between delegation and approval and the upgrade to Nova. The patrol felt faster than leading. The current chapter offered little chance to weigh building priorities. Different cultures interested him more than replaying the same sequence.
+
+**Local follow-up.** Leo found ongoing town work and study reports confusing in the quest tracker, and expected spells on the combat bar. The tracker now opens the council. **O** sits next to Command on wide screens. The council holds the town camera, tower order and two independent switches for delegation and automatic advancement. Each switch explains its general rule. The council lists two required runes separately from the four optional studies. A personal visit to Esen teaches Borrow Current and a personal delivery teaches the Stone Seal immediately. A patrol still brings materials back for study. Automatic advancement defaults to off for both starts. After two flows, approve the new age in council or let the council proclaim it. **Y** on the combat bar changes from Starburst to Nova in Age II.
+
+**Next gameplay question.** Can you predict what the council will finish while you’re away and what you’ll gain by going yourself? A later test could offer two competing construction projects under the same threat. Longer pacing and different cultural routes are still open.
+
+**Previous chapter checkpoint** · [firstAge](http://127.0.0.1:5319/?world=firstAge). Use **WASD** and **O** or delegate. One successful project advances the kingdom once. The checkpoint starts after coronation and has no campaign saves. Leo tried Magic and Clans. Following markers felt repetitive and the town barely changed. He wants one complete transition before expanding the other paths. [Earlier playtest notes](docs/civilization-research/phase-3/README.md)
 
 ### IV.5.5 · Who inherits the battlefield?
 
@@ -392,7 +414,7 @@ This is the working sequence after **9.15**. The [playable list](#playable-exper
 
 Start alone in ordinary Solo and continue the same save across sessions, without checkpoints. Record when the first companion, first town, coronation, mountain crossing and first major war actually happen. Test whether the map and chapter transitions can sustain the intended **4–6 hours**, including the planned finale. Check the following before expanding the endgame.
 
-- Follow the growth from one person to 150+ soldiers. Which equipment, skills and civilization choices still change how you play after Chapter I?
+- Follow the growth from one person to 150+ soldiers. Which equipment, skills and civilization choices still change how you play after Chapter I? Leo supports [six technological ages from coronation](docs/civilization-research/phase-2/eras.zh-CN.md) and wants time to use each age’s inventions. The [first playable comparison](#the-first-royal-work) tests the first transition. Which decisions would a ruler still make personally after delegating construction?
 - Trace a veteran’s career and a town’s history. Could you understand their development, losses and recoveries through play without consulting this document?
 - Count large battles that occur naturally. Do the roads, supplies and ownership of towns change where armies fight? Can the rival remain dangerous after losing ground?
 - Identify quiet stretches, confusing orders, missed warnings and events that pass too fast to remember. Revisit those before adding more systems.
@@ -412,6 +434,14 @@ Start alone in ordinary Solo and continue the same save across sessions, without
 ### Epilogue · proposed
 
 Revisit the people, borders, memorials and institutions left by the war. Decide after the finale playtest whether to continue playing in that world.
+
+## Unscheduled backlog
+
+### Give rival kingdoms a competitive development advantage
+
+Once rival AI uses the civilization development and age progression systems, consider a modest development bonus to offset its weaker planning and keep pressure on the player. Either side can reach the next technological age first. Research priorities, investment and setbacks should determine who leads, and either side can catch up or overtake the other. A rival that pulls ahead can put its new technology to work on the battlefield.
+
+**Playtest question.** Does the bonus make the rival a credible threat? Can the player turn good decisions into an early lead or recover from a gap and overtake the rival?
 
 ## Open Chapter IV decisions
 

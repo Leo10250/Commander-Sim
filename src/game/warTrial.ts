@@ -1,5 +1,7 @@
 import {worldTrial,startWorld,startsTown,type WorldTrial} from './worldTrial'
 import { Kingsford } from './ford'
+import { startFirstAge, type AgePath } from './firstAge'
+import { startStarAge, type StarStart } from './starAge'
 import { startBanners, startCaptain } from './bannerTrial'
 import { startAssault } from './assaultTrial'
 import { startTitans } from './titanTrial'
@@ -231,7 +233,7 @@ function unliving(g:Battle,trial:DeadTrial){
 
 // Only the local playtest build has these starts. The seed, party and
 // starting position change. Combat, recruitment and conquest run normally.
-export function deployTrial(g:Battle,trial:Trial) {
+export function deployTrial(g:Battle,trial:Trial,firstPath?:AgePath,starStart?:StarStart) {
   const b=g.basin, j=b?.journey
   if(trial==='ford' && b && g.soloGrowth){
     b.kingsford=new Kingsford(b)
@@ -262,7 +264,7 @@ export function deployTrial(g:Battle,trial:Trial) {
   }
   if(trial==='rescue')return j.citadel.trial('exodus')
   if(trial==='veyr')return j.hunt.trial()
-  if((trial==='teacher'||trial==='council'||trial==='fronts'||trial==='bloodMoon'||trial==='longNight'||trial==='breach') && j.opening){
+  if((trial==='teacher'||trial==='council'||trial==='fronts'||trial==='bloodMoon'||trial==='longNight'||trial==='breach'||trial==='firstAge'||trial==='starAge') && j.opening){
     // Local playtest checkpoint. Resolve the first raid through the normal
     // town and combat rules, leaving the next recruitment order untouched.
     const f=b.frontier!,t=f.towns[0],h=g.heroes[0]
@@ -303,7 +305,9 @@ export function deployTrial(g:Battle,trial:Trial) {
         // Same two oaths and troops as the regular campaign. Put the
         // column a short march from Ashwick and leave its defense to you.
         const moon=trial==='bloodMoon'||trial==='longNight'
+        if(trial==='starAge')return startStarAge(b,starStart)
         j.found(kindIndex[moon?'healer':'orcHunter'])
+        if(trial==='firstAge')return startFirstAge(b,firstPath)
         for(const [i,kind] of (['knight','shield','archer','orcHunter','archer','pike','healer','orcHunter','knight','shield'] as const).entries())
           j.join(ground(b,{x:t.x-32*(i%5),y:t.y+62+34*Math.floor(i/5)}),kind)
         j.reports.length=0

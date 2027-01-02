@@ -551,6 +551,7 @@ export class SkillBar {
   private focus = -1
   private lastSelection = 0
   private toggle: HTMLButtonElement
+  private extra?: HTMLButtonElement
   constructor(root: HTMLElement, me: Side, send: SubmitStyle = () => {}) {
     this.box = root.querySelector('#skill-info')!
     this.me = me
@@ -580,24 +581,7 @@ export class SkillBar {
     this.toggle = root.querySelector('[data-act=inspect]')!
     this.toggle.onclick = () => this.key('KeyI')
     this.items = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-skill]'), (el, i) => {
-      el.onpointerenter = (event) => {
-        if (event.pointerType === 'touch') return
-        this.hover = i
-        this.show()
-      }
-      el.onpointerleave = () => {
-        this.hover = -1
-        this.show()
-      }
-      el.onfocus = () => {
-        if (touch?.matches && !el.matches(':focus-visible')) return
-        this.focus = i
-        this.show()
-      }
-      el.onblur = () => {
-        this.focus = -1
-        this.show()
-      }
+      this.bindHelp(el, i)
       return {
         id: buttons[i][0],
         el,
@@ -609,12 +593,32 @@ export class SkillBar {
       }
     })
   }
+  private bindHelp(el: HTMLButtonElement, i: number) {
+    el.onpointerenter = event => {
+      if (event.pointerType === 'touch') return
+      this.hover = i
+      this.show()
+    }
+    el.onpointerleave = () => { this.hover = -1; this.show() }
+    el.onfocus = () => {
+      if (touch?.matches && !el.matches(':focus-visible')) return
+      this.focus = i
+      this.show()
+    }
+    el.onblur = () => { this.focus = -1; this.show() }
+  }
+  // A chapter can supply a spell with its own input and cooldown rules.
+  addSpell(el: HTMLButtonElement) {
+    this.extra = el
+    this.toggle.before(el)
+    this.bindHelp(el, this.items.length)
+  }
   close() {
     this.pinned = this.hover = this.focus = -1
     this.show()
   }
   key(code: string) {
-    const n = this.items.length
+    const n = this.items.length + (this.extra ? 1 : 0)
     if (code === 'Escape' && !this.box.hidden) this.close()
     else if (code === 'KeyI') {
       if (this.pinned >= 0) this.close()
@@ -637,6 +641,7 @@ export class SkillBar {
     this.box.hidden = i < 0 || !f || !!f.basin?.journey?.pass?.expedition
     this.toggle.setAttribute('aria-pressed', String(this.pinned >= 0))
     for (let j = 0; j < this.items.length; j++) this.items[j].el.classList.toggle('inspect', i === j)
+    this.extra?.classList.toggle('inspect', i === this.items.length)
     if (!f || this.box.hidden) {
       this.picker.clear()
       this.box.removeAttribute('data-picker')
@@ -657,6 +662,14 @@ export class SkillBar {
     if (pinned) this.box.setAttribute('aria-label', t('inspectSkills'))
     else this.box.removeAttribute('aria-label')
     this.lastSelection = i
+    if (this.extra && i === this.items.length) {
+      this.picker.clear()
+      this.box.removeAttribute('data-picker')
+      const { heading, status, help } = this.extra.dataset
+      this.content(`<strong>${heading}</strong><em>${status}</em>`,
+        `<p>${help}</p><footer>${pinned ? say('← → Browse · I or Esc to close','← → 切换 · I 或 Esc 关闭') : say('I to pin and browse','按 I 固定并切换')}</footer>`)
+      return
+    }
     const [id, key] = buttons[i],
       h = f.heroes[this.me]
     const team = f.basin?.teams[this.me]
@@ -711,6 +724,9 @@ export class SkillBar {
     const pointer = id === 'attack' && !touch?.matches ? say(' / Left-click', ' / 鼠标左键') : ''
     const header = `<strong><kbd>${keyName(key)}</kbd>${pointer} ${heading}</strong><em>${status.reason}</em>${kit}`
     const copy = `${lines.map((line) => '<p>' + line + '</p>').join('')}${mastery}<footer>${help}</footer>`
+    this.content(header,copy)
+  }
+  private content(header:string,copy:string) {
     if (header !== this.header.dataset.key) {
       this.header.dataset.key = header
       this.header.innerHTML = header
