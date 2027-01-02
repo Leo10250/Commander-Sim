@@ -64,10 +64,34 @@ function skirt(p: Vec, box: Footprint) {
   else p.y = box.y - box.d / 2 + (y < 0 ? -h : h)
 }
 
+export const villageSites={
+  hall:{x:0,y:-72,w:95,d:58},cottage:{x:-158,y:-64,w:44,d:38},workshop:{x:165,y:-65,w:58,d:44},
+}
+// Village offsets are already in world units. Fields and loading areas are walkable.
+function villageObstacle(v:StarAge,p:Vec,goal?:Vec){
+  if(!v.network)return
+  for(const t of v.network.towns){
+    if(t.role==='seat'||Math.abs(t.x-p.x)>350||Math.abs(t.y-p.y)>300)continue
+    const extra=t.role==='orchard'?'clinic':'foundry'
+    for(const site of Object.values(villageSites)){
+      if(site===villageSites.workshop&&t.job?.kind!==extra&&!t.built.includes(extra))continue
+      const box={...site,x:t.x+site.x,y:t.y+site.y}
+      if(!goal)skirt(p,box)
+      else{
+        const detour=corner(p,goal,box)
+        if(detour)return detour
+      }
+    }
+  }
+}
+
 // Past the painted district the normal world terrain takes over.
 export function containStreet(v: StarAge, pos: Vec, hostile=false) {
   const p = toStreet(v, pos)
-  if (!inDistrict(p)) return false
+  if (!inDistrict(p)) {
+    villageObstacle(v,pos)
+    return false
+  }
   for (const box of buildings(v)) {
     if (box !== plot || v.towerAt !== undefined) skirt(p, box)
   }
@@ -110,7 +134,7 @@ function corner(a: Vec, b: Vec, box: Footprint): Vec | undefined {
 
 export function streetWaypoint(v: StarAge, pos: Vec, goal: Vec): Vec | undefined {
   const p = toStreet(v, pos)
-  if (!inDistrict(p)) return
+  if (!inDistrict(p)) return villageObstacle(v,pos,goal)
   let to = toStreet(v, goal)
   const side = p.x < bridge.x ? -1 : 1
   if ((to.x - bridge.x) * side < 0 || Math.abs(p.x - bridge.x) < bridge.halfLength && Math.abs(p.y - bridge.y) <= deck) {

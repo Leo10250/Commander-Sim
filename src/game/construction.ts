@@ -834,7 +834,7 @@ export class Construction {
       worker.merit++
     this.b.say(s, isRepair ? 'repaired' : level ? 'readyTech' : 'bonus', b.kind)
   }
-  occupy(i: number, s: Side) {
+  occupy(i: number, s: Side, forwardPost = true) {
     const b = this.b,
       site = b.sites[i],
       t = b.teams[s]
@@ -854,7 +854,7 @@ export class Construction {
     // Occupying a forward outpost restores a light garrison on the river
     // approach. Its upgrades are independent of the camp's two outer posts.
     if (
-      site.name === 'outpost' &&
+      forwardPost && site.name === 'outpost' &&
       !b.buildings.some((p) => p.site === i && ['bastion', 'fort', 'castle'].includes(p.kind))
     ) {
       this.add(s, i, 'bastion', { x: site.x + (site.x < MID.x ? 148 : -148), y: site.y - 12 }, true)

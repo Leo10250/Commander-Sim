@@ -64,7 +64,7 @@ import { AdventureHud } from './view/adventure'
 import { updateGauntlet } from './view/gauntletHUD'
 import { updateAgeHUD } from './view/firstAgeUI'
 import { starKey, updateStarHUD, type StarAction } from './view/starUI'
-import { moonTown, townDefense, townWorks } from './view/starDistrict'
+import { moonTown, townDefense, townNetwork, townWorks } from './view/starDistrict'
 import { ageAction, agePaths, type AgePath, type AgeOrder } from './game/firstAge'
 import { updateOnslaught } from './view/onslaughtHUD'
 import { prepareOnslaught } from './view/battleGuide'
@@ -2012,7 +2012,7 @@ document.addEventListener('click', (e) => {
       if(trial==='firstAge')firstPath=agePaths.find(p=>p===el.dataset.firstPath)??'magic'
       if(trial==='starAge')starStart={
         auto:townWorks?!!veil.querySelector<HTMLInputElement>('[data-star-auto]')?.checked:el.dataset.starStart==='realm',
-        street:moonTown,construction:townWorks,defense:townDefense,
+        street:moonTown,construction:townWorks,defense:townDefense,network:townNetwork,
         consent:!!veil.querySelector<HTMLInputElement>('[data-star-consent]')?.checked,
       }
       if (stage === 'lobby' && (!room || ready)) void begin()

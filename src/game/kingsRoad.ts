@@ -61,10 +61,10 @@ function cityApproach(v:StarAge,line:Course) {
 const key=(from:number,to:number)=>from*256+to
 let generation:typeof atlas.sites|undefined, crossing:Trunk|undefined
 export const trunk=()=>generation===atlas.sites?crossing:undefined
-export function linkRoad(from:number,to:number,gaps?:readonly {y:number}[]){
+export function linkRoad(from:number,to:number,gaps?:readonly {y:number}[],street?:StarAge){
   const road=generation===atlas.sites?courses.get(key(from,to)):undefined
   if(road?.bypass && gaps?.some(g=>g.y===crossing?.bridge))return road.bypass
-  return road?.points??[]
+  return road && street?.works ? cityApproach(street,road).points : road?.points??[]
 }
 export function roadPoint(points:Vec[],distanceAlong:number) {
   let left=Math.max(0,distanceAlong)

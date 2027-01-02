@@ -57,6 +57,7 @@ function light(a:Uint8Array, v:BasinView, s:Side, hero:Unit|Vec & {hp:number}, u
     // The expanded capital includes a market and bridge beyond the old walls.
     illuminate(a,town,s===0&&v.starAge?.street&&town.id===0?785:475)
   }
+    if(s===0&&v.starAge?.network)for(const wagon of v.starAge.network.trips)illuminate(a,wagon,260)
   if(hero.hp)illuminate(a,hero,v.journey?560:480)
   if(s===0&&v.journey?.harvest?.forge.ally&&(!realms||!v.journey.harvest.partnerForge)){
     for(const m of v.journey.harvest.machines)if(m.ally&&m.hp)illuminate(a,m,m.role==='forge'?400:245)

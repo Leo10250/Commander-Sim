@@ -2,7 +2,10 @@ import { academyBonus, runeTime, runes, canStudy, recharge, researching, starDam
 import { getQuestHint } from '../game/starQuest'
 import { dist2, type Frame } from '../game/model'
 import { say } from '../i18n'
-import { moonTown, preloadDistrict, townWorks, townDefense } from './starDistrict'
+import { moonTown, preloadDistrict, townWorks, townDefense, townNetwork } from './starDistrict'
+import { networkDesk, networkEvent, watching } from './starNetworkUI'
+import { networkCamera } from './starNetworkCamera'
+import './starNetwork.css'
 import { bindQueueDrag, paintPlans, worksDesk, workStatus, recapText, workEvent } from './starWorkUI'
 import { districtStep, loadMoonwell, streetQuality, streetView } from './moonwell'
 import { towerTicks } from '../game/starStreet'
@@ -23,7 +26,7 @@ const eraName=(v:StarAge)=>v.era===1?say('Advance · Age I → II','文明晋升
 const planName=(v:StarAge)=>v.plan==='watch'?say('East gate','东门守阵'):say('High garden','高田药圃')
 const journal=(id:string,label:string,cls='',disabled=false)=>`<button type="button" data-star="${id}" class="${cls}" ${disabled?'disabled':''}>${label}</button>`
 
-function policySwitch(id:'auto'|'consent'|'construction'|'repair',checked:boolean,title:string,description:string){
+function policySwitch(id:'auto'|'consent'|'construction'|'repair'|'local'|'exchange',checked:boolean,title:string,description:string){
   return `<label class="st-switch">
     <input type="checkbox" role="switch" data-star-${id} aria-label="${title}" ${checked?'checked':''}>
     <span><b>${title}</b><small>${description}</small></span>
@@ -42,12 +45,12 @@ export function starLobby(){
   else preloadDistrict()
   if(townWorks)return `<div class="st-scene wk-scene"><img alt="" src="${picture('council')}">
     <div><small>${say('MAGIC    /    AGE I → AGE II','魔法文明　 /　 古代 → 工械时代')}</small>
-    <h1>${say('Redwake · The first city','赤帆营 · 第一座王城')}</h1>
-    <p>${say('Raise the sky canal to unlock Nova in Age II.','修成引潮水廊，晋升工械时代，解锁星爆。')}</p></div></div>
+    <h1>${townNetwork?say('The three towns','魔法王国 · 三城商路'):say('Redwake · The first city','赤帆营 · 第一座王城')}</h1>
+    <p>${townNetwork?say('Connect Redwake with Ashwick and Westforge. Bring home goods and new skills.','从灰木村运来月果，请西炉城的工匠到王城传授铆接术。'):say('Raise the sky canal to unlock Nova in Age II.','修成引潮水廊，晋升工械时代，解锁星爆。')}</p></div></div>
     <div class="wk-policies">${delegation(false)}${advancement(false)}</div>
     <div class="st-starts wk-start">
-    <button data-act="start" data-star-start="lead">${face(0)}<span><b>${say('Plan your capital','规划王城')}</b>
-    <small>${townDefense?say('Build, post guards and defend against raids while you explore.','安排建设，任命队长。你远征时，驻军会自主守城。'):say('Choose your first project. Turn on automatic building anytime to let the town take over.','由你决定先建什么。想交给王国时，随时可以开启「自动建设」。')}</small></span><span aria-hidden="true">→</span></button></div>
+    <button data-act="start" data-star-start="lead">${face(0)}<span><b>${townNetwork?say('Manage three towns','规划三座城镇'):say('Plan your capital','规划王城')}</b>
+    <small>${townNetwork?say('Choose a project, dispatch a wagon and ride along. Automation starts off.','点选城镇安排建设，派出车队后可跟车。自动化默认关闭。'):townDefense?say('Build, post guards and defend against raids while you explore.','安排建设，任命队长。你远征时，驻军会自主守城。'):say('Choose your first project. Turn on automatic building anytime to let the town take over.','由你决定先建什么。想交给王国时，随时可以开启「自动建设」。')}</small></span><span aria-hidden="true">→</span></button></div>
     <div class="st-foot"><span>${say('B Build   ·   V Town view   ·   O Council','B 建设　·　V 观城　·　O 议会与任务')}</span><span>${say('Local chapter · No saves','本地短篇　·　不读写存档')}</span></div>`
   return `<div class="st-scene"><img alt="" src="${picture('council')}">
     <div><small>${say('MAGIC   /   AGE I → AGE II','魔法文明　 /　 古代 → 工械时代')}</small>
@@ -259,9 +262,9 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
       <span class="st-steps"></span><span class="st-goal"></span><span class="st-next"></span>
     </button>
     ${journal('council',icon('book')+'<span>'+say('Council','议会')+'</span>'+key('O'),'st-council')}
-    ${townWorks?journal('works',icon('create')+'<span>'+say('Build','建设')+'</span>'+key('B'),'st-council wk-launch')+
+    ${townWorks?journal(townNetwork?'network':'works',icon('create')+'<span>'+(townNetwork?say('Towns','城镇'):say('Build','建设'))+'</span>'+key('B'),'st-council wk-launch')+
       '<button class="wk-notice" data-star="history" aria-live="polite" hidden></button>':''}
-    ${moonTown?`<div class="st-town-change"></div>${journal('panorama',key('V')+' '+say('Follow ruler','跟随君主'),'st-return')}
+    ${moonTown?`${townNetwork?'<button class="st-town-change" data-star="cycle-town"></button>':'<div class="st-town-change"></div>'}${journal('panorama',key('V')+' '+say('Follow ruler','跟随君主'),'st-return')}
     <label class="st-density" title="${say('Higher settings smooth fine details but may reduce frame rate. Also applies when following the ruler.','提高倍率让建筑边缘更平滑，也更耗显卡。跟随君主时同样生效。')}">${say('Detail','画质')}
       <select data-star="detail"></select>
     </label>`:''}
@@ -281,6 +284,13 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
   const spell=starSpell(skills,send)
   const open=()=>dialog.showModal()
   let page:TownPage='works', workKey='',firstFrame=true, noticeKey='',noticeEnd=0
+  let from=1,to=0
+  const watch=(id:number,trip?:number)=>{
+    networkCamera.town=id
+    networkCamera.trip=trip
+    streetView.wide=el.classList.toggle('st-panorama',true)
+    if(dialog.open)close()
+  }
   const close=()=>{
     cancelDrag()
     if(frame.basin?.starAge?.phase==='festival')send('dismiss')
@@ -295,11 +305,13 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
     if(input.hasAttribute('data-star-consent'))send(input.checked?'ratify':'hold')
     if(input.hasAttribute('data-star-repair'))send(input.checked?'defense:auto':'defense:manual')
     if(input.hasAttribute('data-star-construction'))send(input.checked?'works:auto':'works:manual')
+    if(input.hasAttribute('data-star-local'))send(input.checked?'net:auto':'net:manual')
+    if(input.hasAttribute('data-star-exchange'))send(input.checked?'net:trade':'net:stop')
   }
-  const plans=(tab:TownPage='works')=>{
+  const plans=(tab:TownPage=townNetwork?'network':'works')=>{
     const v=frame.basin!.starAge!, w=v.works!
     const d=w.defense,g=d?.guard
-    const key=[tab,w.auto,...w.queue,w.current?.kind,w.done.length,w.kit,frame.tick,
+    const key=[tab,from,to,v.network?.revision,w.auto,...w.queue,w.current?.kind,w.done.length,w.kit,frame.tick,
       w.nextRaid,d?.auto,d?.repair?.site,g?.count,g?.candidate,g?.captain,g?.mode].join('/')
     if(dialog.open&&dialog.querySelector('.wk-desk')&&workKey===key)return
     cancelDrag()
@@ -307,7 +319,7 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
     const editing=dialog.open&&!!dialog.querySelector('.wk-desk')&&page===tab
     const button=editing&&active instanceof HTMLButtonElement?active:undefined
     const row=button?.closest<HTMLElement>('[data-row]')?.dataset.row
-    const selector=editing&&active instanceof HTMLInputElement?(tab==='defense'?'[data-star-repair]':'[data-star-construction]'):
+    const selector=editing&&active instanceof HTMLInputElement?(tab==='network'?(active.hasAttribute('data-star-local')?'[data-star-local]':'[data-star-exchange]'):tab==='defense'?'[data-star-repair]':'[data-star-construction]'):
       button?.dataset.project?`[data-project="${button.dataset.project}"]`:
       row?`[data-row="${row}"] [data-step="${button!.dataset.step}"]:enabled`:
       button?.dataset.star?'[data-star="'+button.dataset.star+'"]':''
@@ -317,7 +329,13 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
     dialog.setAttribute('aria-label',townTitle(page))
     const repairs=d?policySwitch('repair',d.auto,say('Automatic repairs','自动修复'),
       say('Spend materials after battle, starting with the most damaged site.','战后自动消耗建材，优先修复受损最重的建筑。')):''
-    dialog.innerHTML=worksDesk(v,frame.tick,automaticBuilding(w.auto),page,repairs)
+    const n=v.network
+    const network=n&&page==='network'?networkDesk(n,frame.tick,from,to,
+      policySwitch('local',n.auto,say('Local construction','地方自动建设'),
+        say('Ashwick and Westforge choose their own projects.','灰木村和西炉城自行安排工程，优先执行你的选择。'))+
+      policySwitch('exchange',n.trade,say('Automatic exchange','自动运输与传艺'),
+        say('Send teachers and surplus goods. Keep capital materials.','派出导师和富余特产，保留王城建材。'))):''
+    dialog.innerHTML=worksDesk(v,frame.tick,automaticBuilding(w.auto),page,repairs,network)
     if(!dialog.open){skills.close();send('pause');open()}
     if(selector){
       const focus=dialog.querySelector<HTMLElement>(selector)??(row&&(
@@ -326,7 +344,7 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
       if(focus)focus.focus({preventScroll:true})
     }
     dialog.scrollTop=scroll
-    if(tab==='works'){
+    if(tab==='works'||tab==='network'){
       const content=dialog.firstElementChild
       const paint=()=>{
         if(dialog.open&&dialog.firstElementChild===content&&paintPlans(dialog,v.era))
@@ -342,7 +360,10 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
       if(v.works){plans();return true}
       if(v.towerAt!==undefined)return true
       send('tower')
-    }else streetView.wide=el.classList.toggle('st-panorama')
+    }else{
+      if(!streetView.wide&&v.network){watch(0);return true}
+      streetView.wide=el.classList.toggle('st-panorama')
+    }
     if(dialog.open)close()
     return true
   }
@@ -353,7 +374,8 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
     if(dialog.querySelector('.wk-desk')&&(e.code==='KeyB'||e.code==='KeyV')){
       e.preventDefault()
       if(!e.repeat){
-        if(e.code==='KeyV'&&!streetView.wide)townAction('panorama')
+        if(e.code==='KeyV'&&frame.basin?.starAge?.network)watch(page==='network'?from:0)
+        else if(e.code==='KeyV'&&!streetView.wide)townAction('panorama')
         else close()
       }
       return
@@ -382,7 +404,29 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
     if(!action||btn?.disabled)return
     if(!btn?.closest('.wk-queue,.wk-grid'))btn?.blur()
     const v=frame.basin!.starAge!
-    if(action==='works'||action==='history'||(action==='defense'&&v.works?.defense)){
+    if(v.network){
+      const n=v.network
+      if(action==='cycle-town'){
+        watch(n.towns[(n.towns.findIndex(t=>t.id===networkCamera.town)+1)%n.towns.length].id)
+        return
+      }
+      if(action==='watch-town'){watch(page==='network'?from:0);return}
+      if(action.startsWith('follow-')){
+        const p=n.trips.find(t=>t.id===Number(action.slice(7)))
+        if(p)watch(p.to,p.id)
+        return
+      }
+      if(action.startsWith('from-')||action.startsWith('to-')){
+        const id=Number(action.split('-')[1])
+        if(action.startsWith('from-')){
+          if(to===id)to=from
+          from=id
+        }else to=id
+        plans('network')
+        return
+      }
+    }
+    if((action==='network'&&v.network)||action==='works'||action==='history'||(action==='defense'&&v.works?.defense)){
       if(action!=='history'&&dialog.querySelector('.wk-records')&&v.works?.recap)send('works:read')
       plans(action)
       return
@@ -434,12 +478,14 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
       const news=w.log.find(e=>['raid','siege','breach','restored','lost','built','saved','alarm','assault','broken','disabled','plunder','held','escaped','fixed','rally'].includes(e.event))
       const recap=w.recap
       const home=recap&&(!news||recap.at>=news.at||f.tick-recap.at<360)
-      const tag=home?'back'+recap.at:news?news.event+news.at:''
+      const entry=v.network?.log.find(e=>e.event!=='sent'&&e.event!=='teaching')
+      const latest=!home&&entry&&entry.at>(news?.at??0)?entry:undefined
+      const tag=latest?'net'+latest.at:home?'back'+recap.at:news?news.event+news.at:''
       if(tag!==noticeKey){
         noticeKey=tag
-        notice.dataset.star=w.defense&&!home&&news&&news.event!=='built'?'defense':'history'
-        noticeEnd=home?recap.at+440:news?news.at+210:0
-        notice.textContent=home?say('Welcome home · ','回城 · ')+recapText(recap):news?workEvent(news):''
+        notice.dataset.star=latest?'network':w.defense&&!home&&news&&news.event!=='built'?'defense':'history'
+        noticeEnd=latest?latest.at+210:home?recap.at+440:news?news.at+210:0
+        notice.textContent=latest?networkEvent(v.network!,latest):home?say('Welcome home · ','回城 · ')+recapText(recap):news?workEvent(news):''
       }
       notice.hidden=!tag||dialog.open||f.tick>=noticeEnd||v.phase==='festival'
       launch.classList.toggle('wk-unread',!!recap)
@@ -453,7 +499,7 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
         quality.innerHTML=available.map(n=>`<option value="${n}">${n}×</option>`).join('')
         quality.value=String(scale)
       }
-      if(streetView.wide)change('.st-town-change',v.works?workStatus(v,f.tick):streets(v))
+      if(streetView.wide)change('.st-town-change',v.network?watching(v.network,f.tick):v.works?workStatus(v,f.tick):streets(v))
     }
     const ready=v.phase==='ready'||v.phase==='craft'&&!v.plan||v.phase==='festival'
     if(v.phase!==previous){

@@ -3,8 +3,9 @@ import type { StarAge } from '../game/starAge'
 import type { StarWorks, WorkKind, WorkLog } from '../game/starWorks'
 import { damagedSites, isGate, repairQuote, siteBuilt, siteHP, sites, type Site } from '../game/starDefense'
 
-export type TownPage='works'|'defense'|'history'
+export type TownPage='works'|'defense'|'history'|'network'
 export const townTitle=(page:TownPage)=>page==='works'?say('Town construction','城镇建设'):
+  page==='network'?say('Three towns','三城发展'):
   page==='defense'?say('Town defence','城镇防御'):say('Town report','城镇纪事')
 
 export const siteName=(s:Site|WorkKind)=>({
@@ -56,6 +57,7 @@ export function threat(w:StarWorks,now:number){
 export function townTabs(v:StarAge,page:TownPage){
   const n=damagedSites(v).length
   return `<nav class="df-tabs" aria-label="${say('Town','王城')}">
+    ${v.network?action('network',say('Towns','三城'),false,page==='network'):''}
     ${action('works',say('Build','建设'),false,page==='works')}
     ${action('defense',say('Defence','城防')+(n?` <i>${n}</i>`:''),false,page==='defense')}
     ${action('history',say('Report','纪事')+(v.works?.recap?' •':''),false,page==='history')}

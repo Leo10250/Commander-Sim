@@ -161,7 +161,8 @@ export class Kingdom {
     if (b.wandering(s)) return
     const rank = settlementRank(p)
     if (rank >= 2) this.enclose(s, i, Math.max(t.era, rank-1))
-    if (rank >= 3 && !b.buildings.some(q => q.site === i && ['bastion','fort','castle'].includes(q.kind))) {
+    const district=b.starAge?.network?.towns.some(t=>t.role!=='seat'&&b.frontier?.towns[t.id].site===i)
+    if (rank >= 3 && !district && !b.buildings.some(q => q.site === i && ['bastion','fort','castle'].includes(q.kind))) {
       b.land.add(s, i, 'bastion', { x:p.x, y:p.y - 118 }, true)
     }
     if (rank >= 4 && b.game.tick % 180 === 0) {

@@ -310,7 +310,8 @@ export class FrontierLife extends Container {
       }
     }
     const star=f.basin?.starAge
-    for(const town of world.towns)if(town.life&&!(star&&town.id===0))for(const work of town.life.projects){
+    const inDistrict=(id:number)=>star?.network?.towns.some(t=>t.id===id&&t.role!=='seat')
+    for(const town of world.towns)if(town.life&&!(star&&town.id===0)&&!inDistrict(town.id))for(const work of town.life.projects){
       const x=ox+work.x*z,y=oy+work.y*TILT*z
       if(!visible(x,y,142*z)||visibility(f,me,work)!==2)continue
       const active=work.done===undefined?!town.life.pause:
@@ -362,7 +363,7 @@ export class FrontierLife extends Container {
     for (const t of world.towns) {
       const x = ox + t.x * z, y = oy + t.y * TILT * z
       if (!visible(x, y, 310 * z) || visibility(f, me, t) !== 2)continue
-      if(star?.street&&t.id===0)continue
+      if(star?.street&&t.id===0||inDistrict(t.id))continue
       if(star&&t.id===0)starResidents(t,star.era,clock*.06,x,y,z,quiet,this.draw)
       else residents(t, clock * .06, x, y, z, quiet, a, this.draw)
     }

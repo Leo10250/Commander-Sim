@@ -34,6 +34,7 @@ function bake(
   phase: Condition,
   legend?: Legend,
   banner?: ReturnType<typeof kingdomBanner>,
+  moon?:1|2,
 ) {
   const w = Math.ceil(Math.abs(edge.b.x - edge.a.x) / 4) + 21
   const h = Math.ceil((Math.abs(edge.b.y - edge.a.y) * TILT) / 4) + 51
@@ -44,11 +45,11 @@ function bake(
   // and reserve legend colours for details on the towers.
   const broken = phase === 'gap'
   const ink = '#20162e'
-  const dark = broken ? '#595458' : banner?.dye.dark ?? darks[s]
-  const mid = broken ? '#918b88' : banner?.dye.base ?? colors[s]
-  const top = broken ? '#d7d1c8' : banner?.dye.light ?? lights[s]
+  const dark = broken ? '#595458' : moon ? moon===2?'#4c4a68':'#644656' : banner?.dye.dark ?? darks[s]
+  const mid = broken ? '#918b88' : moon ? moon===2?'#afaec6':'#b89981' : banner?.dye.base ?? colors[s]
+  const top = broken ? '#d7d1c8' : moon ? moon===2?'#e8ebff':'#ffe2ac' : banner?.dye.light ?? lights[s]
   const bright = banner?.shared ? playerColor(1).base : top
-  const accent = legend ? materials[legend].a : family === 'industry' ? '#ffb139' : '#fff5cb'
+  const accent = moon ? '#ffbe58' : legend ? materials[legend].a : family === 'industry' ? '#ffb139' : '#fff5cb'
   const height = [10, 14, 17, 20][age]
   const bone = family === 'savage',
     steel = family === 'industry',
@@ -103,7 +104,23 @@ function bake(
     tile(x - 4, y - 2, 16, 8, '#37263166')
     tile(x - 6, cap - 2, 13, rise + 5, ink)
     tile(x - 5, cap - 1, 11, rise + 2, dark)
-    if (age && !bone) {
+    if (moon) {
+      // Dress the existing circuit and keep its damage and gate openings.
+      // Offset successive courses so they read as a continuous parapet.
+      for(let j=0;j<rise;j+=4){
+        const start=cap+j
+        tile(x-5,start,10,3,mid)
+        tile(x-5,start,10,1,top)
+        tile(x-5+(j%8?5:0),start,1,3,dark)
+      }
+      tile(x-6,cap-2,12,4,dark)
+      tile(x-5,cap-2,11,2,top)
+      if(!cut&&i%2){
+        tile(x-3,cap-7,7,6,ink)
+        tile(x-2,cap-6,5,5,mid)
+        tile(x-2,cap-6,5,2,top)
+      }
+    } else if (age && !bone) {
       for (let j = 0; j < rise; j += 5) {
         tile(x - 5, cap + j, 10, 4, mid)
         if (!steel) tile(x - 4 + ((i + j / 5) % 2) * 4, cap + j, 1, 4, dark)
@@ -192,6 +209,16 @@ function bake(
       tile(x - 4, y - h + 2, 9, h - 3, dark)
       tile(x - 3, y - h + 2, 7, h - 5, mid)
       gem(x, y - h + 6, 3, top)
+      if(moon){
+        const roof=moon===2?'#1c76d7':'#694296'
+        for(let j=0;j<11;j++){
+          const r=9-Math.floor(j*.9)
+          tile(x-r-1,y-h-5-j,r*2+3,1,ink)
+          tile(x-r,y-h-5-j,r*2+1,1,j%4===0?accent:roof)
+          tile(x-r+1,y-h-5-j,1,1,top)
+        }
+        gem(x,y-h-16,2,accent)
+      }
       if (rune) {
         gem(x, y - h - 7, 7, ink)
         gem(x, y - h - 7, 5, accent)
@@ -201,7 +228,7 @@ function bake(
         tile(x - 6, y - h - 6, 13, 4, ink)
         tile(x - 4, y - h - 5, 9, 2, accent)
       }
-      if (edge.gate) {
+      if (edge.gate && !moon) {
         if (banner) {
           tile(x - 1, y - h - 22, 3, 18, ink)
           tile(x, y - h - 21, 1, 17, '#daab56')
@@ -293,22 +320,24 @@ export class Ramparts extends Container {
       if (x < -range || x > w + range || y < -range || y > h + range) return
       const t = v!.teams[p.owner],
         ally = p.owner === me && e.gate
+      const moon=v?.starAge?.network?.towns.some(a=>a.role!=='seat'&&v.frontier?.towns[a.id]?.site===p.site)
+        ?v.starAge.era:undefined
       const lift =
         ally && condition !== 'gap' && condition !== 'scaffold'
-          ? f
+          ? moon ? 3 : f
             ? this.opening(e, me, f, reduced)
             : 3
           : 0
-      const age = t.era
-      const family = t.phase ? t.primary : null
+      const age = moon??t.era
+      const family = t.phase&&!moon ? t.primary : null
       const banner = kingdomBanner(v!.journey,postSeat(v!,index))
       // Storm and frost also have blue glints. Keep those off yellow and red towers.
       const legend = p.owner === 0 && banner?.dye.seat !== 1 ? t.legend?.id : undefined
       const key = [p.site, p.owner, e.index, e.b.x-e.a.x, e.b.y-e.a.y, age, family, legend, ally, lift, condition,
-        banner?.dye.seat, banner?.shared].join('/') + (e.gate ? flagKey(banner?.design) : '')
+        banner?.dye.seat, banner?.shared,moon].join('/') + (e.gate ? flagKey(banner?.design) : '')
       let tex = this.art.get(key)
       if (!tex) {
-        tex = bake(e, age, family, p.owner, ally, lift, condition, legend, banner)
+        tex = bake(e, age, family, p.owner, ally, lift, condition, legend, banner, moon)
         this.art.set(key, tex)
       }
       place(tex, x, y, condition === 'scaffold' ? 0.83 : 1)

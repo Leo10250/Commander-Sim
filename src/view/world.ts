@@ -5,6 +5,8 @@ import { districtFX, districtMap, districtProp, districtWidth, plazaY, starFigur
 import { paintStarTrail } from './starTrail'
 import { Moonwell, streetCostume, streetQuality, streetFootman, streetFootScale, streetPersonHeight, streetUnits, streetView } from './moonwell'
 import { watchBadge } from './starDefenseArt'
+import { networkCamera } from './starNetworkCamera'
+import { NetworkArt } from './starNetworkArt'
 import { atlas, configureWorld, travelFactor } from '../game/atlas'
 import { passMarker } from './passScreen'
 import { homeCart } from '../game/mountainRoad'
@@ -149,6 +151,7 @@ export class World {
   private landSeed = -1
   private highway = false
   private lands = new Map<boolean, Texture>()
+  private networkArt?:NetworkArt
   private previous?: Frame
   private locks: Pair<BodyLock> = [undefined,undefined]
   private current?: Frame
@@ -227,7 +230,10 @@ export class World {
   reset(side: Side, duel: boolean) {
     streetView.wide=false
     streetView.quality=2
+    networkCamera.town=0
+    delete networkCamera.trip
     if(this.moon)this.moon.floor.visible=false
+    if(this.networkArt)this.networkArt.floors.visible=false
     if(this.bodies.sortableChildren){
       this.sprites.forEach((s,i)=>{s.zIndex=i})
       this.bodies.sortChildren()
@@ -365,6 +371,17 @@ export class World {
     }
     if(f.basin?.starAge?.street&&streetView.wide&&!sidebar){
       const town=f.basin.starAge
+      if(town.network){
+        const trip=town.network.trips.find(t=>t.id===networkCamera.trip)
+        const district=town.network.towns.find(t=>t.id===networkCamera.town&&t.role!=='seat')
+        const subject=trip??district
+        if(subject){
+          this.scale=Math.min(this.width/(trip?920:800),this.height/(trip?565:510))*Math.min(this.zoom,1.12)
+          this.cam.x=subject.x
+          this.cam.y=subject.y-(trip?18:33)
+          return
+        }
+      }
       this.scale=town.works?Math.min(this.width/1590,this.height/945)*Math.min(this.zoom,1.07):Math.min(this.width/1320,this.height/736)*this.zoom
       this.cam.x=town.x-(town.works?36:0)
       this.cam.y=town.y-(town.works?4:20)
@@ -531,6 +548,7 @@ export class World {
       if(!sight)continue
       const x=ox+town.x*z,y=oy+town.y*TILT*z
       if(star?.street&&town.id===0)continue
+      if(sight===2&&star?.network?.towns.some(t=>t.id===town.id&&t.role!=='seat'))continue
       if(capital&&town.id===0){
         const half=districtWidth*z/2
         if(x>=-half&&x<this.width+half&&y>=-half&&y<this.height+half)
@@ -1079,9 +1097,17 @@ export class World {
           motions?.get(-1000001-s),
         )
     }
+    if(this.networkArt)this.networkArt.floors.visible=false
     if(star && streetActors){
       this.bodies.sortableChildren=true
       for(let i=0;i<used;i++)this.sprites[i].zIndex=streetDepth(this.sprites[i].y)+3000
+      if(star.network){
+        if(!this.networkArt){
+          this.networkArt=new NetworkArt()
+          this.app.stage.addChildAt(this.networkArt.floors,this.app.stage.getChildIndex(this.ramparts))
+        }
+        this.networkArt.draw(nextSprite,streetActors,f,this.side,ox,oy,z,this.width,this.height,reduced)
+      }
       if(!this.moon){
         this.moon=new Moonwell()
         this.app.stage.addChildAt(this.moon.floor,this.app.stage.getChildIndex(this.residents))

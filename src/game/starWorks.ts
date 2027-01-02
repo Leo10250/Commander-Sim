@@ -38,6 +38,7 @@ export type StarWorks = Totals & {
   gateHp:number; sieger?:number; gateStrike?:number; gateHitAt?:number; repairAt?:number
   triage:boolean; nextGrowth?:number; nextTraining?:number; nextHealing?:number
   defense?:StarDefense
+  rivets?:true
   log:WorkLog[]; away?:Totals & ReportStats & {at:number; count:number}; recap?:WorkRecap
 }
 

@@ -66,7 +66,7 @@ export function setHP(w:StarWorks,s:Site,hp:number,now:number){
 
 export function repairQuote(w:StarWorks,site:Site){
   const damage=100-siteHP(w,site)
-  return {cost:Math.ceil(damage/40),seconds:4+Math.ceil(damage/20)}
+  return {cost:Math.max(1,Math.ceil(damage/40)-(w.rivets?1:0)),seconds:4+Math.ceil(damage/20)}
 }
 export const damagedSites=(v:StarAge)=>sites.filter(s=>siteBuilt(v,s)&&siteHP(v.works!,s)<100)
 export function startRepair(v:StarAge,site:Site,now:number){

@@ -1,7 +1,9 @@
 import { say } from '../i18n'
+import { foundry } from './starDistrictArt'
 import type { StarAge } from '../game/starAge'
 import { materialSeconds, nextWork, projects, workKinds, type StarWorks, type WorkKind, type WorkLog, type WorkOrder, type WorkRecap } from '../game/starWorks'
 import { projectArt } from './starWorkArt'
+import { networkEvent } from './starNetworkUI'
 
 import { siteName as workName, defenseDesk, defenseLog, lastBattle, threat, townTabs, townTitle, type TownPage } from './starDefenseUI'
 import { damagedSites, siteHP } from '../game/starDefense'
@@ -139,7 +141,7 @@ function defence(w:StarWorks,now:number){
   return say('East bridge raid in ','东桥遇袭倒计时 ')+left(w.nextRaid,now)+'s'
 }
 
-export function worksDesk(v:StarAge,now:number,toggle:string,page:TownPage,repairToggle:string){
+export function worksDesk(v:StarAge,now:number,toggle:string,page:TownPage,repairToggle:string,network=''){
   const history=page==='history', defense=page==='defense'
   const w=v.works!, job=w.current, next=nextWork(v)
   const done=w.done.length===workKinds.length
@@ -160,14 +162,19 @@ export function worksDesk(v:StarAge,now:number,toggle:string,page:TownPage,repai
   const progress=job?Math.round(100*(now-job.start)/(job.end-job.start)):0
   const recap=w.recap
   const duration=recap?elapsed(recap.seconds):''
+  const entries=history?[
+    ...w.log.map(e=>({at:e.at,text:workEvent(e)})),
+    ...(v.network?.log.map(e=>({at:e.at,text:networkEvent(v.network!,e)}))??[]),
+  ].sort((a,b)=>b.at-a.at):[]
   const records=`<div class="wk-records">${lastBattle(w)}${recap?`<div class="wk-recap"><b>${say('While away · ','离城期间 · ')}${duration}</b><small>${recapText(recap)}</small></div>`:''}
       <div class="wk-summary">${[say('New settlers','迁入居民'),say('Mages','招募法师'),say('Gate hits','东门命中'),say('Healing','恢复生命')].map((s,i)=>`<span>${s}<b>${[w.population,w.trained,w.repelled,w.healed][i]}</b></span>`).join('')}</div>
-      <ol>${w.log.map(e=>`<li><time>${left(now,e.at)}${say('s ago',' 秒前')}</time>${workEvent(e)}</li>`).join('')||`<li>${say('Construction and defence will be recorded here.','开工后，城镇会在这里记录建设和防守成果。')}</li>`}</ol></div>`
+      ${v.network?`<small class="nt-totals">${say('Local projects','地方工程')} +${v.network.built}　·　${say('Loads delivered','物资送达')} ${v.network.delivered}　·　${say('Lessons completed','传艺完成')} ${v.network.taught}</small>`:''}
+      <ol>${entries.map(e=>`<li><time>${left(now,e.at)}${say('s ago',' 秒前')}</time>${e.text}</li>`).join('')||`<li>${say('Construction and defence will be recorded here.','开工后，城镇会在这里记录建设、运输和守城成果。')}</li>`}</ol></div>`
   return `<section class="wk-desk">
-    <header class="wk-header"><div><small>${say('REDWAKE    /    PAUSED','赤帆营　/　已暂停')}</small><h2>${townTitle(page)}</h2></div>${w.defense?townTabs(v,page):''}
-    <div class="wk-stock"><b>${say('Materials','建材')}　${w.kit}</b><small>${say('+1 every ','每 ')}${income}${say('s',' 秒 +1')}</small></div>
+    <header class="wk-header"><div><small>${network||history&&v.network?say('REALM    /    PAUSED','王国　/　已暂停'):say('REDWAKE    /    PAUSED','赤帆营　/　已暂停')}</small><h2>${townTitle(page)}</h2></div>${w.defense?townTabs(v,page):''}
+    <div class="wk-stock"><b>${network||history&&v.network?say('Capital stock','王城建材'):say('Materials','建材')}　${w.kit}</b><small>${say('+1 every ','每 ')}${income}${say('s',' 秒 +1')}</small></div>
     <button type="button" class="st-close" data-star="close" aria-label="${say('Close','关闭')}">×</button></header>
-    ${defense?defenseDesk(v,now,repairToggle):`<div class="wk-layout">
+    ${network?network:defense?defenseDesk(v,now,repairToggle):`<div class="wk-layout">
       <aside>${toggle}
         <div class="wk-job"><b>${workStatus(v,now)}</b>${job?`<progress max="100" value="${progress}"></progress>`:''}
           <small>${done?say('The crew finished the town.','施工队已完成所有工程。'):!job&&gap>0?say('Stock ready in about ','预计 ')+delay+say('s if supplies stay safe.',' 秒后备齐，遇袭可能推迟。'):say('One crew. Materials are paid at the start of each job.','只有一支施工队。开工时扣除建材。')}</small>
@@ -182,9 +189,9 @@ export function worksDesk(v:StarAge,now:number,toggle:string,page:TownPage,repai
       </aside>
       ${history?records:`<div class="wk-grid">${workKinds.map(project).join('')}</div>`}
     </div>`}
-    <footer class="st-bottom">${w.defense?`<span class="df-foot">${defense?say('Your orders take effect when play resumes.','继续游戏后，驻军与维修队开始行动。'):say('Drag rows to change build order.','待建工程可拖动排序。')}</span>`:`<button data-star="${history?'works':'history'}">${history?say('Projects','建设工程'):say('Town report','城镇纪事')+(recap?' •':'')}</button>`}
-      <button data-star="watch-town">${say('Watch town','观城')} <kbd>V</kbd></button>
-      <button data-star="close" class="st-primary">${!job&&next?(gap>0?say('Resume & gather','继续筹备'):say('Begin work','开工')):say('Resume','继续游戏')}　→</button></footer>
+    <footer class="st-bottom">${w.defense?`<span class="df-foot">${network?say('Ride near a wagon to speed it up by 35%. See Report for arrivals.','君主靠近车队可提速 35%。送达和传艺结果见「纪事」。'):history?say('Most recent events appear first.','最近的事件排在最前。'):defense?say('Your orders take effect when play resumes.','继续游戏后，驻军与维修队开始行动。'):say('Drag rows to change build order.','待建工程可拖动排序。')}</span>`:`<button data-star="${history?'works':'history'}">${history?say('Projects','建设工程'):say('Town report','城镇纪事')+(recap?' •':'')}</button>`}
+      <button data-star="watch-town">${network?say('View town','查看选中城镇'):say('Watch town','观城')} <kbd>V</kbd></button>
+      <button data-star="close" class="st-primary">${page==='works'&&!job&&next?(gap>0?say('Resume & gather','继续筹备'):say('Begin work','开工')):say('Resume','继续游戏')}　→</button></footer>
     </section>`
 }
 
@@ -192,7 +199,7 @@ export function paintPlans(dialog:HTMLDialogElement,era:1|2){
   const targets=dialog.querySelectorAll<HTMLCanvasElement>('[data-art]')
   let missing=false
   for(const el of targets){
-    const art=projectArt(el.dataset.art as WorkKind,era)
+    const art=el.dataset.art==='forge'?foundry(false):projectArt(el.dataset.art as WorkKind,era)
     if(!art){missing=true;continue}
     const scale=Math.min(el.width/art.width,el.height/art.height)
     const g=el.getContext('2d')!
