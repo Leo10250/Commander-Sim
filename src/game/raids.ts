@@ -2,13 +2,14 @@ import type { Basin } from './basin'
 import { TYPES, type Creature, type WorldEvent } from './content'
 import { FIELD, MID, SIDES, dist2, sign, clamp, type Vec } from './model'
 import { contain, eventPoints, isWater } from './map'
+import { threatSize } from './threat'
 
 const health: Record<Creature, number> = {
   guard: 71,
   wolf: 49,
   raider: 68,
-  zombie: 39,
-  caller: 342,
+  zombie: 144,
+  caller: 1640,
   chief: 410,
   invader: 114,
   drake: 423,
@@ -20,9 +21,12 @@ const health: Record<Creature, number> = {
 // Both banks get the same total cost. Extra troops can concentrate
 // substantially more ranged fire, but not in proportion to army size.
 export const tier = (size: number) => (size < 100 ? 0 : size < 250 ? 1 : 2)
-// Per bank. The initial tide and the lifetime infection allowance are separate.
+// Each bank can sustain four waves of infection, but only one wave of
+// pending bites at a time. The rest of the snapshot belongs to the horde.
 export const tide = (size: number) => [24, 50, 100][tier(size)]
 export const curseCap = (size: number) => Math.ceil(size * 0.12)
+export const BITE_SECONDS = 5
+export const outbreakLimit = (size: number) => 4 * curseCap(size)
 export function vitality(kind: Creature, size: number, stage: number, local: boolean) {
   const hp = health[kind]
   if (local) return hp
@@ -40,29 +44,21 @@ export class Graveyards {
   }
   entries(b: Basin, event: WorldEvent) {
     const points = eventPoints(event.name, event.route)
-    if (event.name === 'eruption') {
-      // A vent opens at each commander's last reported position. It is
-      // fixed in the world for the entire warning and the eruption.
-      return SIDES.map((s) => {
-        const h = b.game.heroes[s]
-        const p = h.hp ? h : (b.units(s).find((u) => u.hp) ?? h)
-        return { x: p.x, y: p.y }
-      })
-    }
     if (event.name !== 'blood') return points
-    // A recent battle draws the dead. Choose the busiest safe approach on
-    // each bank at announcement time. Never track a fighter after warning.
+    // Pinch the central crossing from both banks. A recent battlefield
+    // can pull the horde along its bank, but never into a starting camp.
     for (const s of SIDES) {
+      points[s] = { x: MID.x - 192 * sign(s), y: MID.y + (event.route ? -154 : 154) }
       const rows = this.graves.filter((g) => b.game.tick - g.at < 90 * 60 && (MID.x - g.x) * sign(s) > -95)
       let best = 3
       for (const p of rows) {
         let count = 0
         for (const q of rows) if (dist2(p, q) < 180 ** 2) count++
         if (count <= best) continue
-        const x = clamp((MID.x - p.x) * sign(s), 186, 1140)
+        const x = clamp((MID.x - p.x) * sign(s), 192, 550)
         const at = {
           x: MID.x - x * sign(s),
-          y: clamp(p.y + (event.route ? 190 : -190), 138, FIELD.height - 138),
+          y: clamp(p.y + (event.route ? 190 : -190), MID.y-314, MID.y+314),
         }
         if (b.buildings.some((post) => post.hp && dist2(at, post) < 149 ** 2)) continue
         points[s] = at
@@ -71,7 +67,7 @@ export class Graveyards {
       // The opposite flank stays visible throughout the warning. A fight
       // near the south road can pull the main outbreak south even when
       // the calendar had originally selected the north.
-      points.push({ x: s ? FIELD.width - 604 : 604, y: points[s].y < MID.y ? FIELD.height - 158 : 158 })
+      points.push({ x: MID.x - 385 * sign(s), y: MID.y + (points[s].y < MID.y ? 437 : -437) })
     }
     return points
   }
@@ -90,19 +86,22 @@ export function ground(b: Basin, p: Vec) {
 export function hazard(b: Basin, event: WorldEvent, beat: number) {
   const { name } = event
   const boss = name === 'boss'
-  if (event.left < (name === 'eruption' ? 5.5 : 2)) return
+  if (event.remaining === 0) return
   if (!boss && name !== 'storm' && name !== 'eruption') return
   const source = boss ? b.creatures.find((m) => m.kind === 'overlord' && m.hp) : undefined
   if (boss && !source) return
+  const level = tier(threatSize(b.game, event))
   for (const s of SIDES) {
+    // The two hazardous anchors can be sealed independently. Never use
+    // a player's location as a publicly announced event marker.
+    const ring = event.points.find(p => (p.x < MID.x ? 0 : 1) === s)
+    if (!boss && !ring) continue
     const h = b.game.heroes[s]
     const army = b.units(s).filter((u) => u.hp && !TYPES[u.kind].air)
-    const lava = name === 'eruption',
-      size = tier(b.game.size)
-    const ring = event.points[s]
+    const lava = name === 'eruption'
     const dx = sign(s) * Math.sin(beat * 2.41) * 76
     const dy = Math.cos(beat * 2.41) * 76
-    const target = lava
+    const target = ring && (lava || (!boss && beat % 2 === 0))
       ? { x: ring.x + dx, y: ring.y + dy }
       : h.hp && beat % 2
         ? h
@@ -113,7 +112,7 @@ export function hazard(b: Basin, event: WorldEvent, beat: number) {
       b.zones.some((z) => z.owner === -1 && z.source === -1 && dist2({ x: z.tx, y: z.ty }, target) < 80 ** 2)
     )
       continue
-    const r = 44 + size * 10
+    const r = 44 + level * 10
     b.fight.warn(
       lava ? 'dive' : 'spell',
       -1,

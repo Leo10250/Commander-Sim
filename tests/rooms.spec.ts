@@ -44,11 +44,21 @@ for (const cn of [false, true])
     const lang = cn ? 'zh' : 'en'
     await p.setViewportSize({ width: 1152, height: 720 })
     await check(p, 'title-' + lang)
+    if (!cn) {
+      // Exercise wider system font metrics even on machines with a narrow default face.
+      await p.locator('.game-title').evaluate((title) => { title.style.letterSpacing = '.08em' })
+      await check(p, 'title-wide-en')
+    }
     await act(p, 'help').click()
     for (const n of [0, 1, 2, 3]) {
       await p.locator('[data-manual="' + n + '"]').click()
       await expect(p.locator('.guide-layout:visible')).toHaveCount(1)
       await expect(p.locator('#manual-' + n)).toBeVisible()
+      if (n === 1) {
+        await expect(p.locator('#manual-1 kbd').filter({ hasText: /^M$/ })).toHaveCount(1)
+        await expect(p.locator('#manual-1')).toContainText(cn ? '战场地图' : 'Live map')
+        await expect(p.locator('#manual-1')).toContainText('15%')
+      }
       await check(p, 'manual-' + lang + '-' + n)
       const clipped = await p.locator('.manual-body').evaluate((el) => el.scrollHeight - el.clientHeight)
       expect.soft(clipped, 'content below the fold in ' + lang + n).toBeLessThan(4)

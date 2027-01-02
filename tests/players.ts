@@ -1,10 +1,25 @@
-import { expect, type Page, type Browser } from '@playwright/test'
+import { expect, type Page, type Browser, type Worker } from '@playwright/test'
 
 export const act = (p: Page, name: string) => p.locator('[data-act="' + name + '"]').first()
 export const setSize = (p: Page, n: number) => p.locator('[data-n="' + n + '"]').click()
 export const stage = (p: Page, phase: string) => expect(p.locator('#app')).toHaveAttribute('data-stage', phase)
 export const shot = async (p: Page, id: string) => {
-  if (process.env.PLAY_SHOTS) await p.screenshot({ path: '.local/' + id + '.png' })
+  if (process.env.PLAY_SHOTS) await p.screenshot({ path: (process.env.PLAY_SHOT_DIR ?? '.local') + '/' + id + '.png' })
+}
+
+// A lobby click can leave the pointer over a skill when the HUD replaces it.
+// Its tooltip takes Escape first and can defer a civilization choice.
+export async function clearSkillHover(p: Page) {
+  await p.mouse.move(0, 0)
+  await expect(p.locator('#skill-info')).toBeHidden()
+}
+
+// A restored save or a new level can offer a banked talent. Scenarios about
+// other desks choose Later so they exercise the same exit players use.
+export async function bankTalents(p: Page) {
+  await p.addLocatorHandler(p.locator('#armory.quick-skills'), async prompt => {
+    await prompt.locator('[data-kit=close]').click()
+  })
 }
 
 export async function newPlayer(browser: Browser, cn = false) {
@@ -59,10 +74,11 @@ export async function fight(h: Page, g: Page, timer: RegExp = /^(9|19):/) {
 
 // Controlled starting conditions only for Vite development tests. No hooks,
 // debug commands or forced states are included in the shipped game.
-export async function fixture(p: Page, setup: string) {
+export async function fixture(p: Page, setup: string, seed?: number) {
   await p.route('**/src/game/runner.ts*', async (route) => {
     const response = await route.fetch()
-    const source = await response.text()
+    const raw = await response.text()
+    const source = seed === undefined ? raw : raw.replace('msg.scenario', `{...msg.scenario, seed:${seed}}`)
     const start = /solo\s*=\s*msg\.solo;?/
     expect(source).toMatch(start)
     await route.fulfill({
@@ -71,13 +87,25 @@ export async function fixture(p: Page, setup: string) {
         start,
         `$&;
       if (battle.basin && battle.round===1) {
-        const b=battle.basin, [blue,red]=b.teams, [h,g]=battle.heroes;
+        const b=battle.basin, [blue,red]=b?.teams ?? [], [h,g]=battle.heroes;
         ${setup}
       }
     `,
       ),
     })
   })
+}
+
+// Synchronize a staged event with the host's real Vite worker. Rendering a
+// second client can take longer than the event itself on a software renderer.
+export async function hostRunner(host: Page) {
+  const matches = (worker: Worker) => new URL(worker.url()).pathname === '/src/game/runner.ts'
+  return host.workers().find(matches) ?? host.waitForEvent('worker', { predicate: matches, timeout: 20_000 })
+}
+
+export async function signalFixture(host: Page, event: string, detail?: number) {
+  const worker = await hostRunner(host)
+  await worker.evaluate(({ name, detail }) => self.dispatchEvent(new CustomEvent(name, { detail })), { name: event, detail })
 }
 
 // Read real outgoing snapshots without a runtime debug interface. Do not
@@ -101,8 +129,9 @@ export async function observe(host: Page) {
         this.addEventListener('message', ({ data }) => {
           if (Array.isArray(data)) data=data[0]
           if (!(data instanceof ArrayBuffer)) return
-          const n = new DataView(data).getUint16(0)
-          const summary = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 2, n)))
+          // A late single-player campaign can use the extended frame header.
+          const view = new DataView(data), short = view.getUint16(0)
+          const summary = JSON.parse(new TextDecoder().decode(new Uint8Array(data, short ? 2 : 6, short || view.getUint32(2))))
           window.observedBattle = { ...expand(summary), bytes: data.byteLength }
         })
       }

@@ -1,7 +1,9 @@
 import type { Infantry } from './army'
 import type { Basin } from './basin'
-import { TYPES, type Family, type Kind, type Path, type TeamView } from './content'
+import { LEGEND_TROOP, TYPES, type Family, type Kind, type Path, type TeamView } from './content'
 import { workingTech } from './map'
+import { settlementRank } from './kingdom'
+import { activity } from './activity'
 import type { Frame, Side } from './model'
 
 // Fractions within a generation. Keeping the family and branch pools
@@ -85,25 +87,29 @@ export function generation(k: Kind) {
 }
 export function service(team: TeamView, tech: number) {
   if (!tech || !team.primary) return 0
-  // Two working landmarks complete a branch. A secondary is never mandatory.
+  // A branch scales up again in era IV, even before a technique is chosen.
   if (tech === 1 || !team.path) return 1
   return team.era >= 3 ? 3 : 2
 }
 export const modernization = [0, 0.35, 0.65, 0.85] as const
 export const graduated = [0, 0, 0.42, 0.63] as const
-export const seniority = (u: { merit: number }) => (u.merit >= 10 ? 2 : u.merit >= 4 ? 1 : 0)
+export { seniority } from './merit'
 export const protectedSlot = (t: TeamView, i: number) => t.assetSlot === i || t.major === i
 export function census(f: Frame, s: Side) {
   const v = f.basin!,
     team = v.teams[s],
     hero = f.heroes[s]
+  // Separate kingdoms share the binary roster, but each frame names
+  // the living slots of the company controlled by its recipient.
+  const company = s === 0 && v.journey?.realms ? v.journey.company : undefined
   const counts = new Map<Kind, number>()
   let total = 0,
     armed = 0,
     branch = 0,
     unavailable = 0,
     veterans = 0
-  for (let i = 0; i < f.armies[s].length; i++) {
+  for (let n = 0; n < (company?.length ?? f.armies[s].length); n++) {
+    const i = company ? company[n] : n
     const u = f.armies[s][i],
       controlled = hero.slot === i && hero.hp > 0
     if ((!u.hp && !controlled) || !u.kind || protectedSlot(team, i) || TYPES[u.kind].major) continue
@@ -125,7 +131,7 @@ export function census(f: Frame, s: Side) {
     veterans,
     unavailable,
     stage,
-    goal: Math.round(total * modernization[stage]),
+    goal: Math.round((total - (team.legend ? counts.get(LEGEND_TROOP[team.legend.id]) ?? 0 : 0)) * modernization[stage]),
   }
 }
 
@@ -226,34 +232,62 @@ function affinity(a: Kind, b: Kind) {
   )
 }
 
-export function graduate(b: Basin, s: Side, candidates: Infantry[]) {
+export function graduate(b: Basin, s: Side, candidates: Infantry[], onChoice = false) {
   const t = b.teams[s],
     h = b.game.heroes[s],
     existing = new Map<Kind, number>()
-  const tech = b.tech[s]
+  const tech = b.tech[s], realms = s ? undefined : b.realms
   let total = 0,
     armed = 0
-  for (const u of b.units(s))
-    if ((u.hp || (h.slot === u.slot && h.hp)) && !protectedSlot(t, u.slot) && !TYPES[u.kind].major) {
+  for (const u of b.units(s)) {
+    if (realms && !realms.mine(u)) continue
+    if ((!t.legend || u.kind !== LEGEND_TROOP[t.legend.id]) &&
+        (u.hp || (h.slot === u.slot && h.hp)) && !protectedSlot(t, u.slot) && !TYPES[u.kind].major) {
       existing.set(u.kind, (existing.get(u.kind) ?? 0) + 1)
       total++
       if (generation(u.kind)) armed++
     }
+  }
   // Avoid changing the last field soldier's body simply to hit a percentage.
   if (total < 3) return
-  const plan = doctrine(t, tech, total, b.has(s, 'range'))
+  const plan = doctrine(t, tech, total, b.has(s, 'training'))
+  // Siege tools arrive alongside walls. A secure town can maintain a
+  // second ram. Convert available infantry, never conjure extra soldiers.
+  const fieldRams = b.game.growth && t.era >= 1 && total >= 8
+  if (fieldRams) {
+    const town = b.sites.some((site, i) => site.owner === s && !site.contested && settlementRank(site) >= 2 &&
+      (!realms || realms.siteOwner(i) === b.game.seatId) && activity(site.evacuation, b.game.tick) === 'productive')
+    const needed = (town ? 2 : 1) - (plan.get('ram') ?? 0)
+    let spare = total - [...plan.values()].reduce((sum, n) => sum + n, 0)
+    for (let i = 0; i < needed; i++) {
+      if (spare > 0) spare--
+      else {
+        const basic = (['builder', 'pike', 'shield', 'cavalry'] as const).find(k => plan.get(k))
+        if (!basic) break
+        plan.set(basic, plan.get(basic)! - 1)
+      }
+      plan.set('ram', (plan.get('ram') ?? 0) + 1)
+    }
+  }
   const target = Math.round(total * modernization[service(t, tech)])
-  const count = Math.max(1, Math.ceil(b.game.size / 80))
-  const available = candidates.filter((u) => !u.swing && u.wait < 0.6 && u.slot !== t.crew && u.retiring <= 0)
+  // Equipment goals use actual survivors. The training budget follows first
+  // arrivals even after losses or a training ground outage.
+  const count = onChoice ? candidates.length : Math.max(1, Math.ceil(b.cohort(s) / 80))
+  // The foundries pay for the rival's heavy infantry on draft day. A
+  // routine drill must preserve those knights and cannot mint free ones.
+  const foundries = s === 1 && b.journey?.conquest?.rival
+  const forged = (kind:Kind) => foundries && (kind==='knight'||kind==='armored')
+  const available = candidates.filter((u) => !forged(u.kind) && !u.swing && (onChoice || u.wait < 0.6) && u.slot !== t.crew && u.retiring <= 0)
   for (let n = 0; n < count; n++) {
     const deficit = Array.from(plan, ([role, want]) => ({
       role,
       want,
       missing: want - (existing.get(role) ?? 0),
     }))
-      .filter((d) => d.missing > 0)
+      .filter((d) => !forged(d.role) && d.missing > 0 && (!onChoice || generation(d.role) > 0))
       .sort((a, c) => {
         const score = (d: typeof a) =>
+          (fieldRams && d.role === 'ram' ? 8 : 0) +
           (d.role === 'archer' && !t.firstBow ? 10 : 0) +
           generation(d.role) +
           d.missing / d.want +
@@ -266,6 +300,7 @@ export function graduate(b: Basin, s: Side, candidates: Infantry[]) {
         best = -Infinity
       for (const [i, u] of available.entries()) {
         if (u.kind === role || generation(u.kind) > generation(role) || TYPES[u.kind].major) continue
+        if (fieldRams && role === 'ram' && u.guard) continue
         if (generation(u.kind) && !plan.has(u.kind)) continue
         if (armed >= target && !generation(u.kind) && generation(role)) continue
         if ((existing.get(u.kind) ?? 0) <= (plan.get(u.kind) ?? 0)) continue

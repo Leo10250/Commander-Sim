@@ -1,8 +1,11 @@
 import {
+  isLegend,
+  LEGENDS,
+  LEGEND_COOLDOWN,
+  LEGEND_TROOP,
+  type Legend,
   ERAS,
-  FINALS,
   FAMILIES,
-  LANDMARKS,
   PATHS,
   TECHNIQUES,
   TYPES,
@@ -24,14 +27,17 @@ import { households, formations } from '../game/doctrine'
 import { shotRange } from '../game/map'
 import { section, type Topic } from '../game/memory'
 import { seats } from '../game/ferry'
-import { t, detail, zh } from '../i18n'
+import { t, zh } from '../i18n'
+import { synergyLabel, synergyText, towerText } from '../game/combinations'
 import { counter, join, say } from './insight'
 import { careName } from './aid'
+import { details } from './legendDetails'
 import { findInfo } from './finds'
+import { siteRate } from './siteYield'
 
 type Pair = readonly [string, string]
 const local = (p: Pair) => p[zh ? 1 : 0]
-export const topicTitle = (id: Topic) => (id === 'camp' ? say('Main camp', '主营') : t(id))
+export const topicTitle = (id: Topic) => (isLegend(id) ? details(id).name : id === 'camp' ? say('Main camp', '主营') : t(id))
 export type Entry = {
   era: number | null
   source: string
@@ -79,7 +85,7 @@ const combat: Record<Kind, Pair> = {
     'Prioritizes raiders. Bullets can hit a second nearby target.',
     '优先打突袭兵，子弹可波及邻近目标。',
   ],
-  outrider: ['Fast shots deal extra damage to working crews.', '快速机动，对施工中的工人增伤。'],
+  outrider: ['Camp recruits leave traps in smoke. A sprung trap calls in crossfire.', '营地新兵在烟中设伏，捕兽夹咬住敌人后呼叫交叉火力。'],
   medic: ['Stays close to allies to treat fresh wounds.', '随队行进，短程治疗刚受伤的友军。'],
   artillery: ['Long-range shells break walls and clustered lines.', '超远程炮击，擅长打击城墙与密集阵型。'],
   alienGuard: ['Long melee reach and extra damage against machines.', '近战距离长，对机械额外增伤。'],
@@ -102,15 +108,19 @@ const combat: Record<Kind, Pair> = {
   drakeGuard: ['A resilient line in front of flame archers.', '坚韧前排，为焰弓手提供掩护。'],
   fireBow: ['Targets the line and can hit a second soldier.', '优先射击前排，可波及另一名士兵。'],
   drakeKnight: ['Long melee swing can cleave a second soldier.', '长距离挥砍，可顺劈另一名士兵。'],
-  scout: ['Flies across obstructions to harass enemies at close range.', '飞越障碍，近身骚扰敌人。'],
+  scout: ['Flies over walls. Its lance can pierce a second foe in line.', '飞越城墙，长枪能刺穿前排，命中身后的第二名敌人。'],
   priest: ['Treats fresh wounds and removes slow from its patient.', '治疗新伤并清除目标的减速效果。'],
-  fireDrake: ['Flies over walls and leaves fire after bombardment.', '飞越城墙，轰击后留下火场。'],
+  sunwing: ['Soars over walls and ignites the ground with firebombs.', '飞越城墙，投下燃烧弹点燃地面。'],
+  stormRay: ['Flying raider. Lightning arcs between targets.', '飞行突袭，闪电在目标间跳跃。'],
+  graveKnight: ['Armored cavalry that steal life in melee.', '在近战中汲取生命的重骑兵。'],
+  frostColossus: ['Heavy giants that slow enemies with each blow.', '每次重击都能使敌人减速的重型巨人。'],
+  fireDrake: ['Flies over walls. Its breath splits into three pools of fire.', '飞越城墙，龙息在空中分裂，点燃三片地面。'],
   furyAxe: [
     'Cleaves a neighbor. Extra damage to shield, armored and drake guards.',
     '可顺劈，对盾兵、装甲步兵与龙鳞卫士增伤。',
   ],
   orcHunter: ['Seeks targets below half health and hits them harder.', '优先攻击半血以下的敌人，并对其增伤。'],
-  wolfRider: ['Races across flanks. Extra damage to active workers.', '高速包抄，对工作中的士兵增伤。'],
+  wolfRider: ['Den riders circle and pounce in turns. They drag lone enemies toward nearby traps.', '狼穴骑兵包抄后轮番扑击，把落单敌人拖向附近的捕兽夹。'],
   swarm: ['Attacks rapidly and seeks wounded targets.', '攻击频率高，追击受伤目标。'],
   shaman: ['Treats a fresh wound and briefly inspires the patient.', '治疗新伤并短暂鼓舞目标。'],
   demolisher: ['Breaks gates up close and cleaves troops in a melee.', '近距离破门，肉搏时可顺劈。'],
@@ -122,7 +132,7 @@ const combat: Record<Kind, Pair> = {
     'Slows ordinary soldiers on hit and splashes a second target.',
     '喷射减速普通士兵，并波及邻近目标。',
   ],
-  giant: ['Slow heavy blows can cleave a second soldier.', '动作较慢，重击可顺劈另一人。'],
+  giant: ['Stockade giants beat out a charge and throw enemies into the ranks or onto traps.', '战寨巨人擂鼓冲锋，将敌人抛入敌阵或捕兽夹。'],
   ravager: [
     'Pursues the wounded and hits harder below 44% target health.',
     '追击伤兵，对生命低于 44% 的目标增伤。',
@@ -182,20 +192,36 @@ const extra: Partial<Record<Kind, Pair>> = {
   tank: ['F on a wreck recovers one captured tank.', '也可到残骸旁按 F，一次性回收坦克。'],
   orc: ['F on survivors recruits one orc.', '也可在幸存者旁按 F，招募一名兽人。'],
   cavalry: ['Or free a prison wagon to retrain a few early troops.', '或首次解救囚车，提前转训少量士兵。'],
-  shield: ['Or seize a workshop to retrain a few early troops.', '或首次占领工坊，提前转训少量士兵。'],
+  shield: ['Or be first to capture a field smithy to retrain early troops.', '或首次占领野外铁匠铺，提前转训少量士兵。'],
   fireDrake: ['V can turn a dragon egg into one drake.', '击败龙后，也可按 V 用龙蛋研究一名火翼龙。'],
   furyAxe: ['V can recruit one after defeating an orc chief.', '击败兽人酋长后，也可按 V 招募一名。'],
   repairDrone: ['V at a newly captured ruin can restore one.', '首次占领遗迹后，也可按 V 复原一架。'],
 }
-const roots = (p: Path) => [LANDMARKS[FAMILIES.indexOf(family(p))], FINALS[PATHS.indexOf(p)]].map(t).join(' → ')
+const roots = (p: Path) => 'II ' + t(family(p)) + ' → III ' + t(p)
+function relicEntry(id: Legend, troop = false): Entry {
+  const { name, power, effect } = details(id)
+  const k = LEGEND_TROOP[id]
+  return {
+    era: null,
+    source: troop ? name : say('Rare discovery', '稀有发现'),
+    effect: troop ? local(combat[k]) : join(t(k), local(combat[k])),
+    response: counterUnit(k),
+    obtain: say('Pick one relic from an expedition, shrine, ruin or boss. Any civilization can wield it.',
+      '远征、圣坛、遗迹或首领可带来奇珍。每局选一件，适用于任意文明。'),
+    extra: join('H', power, LEGEND_COOLDOWN / 60 + t('sec'), effect),
+  }
+}
+
 function troop(k: Kind): Entry {
+  const id = LEGENDS.find(id => LEGEND_TROOP[id] === k)
+  if (id) return relicEntry(id, true)
   const major = TYPES[k].major
   const path = PATHS.find((p) => majorFor(p) === k || formations[p].some(([u]) => u === k))
   const fam = FAMILIES.find((p) => households[p].some(([u]) => u === k))
   const start = ['warrior', 'hunter', 'axe'].includes(k)
   const era = major ? 3 : path || ['cavalry', 'horseBow', 'ram', 'catapult'].includes(k) ? 2 : start ? 0 : 1
   const source = path ? join(t(family(path)), t(path)) : fam ? t(fam) : universal()
-  const route = path ? roots(path) : fam ? t(LANDMARKS[FAMILIES.indexOf(fam)]) : ''
+  const route = path ? roots(path) : fam ? 'II ' + t(fam) : ''
   const obtain = start
     ? say('Starting army and basic recruits.', '初始军队与基础补员。')
     : join(
@@ -205,7 +231,9 @@ function troop(k: Kind): Entry {
               'One native unit. Needs a free ground crew and major slot.',
               '本土限一名，需要空闲地面兵和主力名额。',
             )
-          : say('Gradually retrain available troops.', '空闲士兵逐步转训。'),
+          : route
+            ? say('Join on adoption and with reinforcements.', '确认选择后转训，后续援军也可转训。')
+            : say('Gradually retrain available troops.', '空闲士兵逐步转训。'),
       )
   return {
     era,
@@ -229,52 +257,38 @@ const tactics: Record<Path | Family, Pair> = {
   monster: ['Avoid clusters. Kite the slower giants.', '避免聚堆，拉开距离消耗慢速巨人。'],
 }
 function culture(k: Path | Family): Entry {
-  const b = PATHS.indexOf(k as Path)
-  const leaf = b >= 0
-  const id: Project = leaf ? FINALS[b] : LANDMARKS[FAMILIES.indexOf(k as Family)]
+  const leaf = PATHS.includes(k as Path)
   const names = (leaf ? formations[k as Path] : households[k as Family]).map(([u]) => t(u))
   const extra = leaf
     ? join('IV', t(majorFor(k as Path)))
-    : 'III ' +
-      PATHS.filter((p) => family(p) === k)
-        .map(t)
-        .join(' / ')
+    : join(
+        'III ' + PATHS.filter((p) => family(p) === k).map(t).join(' / '),
+        t('tower'), towerText(k as Family, zh),
+        'H ' + synergyLabel(k as Family, zh), synergyText(k as Family, zh),
+      )
   return {
     era: leaf ? 2 : 1,
     source: leaf ? t(family(k as Path)) : say('Primary civilization', '主系文明'),
-    effect: join(counter(id), names.join(say(', ', '、'))),
+    effect: join(counter(k), names.join(say(', ', '、'))),
     response: local(tactics[k]),
-    obtain: join(say('B · Civilization', 'B · 文明'), leaf ? roots(k as Path) : t(id)),
+    obtain: leaf
+      ? join(roots(k as Path), say('Pick one branch for this battle.', '本局只能选择一个分支。'))
+      : say('Choose one civilization in Era II from anywhere. Uses no building plot.', '时代 II 可在任意地点三选一，不占建筑地块。'),
     extra,
   }
 }
-function technology(k: Project): Entry {
-  const side = TECHNIQUES.findIndex((x) => x === k)
-  const end = FINALS.findIndex((x) => x === k)
-  const start = LANDMARKS.findIndex((x) => x === k)
-  const which = side >= 0 ? FAMILIES[side] : end >= 0 ? PATHS[end] : FAMILIES[start]
-  const level = side >= 0 ? 3 : end >= 0 ? 2 : 1
-  const obtain =
-    side >= 0
-      ? say('Complete another family’s branch first.', '先完成另一主系的分支。')
-      : end >= 0
-        ? roots(PATHS[end])
-        : say('First landmark. Choose one family.', '首座地标，三选一。')
-  const extra = careName(k)
+function technique(k: (typeof TECHNIQUES)[number]): Entry {
+  const i = TECHNIQUES.indexOf(k)
   return {
-    era: level,
-    source: join(t(which), side >= 0 ? say('Secondary', '辅修') : say('Landmark', '地标')),
-    effect: join(detail(k), counter(k)),
-    response:
-      side >= 0
-        ? side === 0
-          ? say('Use concentrated attacks.', '集中火力，逐个击破。')
-          : side === 1
-            ? say('Scatter before the bombardment.', '炮击前分散。')
-            : say('Finish wounded targets at range.', '保持距离，优先击倒伤兵。')
-        : say('Raid the landmark to interrupt further training.', '突袭地标，阻止后续转训。'),
-    obtain: join(say('B · Civilization', 'B · 文明'), obtain, say('Separate slot.', '独立名额。')),
-    extra: extra ? join(say('Recovery', '休整'), extra) : undefined,
+    era: 3,
+    source: join(t(FAMILIES[i]), say('Secondary technique', '辅修科技')),
+    effect: counter(k),
+    response: i === 0
+      ? say('Use concentrated attacks.', '集中火力，逐个击破。')
+      : i === 1
+        ? say('Scatter before the bombardment.', '炮击前分散。')
+        : say('Finish wounded targets at range.', '保持距离，优先击倒伤兵。'),
+    obtain: say('After choosing a branch, borrow one technique from another civilization.', '选定分支后，可辅修一项其他文明的科技。'),
   }
 }
 const defensive: Record<Exclude<Building, Project>, Pair> = {
@@ -294,20 +308,19 @@ const defensive: Record<Exclude<Building, Project>, Pair> = {
   ],
   gate: ['Surrounds the site with walls. Allies pass through gates.', '围墙包围据点，友军可从城门出入。'],
   tower: [
-    'Fires automatically. A separate defense from the bastion upgrade line.',
-    '自动射击。独立防御建筑，不能升级为要塞。',
+    'Fires automatically. Industry widens blasts, Arcane stuns troops and Savage fires rapid volleys.',
+    '自动射击。工业增强炮击范围，奥术眩晕敌军，蛮荒快速连射。',
   ],
   barracks: [
-    'Steadily increases reserve production. Stops at capacity.',
-    '持续提高征兵速度，预备兵满额后停产。',
+    'Nearby troops hit harder and take less damage. Industry adds armor, Arcane heals and Savage increases attack.',
+    '附近士兵攻防提升。工业强化防御，奥术持续治疗，蛮荒强化攻击。',
   ],
-  training: ['Raises field capacity by 20%. Vacancies fill on waves.', '在场上限提高 20%，空位随波次补充。'],
-  range: ['Shifts about 7% of training towards shooters from era II.', 'II 起将约 7% 的训练名额转向远程兵。'],
-  smith: ['Shortens troop attack intervals by 10%.', '士兵攻击间隔缩短 10%。'],
+  training: ['Recruits reserves, raises army capacity and trains more archers from Era II.', '持续征兵，扩大军队，时代 II 起增训弓手。'],
+  range: ['Archery training is now part of the Training Camp from Era II.', '从时代 II 起，弓手训练已并入训练营。'],
+  smith: ['Equips the whole army. A second active forge grants masterwork weapons and armor.', '全军换装。两座锻造坊同时运作可锻造精良武器和护甲。'],
 }
-function building(k: Building): Entry {
-  if (isProject(k)) return technology(k)
-  const era = k === 'castle' ? 2 : ['training', 'smith', 'fort'].includes(k) ? 1 : 0
+function building(k: Exclude<Building, Project>): Entry {
+  const era = k === 'castle' ? 2 : k === 'fort' ? 1 : 0
   const post = ['tower', 'bastion', 'castle', 'fort'].includes(k)
   const path = k === 'fort' || k === 'castle'
   const obtain =
@@ -315,8 +328,8 @@ function building(k: Building): Entry {
       ? say('Starts beside your camp.', '开局位于主营附近。')
       : k === 'bastion'
         ? say('At the camp or by taking an outpost.', '开局位于主营附近，或占领哨所。')
-        : k === 'wall'
-          ? say('Complete a gate or a fort.', '建成城门或要塞。')
+        : k === 'wall' || k === 'gate'
+          ? say('Automatic at a developed camp in Era II or a settlement that reaches Town.', '主营有建筑时，时代 II 自动筑墙。领地发展到城镇后也会筑墙。')
           : path
             ? join(
                 say('B · Upgrades', 'B · 升级与修复'),
@@ -332,14 +345,14 @@ function building(k: Building): Entry {
       post || k === 'gate' || k === 'wall'
         ? say('Escort a ram, bombard it or go around.', '掩护冲车，远程炮击或绕行。')
         : say('Raid with a squad or capture its flag.', '派小队突袭，或夺下所在的旗点。'),
-    obtain,
+    obtain: k === 'range' ? say('Build a Training Camp.', '建造训练营。') : obtain,
     extra: care ? join(say('Recovery', '休整'), care) : undefined,
   }
 }
 const land: Record<SiteName | 'camp', Pair> = {
   camp: [
-    'Your army’s home. Destroy the other camp to win. Higher camp health wins at 20 min.',
-    '军队的家园。摧毁对方主营获胜。20 分钟时比较主营生命。',
+    'Defend your camp. The campaign has no time limit and continues after you destroy the AI camp.',
+    '守住自己的主营。战役不限时，攻破敌国主营后可继续玩。',
   ],
   ashwick: [
     'Forward rally, construction and safe return. Gains a second ordinary slot in III.',
@@ -354,8 +367,8 @@ const land: Record<SiteName | 'camp', Pair> = {
     '获得堡垒、前线集结点与统帅安全回归点。',
   ],
   keep: [
-    'Leave troops by the flag to call volleys. Build towers or gates.',
-    '留兵守旗可指挥齐射。可建瞭望塔或城门。',
+    'Leave troops by the flag to call volleys. Build a tower.',
+    '留兵守旗可指挥齐射。可建瞭望塔。',
   ],
   ferry: [
     'Raid enemy production across the river. Up to ' +
@@ -365,28 +378,29 @@ const land: Record<SiteName | 'camp', Pair> = {
       's after gathering.',
     '绕后突袭对岸生产设施。集结后 ' + FERRY_TIME + ' 秒渡河，最多 ' + seats + ' 名士兵。',
   ],
-  mine: ['Adds half a bar to a construction project.', '为一项新建工程增加一半进度。'],
+  mine: ['First capture starts your next new building half done.', '首占后，下一项新建工程从一半进度开始。'],
   smithy: [
-    'Retrains up to six eligible early soldiers as shield guards.',
-    '让最多六名符合条件的基础兵转训为盾兵。',
+    'First capture retrains up to six eligible early troops as shield guards.',
+    '首占可将最多六名符合条件的基础兵转训为盾兵。',
   ],
-  shrine: ['Protects soldiers near the commander for 30s.', '统帅周围的士兵获得 30 秒结界保护。'],
-  wagon: ['Retrains up to six eligible early soldiers as cavalry.', '让最多六名符合条件的基础兵转训为骑兵。'],
+  shrine: ['First capture reveals a civilization relic and gives a 30s ward.', '首占可发现文明奇珍，并获得 30 秒结界。'],
+  wagon: ['The first rescue brings a family home. Up to six free early troops become cavalry, even away from the wagon.', '首占者营救一家人。最多六名空闲基础兵转训为骑兵，可以不在现场。'],
   ruins: [
-    'F salvages a ward for your next rush. V can exchange that device for a repair drone.',
-    'F 回收可为下次突进附加结界。V 可改为复原一架维修无人机。',
+    'First capture reveals a civilization relic. F salvages a ward for your next rush. V can exchange that device for a repair drone.',
+    '首占可发现文明奇珍。F 回收可为下次突进附加结界。V 可改为复原一架维修无人机。',
   ],
-  den: ['Recover a single egg with F. Requires a free major slot.', '按 F 回收一枚龙蛋，需要空闲主力名额。'],
+  den: ['First capture yields one egg. Press F with a free major slot.', '首占掉落一枚龙蛋，主力名额空闲时按 F 回收。'],
 }
 function place(k: SiteName | 'camp'): Entry {
   const ferry = k === 'ferry',
     camp = k === 'camp'
-  const rare = ['wagon', 'ruins', 'den', 'mine', 'smithy', 'shrine'].includes(k)
+  const output = camp ? undefined : siteRate(k)
+  const income = output ? say('Campaign only · ' + output.rate + ' while held.', '战役限定 · 占领后' + output.rate + '。') : ''
   const capture = say('Hold with ground troops for 6s.', '带地面兵守旗 6 秒。')
   return {
     era: null,
-    source: camp ? universal() : rare ? say('One-time site', '一次性据点') : say('Territory', '领地'),
-    effect: local(land[k]),
+    source: camp ? universal() : output ? say('Field site', '野外据点') : say('Territory', '领地'),
+    effect: local(land[k]) + (income ? ' ' + income : ''),
     response: camp
       ? say(
           'Keep ground troops in the ring and protect both outer posts.',
@@ -397,8 +411,8 @@ function place(k: SiteName | 'camp'): Entry {
             'Contest the flag to cancel a crossing or guard the landing.',
             '争夺渡口可中断渡河，或在对岸拦截。',
           )
-        : rare
-          ? say('Clear its guards and claim the first capture.', '清除守卫，抢先占领。')
+        : output
+          ? say('Clear the guards. Contest the flag to pause campaign production.', '清除守卫。战役中，争夺旗帜可暂停产出。')
           : say('Contest the flag with ground troops.', '派地面部队争夺旗点。'),
     obtain: camp
       ? say(
@@ -416,7 +430,11 @@ function place(k: SiteName | 'camp'): Entry {
           'Needs a free squad or dock guards. Your commander stays behind.',
           '需要空闲小队或码头守军。统帅留在原地。',
         )
-      : undefined,
+      : k === 'wagon'
+        ? say('B shows eligible riders. No riders? The family still settles at camp.', '按 B 查看可转训人数。即使无人符合，家人也会在主营安家。')
+        : k === 'ashwick' || k === 'bramble'
+          ? say('After a raid, allow 12s clear and 3s to return. Z shows paid troops sent via home.', '遇袭后，安全 12 秒再用 3 秒返回。按 Z 查看改从主营出发的预备兵。')
+          : undefined,
   }
 }
 
@@ -428,37 +446,37 @@ const wild: Record<Creature, BeastEntry> = {
     ['Approach a guarded flag.', '接近有守卫的旗点。'],
   ],
   wolf: [
-    ['Hunts isolated soldiers.', '优先追杀落单的士兵。'],
-    ['Keep a shield line close to stragglers.', '让掉队士兵靠近盾阵。'],
+    ['Den packs howl, circle and drag isolated prey.', '狼群长嚎后包抄，把落单的猎物拖走。'],
+    ['Turn when they crouch. Strike to break a bite.', '狼群伏低时转向。被咬住时攻击挣脱。'],
     ['Dens, wolf packs and nests.', '兽穴、狼群或巢穴事件。'],
   ],
   raider: [
-    ['Advances in melee groups along an approach.', '成群沿通路发动近战袭击。'],
-    ['Block the route and fire from behind shields.', '封住通道，从盾阵后射击。'],
-    ['Bandits or a frozen river.', '强盗或冰封事件。'],
+    ['Camp raiders fake a retreat and cover a snare with smoke.', '营地流寇佯退，在烟中藏下捕兽夹。'],
+    ['Dodge the jaws to prevent the signal flare.', '铁齿张开时闪避，阻止流寇发射信号弹。'],
+    ['Raider camps, bandits or a frozen river.', '流寇营地、强盗或冰封事件。'],
   ],
   zombie: [
-    ['Bites troops. Untreated victims can turn and spread the horde.', '咬伤士兵，感染后可能变成新的丧尸。'],
-    ['Bash the biter or cover the victim with a ward.', '盾击咬人者，或用结界保护伤员。'],
+    ['Bitten soldiers turn in 5s or on death. New zombies can infect more troops.', '被咬的士兵将在 5 秒后或死亡时变成丧尸，并能继续传染。'],
+    ['Ward the bitten, or bash, parry or kill the biter yourself. A heavy hit or artillery kill also saves its victims.', '用结界保护伤员，或亲自盾击、招架、击杀感染源。重击或用炮弹击杀也能救人。'],
     ['Blood Moon.', '血月事件。'],
   ],
   caller: [
     ['Directs one horde and can call reinforcements.', '带领一支尸群，可继续召唤援兵。'],
     [
-      'Kill it early to break its pack. Other fronts remain active.',
-      '尽早集火瓦解这支尸群，其余方向仍有威胁。',
+      'Kill the caller to scatter its pack and cure everyone bitten by that pack.',
+      '击杀召尸者可驱散对应尸群，并救下被这群丧尸咬伤的所有士兵。',
     ],
     ['Blood Moon on either bank.', '血月时出现在两岸。'],
   ],
   chief: [
-    ['Leads a production raid. Slams workers and buildings.', '率队攻击生产设施，重砸工人和建筑。'],
-    ['Dodge the ring. Kill the chief to scatter its band.', '躲开震圈，击杀酋长驱散其部下。'],
-    ['Orc invasion.', '兽人入侵。'],
+    ['Leads raids. At a stockade, hurls soldiers into the rear ranks.', '率队突袭，在战寨将前排士兵扔向后排。'],
+    ['Leave the impact ring and watch for aftershocks.', '离开重击范围，当心余震。'],
+    ['Orc stockades and invasions.', '兽人战寨和兽人入侵。'],
   ],
   invader: [
-    ['Can shut down a producer with its slam.', '重击可使生产设施停工。'],
-    ['Guard production. Intercept its chief.', '保护生产设施，拦截酋长。'],
-    ['Orc invasion.', '兽人入侵。'],
+    ['Stockade defenders charge after three drumbeats.', '战寨守卫在三声战鼓后冲锋。'],
+    ['Stun the drummer. Face the charge with pikes or shields.', '击晕鼓手，让长枪兵或盾兵正面迎击。'],
+    ['Orc stockades and invasions.', '兽人战寨和兽人入侵。'],
   ],
   drake: [
     ['Flies over walls and dives into packed troops.', '越过城墙，俯冲攻击密集部队。'],
@@ -471,9 +489,9 @@ const wild: Record<Creature, BeastEntry> = {
     ['Alien invasion.', '外星入侵。'],
   ],
   colossus: [
-    ['Slams a wide area. Can disable buildings during a nest attack.', '大范围重砸，巢穴事件中可使建筑停工。'],
-    ['Bait the slam, step out and strike back.', '诱出重砸，移出震圈反击。'],
-    ['Giant attacks or a nest.', '巨兽来袭或巢穴事件。'],
+    ['Two giants block the central bridge and silence the keep. Their slams knock back whole formations.', '两名巨人封锁中央桥，压制要塞齐射。重砸可将整队士兵击退。'],
+    ['Press 1 and fall back. Hit the same giant within 3s of the other army for +85% damage. Armies that deal 12% to either giant get a 25s ward if both fall.', '按 1 集结撤离。双方在 3 秒内集火同一巨人，伤害提高 85%。两军均可参战，对任一巨人造成 12% 伤害即可在全歼后获得 25 秒结界。'],
+    ['Giant Blockade. Nest attacks also bring smaller groups.', '巨人封桥。巢穴事件也可能出现巨人。'],
   ],
   overlord: [
     ['Shakes the ground and threatens both armies with pulses.', '震击地面，用脉冲同时威胁两方。'],
@@ -525,14 +543,14 @@ export function entry(k: Topic): Entry {
     case 'troops':
       return troop(k as Kind)
     case 'buildings':
-      return building(k as Building)
+      return building(k as Exclude<Building, Project>)
     case 'places':
       return place(k as SiteName | 'camp')
     case 'cultures':
-      return culture(k as Path | Family)
+      return isProject(k) ? technique(k) : culture(k as Path | Family)
     case 'creatures':
       return creature(k as Creature)
     case 'discoveries':
-      return discovery(k as Find)
+      return isLegend(k) ? relicEntry(k) : discovery(k as Find)
   }
 }

@@ -1,16 +1,21 @@
+import type { Infantry } from './army'
 import { FERRY_TIME, TYPES, isSupport, type BasinView, type Dispatch } from './content'
-import { MID, dist2, foe, type Unit, type Side } from './model'
-import { PIERS, contain, producer, online } from './map'
-import { center, estimate, membersOf, reserved } from './squads'
+import { MID, dist2, foe, homeBank, type Unit, type Side, type Vec } from './model'
+import { PIERS, contain, producer, online, landingTarget } from './map'
+import { center, estimate, friendlySite, inSquad, membersOf, reserved, rosterDistance } from './selection'
 import type { Basin } from './basin'
+import { targetSight } from './vision'
 
 export const FERRY_SITE = 3
 export const seats = 20
 export const boardingRange = 120
-const holdLimit = 45 * 60
+export const holdLimit = 45 * 60
+export const boardingQuorum = (n: number) => Math.ceil(Math.min(seats, n) * 0.55)
 const isGround = (u: Unit) => u.hp > 0 && u.kind && !TYPES[u.kind].major && !TYPES[u.kind].air
 const atPier = (u: Unit, pier: Side) => dist2(u, PIERS[pier]) < boardingRange ** 2
 export const leaving = (q: Dispatch): Side => (q.x < MID.x ? 0 : 1)
+
+export { landingTarget }
 
 // Only a party already assigned to the dock is reused. A distant guard
 // or a player-controlled unit is never taken away from another mission.
@@ -18,19 +23,31 @@ export function crossingPlan<U extends Unit>(
   b: BasinView,
   s: Side,
   units: U[],
-  pier: Side = s,
+  pier: Side = homeBank(s),
   busy: (u: U) => boolean = (u) => !!u.busy,
+  timing = true,
+  distance: (u: U, to: Vec) => number = rosterDistance,
 ) {
   const team = b.teams[s],
     origin = PIERS[pier],
     landing = PIERS[foe(pier)]
+  // The host checks the issuing captain. Both clients receive their own
+  // company as roster indices, so previews can keep the original slot IDs.
+  const game = 'game' in b ? (b as Basin).game : undefined
+  const company = b.journey?.company && new Set(b.journey.company)
+  const owned = (i: number) => s || (game?.partner
+    ? game.army.troops[0][i].captain === game.seatId
+    : !company || company.has(i))
+  // The active captain's banner can board even when the other captain is
+  // sailing under the same number. Filter the roster by seat below.
   const existing = team.squads.findIndex(
-    (q) => q && q.mission === 'guard' && q.site < 0 && q.post < 0 && dist2(q, origin) < 100 ** 2,
+    q => q && q.mission === 'guard' && q.site < 0 && q.post < 0 && dist2(q, origin) < 100 ** 2,
   )
   const slot = existing < 0 ? team.squads.indexOf(null) : existing
   const eligible = units.filter(
     (u, i) =>
       isGround(u) &&
+      owned(i) &&
       !busy(u) &&
       i !== team.assetSlot &&
       i !== team.crew &&
@@ -40,27 +57,18 @@ export function crossingPlan<U extends Unit>(
         : !u.group && !(team.pin && isSupport(u.kind!)) && u.x < MID.x === (pier === 0)),
   )
   const party = eligible
-    .sort((a, c) => dist2(a, origin) - dist2(c, origin))
+    .sort((a, c) => distance(a, origin) - distance(c, origin))
     .slice(0, existing >= 0 ? seats : Math.min(seats, Math.max(1, Math.round(0.15 * eligible.length))))
-  const post = b.buildings.reduce(
-    (best, p, i) =>
-      p.owner === foe(s) &&
-      !p.vacant &&
-      online(p) &&
-      producer(p.kind) &&
-      p.x < MID.x === (pier === 1) &&
-      (best < 0 || dist2(p, landing) < dist2(b.buildings[best], landing))
-        ? i
-        : best,
-    -1,
-  )
-  const travel =
-    party.length && party.every((u) => atPier(u, pier))
+  const post = landingTarget(b, s, pier)
+  // Only the compact B panel needs this quick estimate. M caches its own
+  // comparison, and committing a crossing never needs to time the walk.
+  const travel = !timing ? undefined
+    : party.length && party.filter((u) => atPier(u, pier)).length >= boardingQuorum(party.length)
       ? 0
       : estimate(center(party, origin), origin, party, b, s)
   const site = b.sites[FERRY_SITE]
   const reason =
-    site.owner !== s
+    !friendlySite(b,s,FERRY_SITE,true)
       ? 'claim'
       : site.contested
         ? 'contested'
@@ -74,9 +82,11 @@ export function crossingPlan<U extends Unit>(
   return { pier, slot, party, post, landing, travel, reason }
 }
 
-export function startCrossing(b: Basin, s: Side, pier: Side) {
+export function startCrossing(
+  b: Basin, s: Side, pier: Side, distance?: (u: Infantry, to: Vec) => number,
+) {
   const t = b.teams[s]
-  const { slot, reason, party, post } = crossingPlan(b, s, b.units(s), pier, (u) => reserved(b, u))
+  const { slot, reason, party, post } = crossingPlan(b, s, b.units(s), pier, (u) => reserved(b, u), false, distance)
   if (reason) {
     b.say(
       s,
@@ -115,9 +125,11 @@ export function startCrossing(b: Basin, s: Side, pier: Side) {
 // at departure so an order never silently changes to a different building.
 export function landingPost(b: BasinView, s: Side, q: Dispatch) {
   const p = b.buildings[q.landingTarget ?? -1]
-  return p && p.serial === q.landingSerial && p.owner !== s && !p.vacant && producer(p.kind) && online(p)
-    ? p
-    : undefined
+  if (!p || p.serial !== q.landingSerial || p.owner === s || p.vacant || !producer(p.kind) || !online(p)) return
+  // Losing the lookout has the same result regardless of what happens in fog.
+  // No silent retargeting or remote reports of a demolition or replacement.
+  if (targetSight(b, s)?.(p) === false) return
+  return p
 }
 function clearTarget(q: Dispatch) {
   q.landingTarget = undefined
@@ -133,7 +145,7 @@ export function updateCrossing(b: Basin, s: Side) {
   if (
     !q ||
     q.mission !== 'guard' ||
-    ferry.owner !== s ||
+    !friendlySite(b,s,FERRY_SITE,true) ||
     ferry.contested ||
     b.game.tick - q.ordered > holdLimit
   ) {
@@ -146,15 +158,15 @@ export function updateCrossing(b: Basin, s: Side) {
     return
   }
   const post = landingPost(b, s, q)
-  if (!post) clearTarget(q)
+  if (!post && q.landingTarget !== -1) clearTarget(q)
   const pier = leaving(q),
     landing = PIERS[foe(pier)]
   // Count the whole squad for the HUD, but only boat-eligible ground
   // troops for boarding. A pilot or possessed soldier cannot sail.
-  const eligible = b.units(s).filter((u) => u.group === id && isGround(u) && !reserved(b, u))
+  const eligible = b.units(s).filter((u) => inSquad(b, u, id) && isGround(u) && !reserved(b, u))
   const party = eligible.filter((u) => atPier(u, pier)).slice(0, seats)
   if (!t.ferry) {
-    if (!party.length || party.length < Math.ceil(Math.min(seats, eligible.length) * 0.55)) return
+    if (!party.length || party.length < boardingQuorum(eligible.length)) return
     t.ferry = FERRY_TIME
     b.say(s, 'sailingNow')
   }

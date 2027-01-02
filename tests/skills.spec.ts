@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
-import { pair, fixture, fight, shot, stage, act, setSize } from './players'
+import { pair, fixture, fight, shot, stage, act, setSize, signalFixture } from './players'
+import { RETURN_TIME } from '../src/game/model'
+import { RANKS } from '../src/game/skillRules'
 
 const button = (p: Page, id: string) => p.locator('[data-skill=' + id + ']')
 const tip = (p: Page) => p.locator('#skill-info')
@@ -7,6 +9,7 @@ async function inspect(p: Page, tag: string) {
   const skills = p.locator('.skill-name')
   await expect(skills).toHaveCount(6)
   for (const s of await skills.all()) {
+    await expect(s).toBeVisible()
     await expect(s).not.toBeEmpty()
     expect(await s.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThan(2)
   }
@@ -15,6 +18,7 @@ async function inspect(p: Page, tag: string) {
   for (const [index, key] of ['J', 'K', 'Space', 'Q', 'E', 'R'].entries()) {
     if (index) await p.keyboard.press('ArrowRight')
     if (key !== 'Space') await expect(tip(p).locator('header kbd')).toHaveText(key)
+    if (key === 'J') await expect(tip(p).locator('header')).toContainText(/Left-click|鼠标左键/)
     await expect(tip(p).locator('p').first()).not.toBeEmpty()
     const box = await tip(p).boundingBox()
     // The former centered card overlapped the takeover zone. Details now
@@ -65,34 +69,36 @@ test('telemetry shows mastery, specialty, one-use E, takeover, horn, return and 
   browser,
 }) => {
   test.skip(!!process.env.PLAY_URL, 'requires dev fixture')
+  // The full respawn countdown starts after both players inspect their cards.
+  test.setTimeout(test.info().timeout + RETURN_TIME * 1000)
   const { h, g } = await pair(browser, 100)
   await fixture(
     h,
     `
     b.creatures=[]
-    Object.assign(blue,{mastery:3,renown:36,horn:100,asset:'emitter',assetSlot:-1})
-    Object.assign(red,{mastery:3,renown:36,horn:100,asset:'device',assetSlot:-1})
+    Object.assign(blue,{mastery:3,renown:${RANKS[2]},horn:100,asset:'emitter',assetSlot:-1})
+    Object.assign(red,{mastery:3,renown:${RANKS[2]},horn:100,asset:'device',assetSlot:-1})
     Object.assign(red.plan,{specialty:'ranger',weapon:'bow'})
     g.weapon='bow'
-    setTimeout(()=>battle.hitHero(g,h,9000,0,"heavy"),14000)
+    self.addEventListener('defeat-guest', () => battle.hitHero(g,h,9000,0,'heavy'), {once:true})
   `,
   )
   await h.setViewportSize({ width: 1920, height: 1080 })
   await fight(h, g)
   for (let i = 0; i < 7; i++) {
-    await h.keyboard.press('=')
-    await g.keyboard.press('-')
+    await Promise.all([h.keyboard.press('='), g.keyboard.press('-')])
   }
   await Promise.all([inspect(h, 'host'), inspect(g, 'guest')])
   await button(h, 'bash').hover()
   await expect(tip(h)).toContainText('Guardian')
-  await expect(tip(h)).toContainText('64 damage')
+  await expect(tip(h)).toContainText('42 damage')
+  await expect(tip(h)).toContainText('Cooldown 3s')
   await button(h, 'rush').hover()
   await expect(tip(h)).toContainText('UFO emitter')
   await expect(tip(h)).toContainText('Troops 58')
   await expect(tip(h)).toContainText('Hero 138')
   await expect(tip(h)).toContainText('Buildings 156')
-  await expect(tip(h)).toContainText('4.8s')
+  await expect(tip(h)).toContainText('Cooldown 6s')
   await h.keyboard.press('e')
   await expect(tip(h)).not.toContainText('UFO emitter')
   await h.keyboard.press('r')
@@ -102,7 +108,11 @@ test('telemetry shows mastery, specialty, one-use E, takeover, horn, return and 
   await expect(tip(g)).toContainText('游侠')
   await expect(tip(g)).toContainText('士兵 26')
   await expect(tip(g)).toContainText('统帅 62')
+  // A wall-clock hit can expire the entire takeover while slow clients are
+  // still inspecting skills. Trigger it with the guest's E card still open.
+  await signalFixture(h, 'defeat-guest')
   await expect(tip(g)).toContainText('所接管的士兵')
+  await expect(tip(g)).toBeVisible()
   await expect(button(g, 'rush')).toBeDisabled()
   await expect(button(g, 'horn')).toBeDisabled()
   await button(g, 'attack').hover()
@@ -111,6 +121,48 @@ test('telemetry shows mastery, specialty, one-use E, takeover, horn, return and 
   await button(g, 'rush').hover()
   await expect(tip(g)).toContainText('古代装置', { timeout: 36000 })
   await expect(button(g, 'rush')).toBeEnabled()
+  await expect(tip(g)).toBeVisible()
   await shot(g, 'v1-return-guest')
   await Promise.all([h.close(), g.close()])
+})
+
+test.describe('compact combat HUD',()=>{
+  test.use({locale:'zh-CN',viewport:{width:1280,height:720}})
+
+  test('aiming on the field leaves all current actions named, including an enhanced rush and relic',async({page})=>{
+    test.skip(!!process.env.PLAY_URL,'Local campaign checkpoint')
+    await fixture(page,`
+      for(let i=0;i<32;i++)b.deeds.achieve('quest',i)
+      blue.legend={id:'phoenix',since:1,ready:1,cast:1,x:h.x,y:h.y}
+      blue.asset='relic'
+      blue.assetSlot=-1
+    `,351)
+    await page.goto('./')
+    await act(page,'solo').click()
+    await act(page,'start').click()
+    await expect(page.locator('#road-goal')).toBeVisible()
+    await page.mouse.move(10,10)
+    const bar=page.locator('#app.quiet-field .fighter .hotbar')
+    const names=bar.locator('.skill-name:visible,.legend-name:visible,.inspect-name:visible')
+    await expect(names).toHaveText(['攻击','格挡','旋风斩','盾击','法术突进','号角','破晓之火','说明'])
+    await expect(bar.locator('kbd:visible')).toHaveText(['J','K','空格','Q','E','R','H','I'])
+    await expect(button(page,'rush').locator('i')).toHaveText('×1')
+    for(const width of [1600,1280,960]){
+      await page.setViewportSize({width,height:720})
+      await expect(names).toHaveCount(8)
+      expect(await names.evaluateAll(labels=>labels.every(label=>{
+        const text=document.createRange()
+        text.selectNodeContents(label)
+        const rect=text.getBoundingClientRect(), box=label.closest('button')!.getBoundingClientRect()
+        return rect.width>0&&rect.left>=box.left-1&&rect.right<=box.right+1&&rect.bottom<=box.bottom+1
+      }))).toBe(true)
+      const before=await bar.boundingBox()
+      await button(page,'rush').hover()
+      await expect(tip(page)).toContainText('法师遗物')
+      await page.mouse.move(10,10)
+      await expect(tip(page)).toBeHidden()
+      expect(await bar.boundingBox()).toEqual(before)
+    }
+    await shot(page,'compact-all-actions')
+  })
 })

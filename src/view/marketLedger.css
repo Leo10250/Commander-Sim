@@ -1,0 +1,87 @@
+#field-orders #road-modal .town-layout.market-pack {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#field-orders #road-modal .supplies-page .town-info {white-space:pre-line;overflow-wrap:anywhere}
+.town-desk .trade-summary,.town-desk .trade-traffic>div {
+  display:flex;align-items:center;justify-content:space-between;gap:.8em;
+  padding:.55em .8em;border-radius:var(--tile-radius);background:#0c1828;color:#d8e7f9;
+}
+.town-desk .trade-summary strong {color:var(--accent)}
+.town-desk .trade-traffic {display:grid;gap:.4em;flex:none}
+.town-desk :is(.trade-summary,.trade-traffic) small {display:block;color:var(--quiet);font-size:.9em;line-height:1.4}
+#field-orders #road-modal .town-desk :is(.trade-summary,.trade-traffic) button {flex:none;color:var(--accent);padding:.5em .75em}
+#field-orders #road-modal .town-desk:has(.supplies-page) .town-links {min-width:0;flex-wrap:wrap}
+#road-modal .supplies-page .trade-summary,#road-modal .supplies-page .trade-traffic {flex-shrink:0}
+#road-modal .town-layout:has(.supplies-page) .town-produce:empty,
+#road-modal .ledger-trip:empty,#road-modal .ledger-crew:empty,
+#road-modal footer:has(.ledger-crew:not(:empty)) .town-hint {display:none}
+#field-orders #road-modal .town-desk .supplies-page {gap:.55em}
+#field-orders #road-modal .town-desk .supply-tools {
+  display:flex;gap:.5em;align-items:center;flex:none
+}
+#field-orders #road-modal .town-desk .supply-tools button {
+  display:flex;min-height:2.45em;padding:.3em .75em;gap:.45em;font-size:.94em
+}
+#field-orders #road-modal .town-desk .supply-tools [data-desk=trade] {margin-left:auto;color:var(--accent)}
+.supply-ledger {
+  flex:none;display:grid;row-gap:3px;font-variant-numeric:tabular-nums;
+  grid-template-columns:26% 9% 9% 23% minmax(0,1fr)
+}
+.supply-row,.supply-head {display:grid;grid-column:1/-1;grid-template-columns:subgrid}
+.supply-head {font-size:.9em;color:var(--quiet);padding:.05em 0 .2em}
+.supply-head>span:nth-child(-n+3) {text-align:center}
+.supply-head>span:first-child {padding-left:.75em;text-align:left}
+.supply-head>span:nth-child(n+4) {padding-left:.7em}
+.supply-tools>strong {font-size:.95em;color:var(--quiet);white-space:nowrap}
+.supply-tools>strong[data-short=true] {color:#ffca80}
+.supply-tools:has(.ledger-trip:not(:empty))>strong {display:none}
+.supply-row {background:var(--tile);border-radius:var(--button-radius)}
+.supply-row:has([aria-pressed=true]) {background:var(--active)}
+#field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware] {
+  display:grid;grid-column:1/5;grid-template-columns:subgrid;min-height:2.7em;
+  align-items:center;gap:0;padding:.18em 0;font-size:1em;background:transparent
+}
+#field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware]:hover,
+#field-orders #road-modal .town-desk .supply-ledger .supply-row [data-guide]:hover {background:var(--hover-tile)}
+#field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware] .ware-name {
+  display:flex;align-items:center;gap:.45em;padding-left:.55em;overflow-wrap:anywhere
+}
+#field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware] .estate-icon {width:1.72em;height:1.72em;flex:none}
+#field-orders #road-modal .town-desk .supply-ledger .supply-row .ware-count {display:block;text-align:center;font-weight:650}
+.supply-row .ware-count i {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware] em {font-size:.93em;padding-inline:.62em;color:var(--quiet)}
+#field-orders #road-modal .town-desk .supply-ledger .supply-row [data-missing=true] em {color:#ffca80;font-weight:650}
+#field-orders #road-modal .town-desk .supply-ledger .supply-row [data-guide],.supply-row .material-hint {
+  display:flex;justify-content:space-between;align-items:center;gap:.36em;
+  font-size:.93em;line-height:1.25;min-height:0;padding:.18em .65em;overflow-wrap:anywhere;background:transparent
+}
+.supply-row .material-hint {color:var(--quiet)}
+#field-orders #road-modal .supply-row [data-guide] b {color:var(--accent);white-space:nowrap;font-weight:650}
+@media(max-width:1100px){
+  #field-orders #road-modal .town-desk article>nav:has([data-desk=supplies]) kbd {display:none}
+}
+@media(max-width:900px){
+  #field-orders #road-modal .supply-row kbd {display:none}
+}
+@media(max-width:760px){
+  #field-orders #road-modal .town-desk:has(.supplies-page) .town-links button {padding:.45em .55em;overflow-wrap:anywhere}
+  #field-orders #road-modal .town-desk .supply-tools {flex-wrap:wrap}
+  #field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware],
+  #field-orders #road-modal .town-desk .supply-tools button {min-height:44px}
+  .ledger-trip:not(:empty) {width:100%}
+}
+@media(max-width:580px){
+  .supply-head,.supply-tools:has([data-plan])>strong {display:none}
+  .supply-ledger {gap:6px;grid-template-columns:minmax(0,1fr) 36%}
+  #field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware] {
+    grid-column:1;grid-template-columns:1fr 1fr;row-gap:.1em;padding:.42em .55em
+  }
+  #field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware] .ware-name {grid-column:1/-1;padding:0}
+  #field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware] .ware-count {
+    display:block;text-align:left;font-size:.93em
+  }
+  .supply-row .ware-count i {position:static;clip-path:none;font-weight:500;font-style:normal;color:var(--quiet)}
+  #field-orders #road-modal .town-desk .supply-ledger .supply-row [data-ware] em {grid-column:1/-1;padding:0}
+  #field-orders #road-modal .town-desk .supply-ledger .supply-row [data-guide] {
+    justify-content:center;flex-direction:column;align-items:flex-start;gap:.4em
+  }
+  #field-orders #road-modal .town-desk .supply-ledger .supply-row [data-guide] span {text-wrap:balance;word-break:keep-all}
+}

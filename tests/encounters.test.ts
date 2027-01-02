@@ -3,7 +3,7 @@ import test from 'node:test'
 import { field } from './fixture'
 import { EVENTS, TYPES, type EventName } from '../src/game/content'
 import { Button, MID, RETURN_TIME, dist2 } from '../src/game/model'
-import { unpack, pack } from '../src/game/wire'
+import { unpack, pack, packSeats } from '../src/game/wire'
 import { layout } from '../src/game/rampart'
 import { FROST, isWater } from '../src/game/map'
 
@@ -29,7 +29,7 @@ test('a bite can spread on either side, disappears on bash and never rewards rep
   const before = b.creatures.filter((m) => m.kind === 'zombie').length
   left[1].hp = 0
   game.fallen(left[1])
-  tick(2)
+  // Inspect before the new zombie's first action, when it can bite again.
   assert.equal(b.creatures.filter((m) => m.kind === 'zombie').length, before + 1)
   assert.equal(b.bites.length, 0)
   assert.equal(game.army.count(game.heroes[0]), 39)
@@ -37,6 +37,8 @@ test('a bite can spread on either side, disappears on bash and never rewards rep
   const newZombie = b.creatures.at(-1)!
   b.wild.bite(right[3], newZombie)
   assert.equal(b.bites[0].side, 1)
+  tick(2)
+  assert(!b.bites.some(q=>q.side===0 && q.slot===1))
 })
 
 test('infection of a possessed soldier transfers control without resetting the timer', () => {
@@ -68,8 +70,8 @@ test('infection has a hard cap, and dawn clears pending marks without refunding 
   assert.equal(b.bites.length, 0)
   b.wild.damage(zombie, 1000, 0, true)
   b.wild.bite(left[30], b.creatures.find((m) => m.hp && m.kind === 'zombie')!)
-  b.event!.left = 0.02
-  tick(2)
+  for (const m of b.creatures) if (m.kind === 'caller') b.wild.damage(m, 9999, 0)
+  tick(120)
   assert.equal(b.bites.length, 0)
   assert.equal(b.event, null)
   assert.equal(game.army.count(game.heroes[0]), 15)
@@ -134,8 +136,8 @@ test('river crossing opens and closes, returning troops to the bank on the thaw'
   tick(2)
   assert.equal(b.freeze, true)
   assert(dist2(position, hero) < 4)
-  b.event!.left = 0.01
-  tick(6)
+  for (const m of b.creatures) if (m.kind === 'raider') b.wild.damage(m, 9999, 0)
+  tick(546)
   assert.equal(b.freeze, false)
   assert.equal(isWater(hero, false), false)
   assert.equal(isWater(left[0], false), false)
@@ -197,25 +199,31 @@ test('all events start, update and round-trip with finite state', () => {
     for (const u of b.units(0)) assert(u.hp <= TYPES[u.kind].hp)
   }
 })
-test('the two mirrored late callers retain a separate infection budget even at size 40', () => {
+test('the two mirrored late callers retain a separate infection budget even at size 40', (t) => {
   for (const seed of [1, 2, 99, 321]) {
     const { game, b, tick } = field(40, {}, undefined, seed)
     game.tick = 480 * 60
     b.creatures = []
+    // A pass ambush can kill both stationary targets before the first
+    // spell lands. Isolate the callers from freshly awakened patrols too.
+    t.mock.method(b.wild.frontier, 'advance', () => {})
     b.wild.schedule('blood', 0)
     for (const side of [0, 1] as const) {
       for (const [i, u] of b.units(side).entries()) {
         u.stun = 6
         if (i > 1) u.hp = 0
         else {
-          u.x = side ? 3320 - 919 - 16 * i : 919 + 16 * i
-          u.y = 490
+          const front = b.event!.points[2+side]
+          u.x = front.x + (side ? 1 : -1) * (218 + 16 * i)
+          u.y = front.y
         }
       }
     }
-    // The caller now starts one rank behind its horde. Wait for its
-    // telegraphed first impact, before the melee line arrives.
-    tick(160)
+    // Isolate the first spell. The new fast melee line otherwise reaches
+    // the same targets before the telegraph resolves.
+    tick(2)
+    for (const m of b.creatures) if (m.kind==='zombie') b.wild['state'].get(m)!.stun=4
+    tick(158)
     const sides = [0, 1].map((side) => b.bites.filter((q) => q.side === side).length)
     assert(sides[0] > 0)
     assert.equal(sides[0], sides[1])
@@ -252,13 +260,15 @@ test('a late grave caller at spell range cannot turn a defender through the nort
   b.wild.schedule('blood', 0)
   tick(2)
   const source = b.creatures.find((m) => m.kind === 'caller' && m.x < MID.x)!
-  Object.assign(source, { x: 900, y: 416 })
+  const center = b.sites[0]
+  Object.assign(source, { x: center.x - 5, y: center.y - 364 })
+  b.wild['state'].get(source)!.home = { x: source.x, y: source.y }
   b.creatures = [source]
   for (const s of [0, 1] as const) for (const u of b.units(s)) u.hp = 0
   b.sites[0].owner = 0
   b.land.add(0, 0, 'gate', layout(0, 0)!.edges[0], true)
   const u = left[0]
-  Object.assign(u, { x: 900, y: 570, hp: 48, stun: 6 })
+  Object.assign(u, { x: center.x - 5, y: center.y - 210, hp: 48, stun: 6 })
   tick(115)
   assert.equal(u.hp, 48)
   assert.equal(b.bites.length, 0)
@@ -273,39 +283,40 @@ test('no volcanic fire after the all-clear and no malformed event warnings on re
   b.wild.schedule('eruption', 0)
   tick(2)
   const ev = b.event!
-  ev.left = 3
-  tick(48)
-  assert(!b.zones.some((z) => z.owner === -1))
+  const markers = ev.points
   ev.points = [{ x: 12345, y: 89 }]
   assert.throws(() => unpack(pack(game)), /Bad frame/)
-  ev.points = []
-  tick(135)
+  ev.points = markers
+  for (const side of [0,1] as const) Object.assign(game.heroes[side], markers[side])
+  tick(361)
   assert.equal(b.event, null)
   assert(!b.zones.some((z) => z.owner === -1))
 })
 
-test('outbreak warnings lock onto the busiest graveyard and remain fixed while troops move', () => {
+test('outbreak warnings lock onto the busiest graveyard then track living callers', () => {
   const { b, left, game, tick } = field(40)
   b.creatures = []
   for (const u of left.slice(0, 8)) {
-    Object.assign(u, { x: 1220, y: 936, hp: 0 })
+    Object.assign(u, { x: MID.x-440, y: MID.y+6, hp: 0 })
     game.fallen(u)
   }
   b.wild.schedule('blood', 1)
   const points = b.event!.points
-  assert.deepEqual(points[0], { x: 1220, y: 746 })
+  assert.deepEqual(points[0], { x: MID.x-440, y: MID.y-184 })
   assert.equal(points.length, 4)
   tick(60)
   assert(b.event!.active)
   assert(b.creatures.some((m) => m.kind === 'zombie' && dist2(m, points[0]) < 10 ** 2))
-  assert.deepEqual(unpack(pack(game)).basin!.event!.points, points)
+  const targets = unpack(pack(game)).basin!.event!.points
+  assert.equal(targets.length, 4)
+  for (const p of targets) assert(b.creatures.some(m => m.kind === 'caller' && dist2(m,p) < 8**2))
 })
 test('a retreat during an eruption takes soldiers out of danger for the rest of the warning', () => {
   const { game, b, tick, hero } = field(40)
   b.creatures = []
   b.wild.schedule('eruption', 1)
   const original = b.event!.points[0]
-  assert.equal(original.x, hero.x)
+  assert.notEqual(original.x, hero.x)
   hero.y += 350
   tick(110)
   assert(b.event?.active)
@@ -364,5 +375,64 @@ test('four outbreaks land at their warned points with independent callers and bo
     assert.equal(b.loot.length, loot)
     assert.equal(blue.points, reward)
     assert(unpack(pack(game)).basin!.event?.active)
+  }
+})
+
+test('only a resolved parry breaks a bite when a zombie strikes a guarding commander', () => {
+  for (const mode of ['front', 'rear', 'locked', 'invulnerable']) {
+    const { b, zombie, hero, left, input, tick, blue } = outbreak()
+    b.creatures = [zombie]
+    b.wild.bite(left[1], zombie)
+    Object.assign(hero, {
+      x: 1200, y: 930, parry: mode === 'locked' ? 0.35 : 0, invuln: mode === 'invulnerable' ? 0.18 : 0,
+    })
+    Object.assign(zombie, { x: 1225, y: 930 })
+    const mem = b.wild['state'].get(zombie)!
+    mem.cool = 0.02
+    b.wild['targets'].set(zombie, hero)
+    input({ press: Button.block, held: Button.block, aim: mode === 'rear' ? Math.PI : 0 })
+    tick(2)
+    const parry = mode === 'front'
+    assert.equal(blue.parries, Number(parry), mode)
+    assert.equal(mem.stun > 0, parry, mode)
+    assert.equal(blue.rescues, Number(parry), mode)
+    assert.equal(b.bites.length, Number(!parry), mode)
+    assert.equal(blue.renown, parry ? 5 : 0, mode)
+    assert.equal(blue.horn, parry ? 35 : 0, mode)
+    assert.equal(hero.hp, mode === 'rear' ? 582 : 600)
+  }
+})
+
+test('a delayed caller kill credits direct and dispersed rescues to the catapult, even after return', () => {
+  for (const returns of [true, false]) for (const dispersed of [false, true]) {
+    const { game, b, hero, rival, left, input, tick, blue, zombie } = outbreak()
+    const caller = b.creatures.find((m) => m.kind === 'caller')!
+    b.creatures = [caller, zombie]
+    const unit = left[0], start = { x: 1200, y: 930 }, target = { x: 1340, y: 930 }
+    b.train(unit, 'catapult')
+    Object.assign(unit, start, { wait: 0 })
+    Object.assign(hero, start)
+    Object.assign(caller, target, { hp: 1 })
+    b.wild['state'].get(caller)!.home = target
+    Object.assign(zombie, { x: 1240, y: 1420 })
+    b.wild.bite(left[1], dispersed ? zombie : caller)
+    b.earn(hero, 4)
+    game.hitHero(hero, rival, 9000, 0, 'heavy')
+    tick()
+    input({ press: Button.attack, aim: 0, ground: target })
+    tick(17)
+    assert.equal(game.releases[0].variant, 'shell')
+    if (returns) hero.back = 0.001
+    tick(80)
+    assert.equal(hero.slot, returns ? -1 : 0)
+    assert.equal(b.bites.length, 1)
+    tick(5)
+    assert.equal(game.releases.at(-1)?.variant, 'impact')
+    assert.equal(caller.hp, 0)
+    assert.equal(b.bites.length, 0)
+    assert.deepEqual([blue.rescues, unit.rescues, unit.merit], [1, 1, 5])
+    assert.deepEqual([blue.renown, blue.horn, blue.mastery], [4, 28, 0])
+    for (const frame of packSeats(game).map(unpack))
+      assert.equal(frame.basin!.teams[0].promotions?.[0], undefined)
   }
 })

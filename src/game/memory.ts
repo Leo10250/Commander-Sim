@@ -1,16 +1,17 @@
+import {visibility} from './vision'
 // Read-only client notebook. Save stable content keys, never a snapshot,
 // a loadout, another player's intentions, or anything used by the host.
-import { BEASTS, BUILDINGS, DISCOVERIES, FAMILIES, KINDS, PATHS, SITE_NAMES } from './content'
+import { BEASTS, DEFENSES, ECONOMY, DISCOVERIES, FAMILIES, KINDS, LEGENDS, PATHS, SITE_NAMES, TECHNIQUES, isProject } from './content'
 import { spent } from './discoveries'
 import { SIDES, TILT, type Frame, type Side, type Vec } from './model'
 
 export const shelves = {
   troops: KINDS,
-  buildings: BUILDINGS,
+  buildings: [...DEFENSES, ...ECONOMY],
   places: ['camp', ...SITE_NAMES],
-  cultures: [...FAMILIES, ...PATHS],
+  cultures: [...FAMILIES, ...PATHS, ...TECHNIQUES],
   creatures: BEASTS,
-  discoveries: DISCOVERIES,
+  discoveries: [...DISCOVERIES, ...LEGENDS],
 } as const
 export type Shelf = keyof typeof shelves
 export type Topic = (typeof shelves)[Shelf][number]
@@ -55,12 +56,12 @@ export class Memory {
     const shown = (p: Vec) => {
       const x = ox + p.x * z,
         y = oy + p.y * TILT * z
-      return x >= 0 && x < width && y >= 0 && y < height
+      return x >= 0 && x < width && y >= 0 && y < height && visibility(f,side,p)===2
     }
     this.add('camp')
     for (const p of v.sites) if (p.owner === side || shown(p)) this.add(p.name)
     for (const p of v.buildings)
-      if (!p.vacant && p.hp > 0 && p.progress >= 1 && (p.owner === side || shown(p))) this.add(p.kind)
+      if (!p.vacant && !isProject(p.kind) && p.hp > 0 && p.progress >= 1 && (p.owner === side || shown(p))) this.add(p.kind)
     for (const s of SIDES) {
       const h = f.heroes[s],
         t = v.teams[s]
@@ -74,6 +75,8 @@ export class Memory {
       ) {
         if (t.phase >= 1 && t.primary) this.add(t.primary)
         if (t.phase >= 2 && t.path) this.add(t.path)
+        if (t.phase === 3 && t.secondary) this.add(TECHNIQUES[FAMILIES.indexOf(t.secondary)])
+        if (t.legend) this.add(t.legend.id)
       }
     }
     for (const m of v.creatures) if (m.hp && shown(m)) this.add(m.kind)

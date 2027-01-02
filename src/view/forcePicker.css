@@ -1,0 +1,123 @@
+#app #hud:not(.directing) #force-picker,
+#app #hud .banner-open #force-picker,
+#app #hud :is(#force-picker,#force-live,#force-options,[data-force=undead])[hidden] {display:none!important}
+.force-roles [data-force=undead] {grid-column:1/-1}
+#force-confirm:not([hidden]) {
+  position:absolute;left:0;bottom:calc(100% + 3.6em);z-index:2;
+  border:1px solid var(--hairline);border-radius:var(--tile-radius);background:var(--hud-bg);box-shadow:var(--hud-shadow);
+  color:var(--warm);font-weight:600;padding:.52em .7em;text-align:center;min-width:100%;pointer-events:none
+}
+#app #hud .orders:has(#force-live:not([hidden])) :is(.order-status,#ordered) {display:none}
+
+#hud.directing #field-orders:not(.banner-open) #command-roster:has(#force-picker:not([hidden])) {
+  width:min(20.5em,42vw);overflow-y:auto;overscroll-behavior:contain;
+  scrollbar-color:#61768d transparent;scrollbar-width:thin;grid-auto-rows:max-content
+}
+#force-picker,#force-live {font-family:var(--ui);font-variant-numeric:tabular-nums;display:grid;gap:.44em;text-shadow:none}
+#force-picker {padding-block:.25em 0}
+#command-roster .army-capacity:empty {display:none}
+#command-roster .army-capacity {
+  padding:.52em .7em;background:var(--active);color:var(--active-ink);
+  border-radius:var(--button-radius);line-height:1.35;font-size:.94em;font-weight:600
+}
+#banner-panel .army-capacity {margin-bottom:.5em}
+#app #hud #command-roster #force-picker [data-direct=muster] {
+  --color:var(--warm);gap:.6em;white-space:normal;text-align:left;padding:.56em .68em
+}
+#app #hud #command-roster #force-picker [data-direct=muster][hidden] {display:none}
+#app #hud #command-roster #force-picker [data-direct=muster] small {
+  max-width:none;line-height:1.3;color:var(--soft);font-weight:500
+}
+.force-heading,.force-list-heading {
+  display:flex;justify-content:space-between;align-items:baseline;
+  gap:.4em;color:var(--command-ink,#edf4ff);font-weight:700;line-height:1.35
+}
+.force-heading strong,.force-list-heading strong {font-size:.9em;color:var(--soft);font-weight:550}
+.force-roles,.force-tactics {display:grid;gap:.4em;grid-template-columns:repeat(2,minmax(0,1fr))}
+.force-tactics {grid-template-columns:repeat(3,minmax(0,1fr));background:#0a1525;border-radius:var(--tile-radius);padding:.22em;gap:.24em}
+.force-companies:not([hidden]) {grid-column:1/-1;display:grid;gap:.35em}
+.force-list-heading {padding:.2em .15em 0}
+#app #hud .force-companies button small:not(:empty) {
+  display:block;line-height:1.25;font-size:.9em;color:var(--command-ink,var(--soft));font-weight:500
+}
+#companies .company-badge {width:25px;height:25px;flex:none;image-rendering:pixelated}
+
+#app #hud #command-roster #force-picker button,
+#app #hud #force-live button {
+  --color:#e6eefb;
+  display:flex;flex-direction:row;align-items:center;justify-content:start;
+  background:var(--tile);color:var(--color);text-shadow:none;box-shadow:none;
+  border:1px solid transparent;border-radius:var(--button-radius);
+  min-width:0;min-height:2.8em;gap:.35em;padding:.3em .44em;
+  font-size:max(12px,.94em);line-height:1.24;font-weight:600;white-space:nowrap
+}
+#app #hud :is(#force-picker,#force-live) :is(img,.ico) {
+  width:1.85em;height:1.85em;object-fit:contain;image-rendering:pixelated;pointer-events:none;flex:none
+}
+#app #hud #force-picker .ico {padding:.17em}
+#app #hud :is(#force-picker,#force-live) b {
+  display:inline-flex;justify-content:center;align-items:center;
+  margin-left:auto;min-width:1.58em;padding:0 .18em;line-height:1.55;
+  background:#07122370;font-size:.94em;color:#e3eefa;font-weight:650;border-radius:var(--key-radius)
+}
+#app #hud #command-roster #force-picker [data-tactic] {
+  justify-content:center;gap:.38em;padding:.4em .24em;background:transparent
+}
+#app #hud :is(#force-picker,#force-live) kbd {
+  position:static;display:inline-flex;min-width:1.5em;width:1.5em;height:1.5em;padding:0;
+  color:#dbeaf8;font:600 .89em var(--ui);box-shadow:none;margin:0;border:0;border-radius:var(--key-radius);background:#07122370
+}
+#app #hud :is(#force-picker,#force-live) button:disabled {opacity:.58;cursor:default}
+#app #hud :is(#force-picker,#force-live) button[aria-pressed=true] :is(b,kbd) {
+  color:#13223a;background:var(--active-ink);border:0
+}
+#app #hud #command-roster #force-picker button[aria-pressed=true],
+#app #hud #force-live button:is([aria-pressed=true],[aria-expanded=true]) {
+  --color:var(--active-ink);background:var(--active);border-color:var(--active-line)
+}
+#app #hud #command-roster #force-picker button:enabled:not([aria-pressed=true],[aria-expanded=true]):is(:hover,:focus-visible),
+#app #hud #force-live button:enabled:not([aria-pressed=true],[aria-expanded=true]):is(:hover,:focus-visible) {
+  background:var(--hover-tile)
+}
+
+/* Keep the current target directly above the three live orders. */
+#force-live {
+  position:relative;grid-column:1/-1;grid-template-columns:minmax(0,1fr) auto;
+  pointer-events:auto
+}
+#app #hud #force-live button {
+  gap:.4em;min-height:2.45em;font-size:clamp(12px,.96vw,15px);padding:.28em .5em
+}
+#app #hud #force-live [data-force-menu] {--color:var(--command-ink,#ffe297)}
+#app #hud #force-live [data-force-menu] strong,
+#app #hud .force-companies button span {white-space:normal;min-width:0;text-align:left}
+#app #hud #force-live [data-force-menu]::after {flex:none}
+#force-live [data-force-menu]::after {
+  content:'';border:solid currentColor;border-width:2px 2px 0 0;
+  margin:.24em .12em 0;width:.48em;height:.48em;transform:rotate(-45deg)
+}
+#force-live [aria-expanded=true]::after {transform:rotate(135deg);margin-block:0 .24em}
+#force-options {
+  display:grid;gap:3px;position:absolute;bottom:calc(100% + 5px);left:0;right:0;z-index:3;
+  max-height:50vh;overflow-y:auto;overscroll-behavior:contain;
+  background:var(--sheet);border:1px solid var(--hairline);border-radius:var(--tile-radius);padding:6px;box-shadow:var(--sheet-shadow)
+}
+#force-options:has(.force-companies:not([hidden])) {
+  min-width:min(90vw,21em);grid-template-columns:repeat(2,minmax(0,1fr));
+  scrollbar-width:thin;scrollbar-color:#61768d transparent
+}
+#force-options:has(.force-companies:not([hidden])) > button:last-child {grid-column:1/-1}
+@media(max-height:660px) {
+  #app #hud #command-roster #force-picker button {min-height:2.42em}
+  #app #hud #command-roster #force-picker [data-tactic] {padding-block:.28em}
+  #app #hud #command-roster:has(#force-picker:not([hidden])) #war-orders button {padding:.4em}
+}
+@media(max-width:815px) {
+  #app #hud #force-live {gap:2px}
+  #app #hud #force-live button {gap:3px;padding-inline:3px}
+  #app #hud #force-picker button img,#app #hud #force-picker button .ico {width:1.4em;height:1.4em}
+}
+#force-picker .force-merit {color:var(--soft);font-size:.93em;line-height:1.35}
+#force-picker .force-merit summary {cursor:pointer;padding:.45em .2em;color:var(--warm);font-weight:600}
+#force-picker .force-merit div {display:grid;gap:.12em;padding:.3em;border-top:1px solid var(--hairline)}
+#force-picker .force-merit strong {text-wrap:balance;color:#ecf6ff;font-weight:600}

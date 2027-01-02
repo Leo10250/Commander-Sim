@@ -1,0 +1,111 @@
+#hud #lineage-toggle {
+  display:flex;gap:.55em;align-items:center;pointer-events:auto;min-height:40px;
+  border:1px solid var(--hairline);border-radius:var(--button-radius);background:#403426;
+  padding:.54em .7em;color:var(--warm);font:650 1em/1.25 var(--ui)
+}
+/* Small screens normally hide the entire development column. Keep just
+   the deferred decision below the journal and equipment shortcuts. */
+@media(max-width:739px) {
+  #app #hud.basin-hud:not(.constructing,.studying,.reading-now,.conversing,[data-planning])
+  .development:has(#lineage-toggle:not([hidden])):not(:has(#skill-info:not([hidden]),#supply-info:not([hidden]))) {
+    display:block;left:auto;right:var(--gap);top:calc(var(--gap) + 140px);width:fit-content;z-index:2
+  }
+  #app #hud .development:has(#lineage-toggle:not([hidden]))>:not(#lineage-toggle,#skill-info,#supply-info) {display:none}
+  #hud #lineage-toggle {font-size:13px;max-width:9em;min-height:42px}
+  #hud #lineage-toggle kbd {display:none}
+}
+
+/* The sheet is centred in the usable viewport. In a room only the sheet
+   takes pointer input, so the stick and combat controls stay live. */
+#hud .lineage-layer {
+  --pad:clamp(8px,2vmin,20px);
+  position:fixed;inset:0;z-index:10;display:grid;place-items:center;
+  grid-template:minmax(0,1fr)/minmax(0,1fr);background:#040d1d70;pointer-events:none;
+  padding:calc(var(--safe-t) + var(--pad)) calc(var(--safe-r) + var(--pad))
+          calc(var(--safe-b) + var(--pad)) calc(var(--safe-l) + var(--pad))
+}
+#hud .lineage-layer:has(#lineage[hidden]) {display:none}
+#hud[data-planning=lineage] .lineage-layer {background:#040d1d96;pointer-events:auto}
+#app:has(#lineage:not([hidden])) #reward-ticker {bottom:auto;top:calc(var(--safe-t) + 12px)}
+#hud #lineage {
+  width:min(100%,760px);max-height:100%;min-height:0;pointer-events:auto;
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
+  gap:1em;padding:1.2em 1.3em;overflow:hidden;
+  font:500 clamp(14px,min(1.14vw,2.04vh),17px)/1.4 var(--ui);outline:none
+}
+#hud #lineage header,#hud #lineage footer {
+  display:flex;justify-content:space-between;align-items:center;gap:.75em
+}
+#hud #lineage h2 {color:inherit;font-size:1.55em;line-height:1.3;font-weight:700;margin-top:.08em;text-shadow:none;letter-spacing:normal}
+#hud #lineage header span,#hud #lineage footer span {color:var(--soft);font-size:.94em}
+#hud #lineage footer span {text-align:center}
+#hud #lineage button {
+  padding:.62em .86em;min-height:2.8em;
+  line-height:1.32;font-weight:600;gap:.5em;touch-action:pan-y;overflow-wrap:anywhere
+}
+#hud #lineage button:active {translate:none}
+#hud #lineage [data-civ=later] {flex:none}
+#hud #lineage kbd {
+  padding:.16em .42em;font:600 .82em var(--ui);min-width:1.6em
+}
+#hud #lineage article {
+  min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:#61768d transparent;touch-action:pan-y
+}
+#hud #lineage .civ-options {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.75em}
+#hud #lineage [data-lineage] {
+  display:flex;flex-direction:column;justify-content:flex-start;position:relative;
+  text-align:center;padding:.8em .7em 1em;gap:.32em;text-wrap:balance
+}
+#hud #lineage [data-lineage] b {font-size:1.23em;font-weight:700}
+#hud #lineage [data-lineage] small {color:var(--soft);font-size:.94em;font-weight:500}
+#hud #lineage [data-lineage][aria-pressed=true] {background:var(--active);border-color:var(--active-line)}
+#hud #lineage [data-lineage][aria-pressed=true] b {color:var(--active-ink)}
+#hud #lineage [data-lineage] i {
+  position:absolute;right:.65em;top:.65em;display:none;place-content:center;
+  border-radius:50%;width:1.35em;height:1.35em;background:var(--active-ink);color:#112238;
+  font:700 .95em/1 var(--ui)
+}
+#hud #lineage [data-lineage][aria-pressed=true] i {display:grid}
+#hud #lineage .civ-pair {position:relative;width:min(100%,10em);height:clamp(60px,12dvh,105px);margin-bottom:.3em}
+#hud #lineage .civ-pair img {
+  position:absolute;width:59%;height:90%;object-fit:contain;object-position:center bottom;
+  image-rendering:pixelated;left:0;bottom:0;filter:drop-shadow(0 3px 2px #08132288)
+}
+#hud #lineage .civ-pair img:first-child {z-index:1}
+#hud #lineage .civ-pair img:last-child {inset:0 0 auto auto;transform:scaleX(-1)}
+#hud #lineage .civ-preview {
+  margin-top:.75em;border-radius:var(--tile-radius);background:#0c1828;color:#d8e7f9;
+  min-height:6.9em;padding:.75em 1em;display:grid;align-content:center;gap:.1em;
+  text-align:center;text-wrap:balance;font-size:.96em
+}
+#hud #lineage .civ-preview b {color:var(--active-ink);font-weight:650}
+#hud #lineage #lineage-confirm {padding-inline:1.1em}
+#hud #lineage #lineage-confirm:hover:enabled {background:#ffda96}
+#hud #lineage #lineage-confirm:disabled {background:#28394f;color:#afc2db;opacity:1;filter:none}
+@media(max-width:680px) {
+  #hud #lineage {gap:.75em;border-radius:15px;padding:.9em}
+  #hud #lineage h2 {font-size:1.35em}
+  #hud #lineage kbd {display:none}
+  #hud #lineage button {min-height:44px;padding-inline:.65em}
+  #hud #lineage .civ-options {gap:.45em}
+  #hud #lineage [data-lineage] {padding:.9em .4em .75em;font-size:.94em}
+  #hud #lineage [data-lineage] i {right:.22em;top:.22em;z-index:2}
+  #hud #lineage [data-lineage] b {font-size:1.12em}
+  #hud #lineage .civ-pair {height:min(19vw,80px)}
+  #hud #lineage footer {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:.55em}
+  #hud #lineage footer span {grid-column:1/-1;grid-row:1}
+  #hud #lineage #lineage-confirm {padding-inline:.45em}
+}
+@media(max-height:630px) {
+  #app:has(#lineage:not([hidden])) #reward-ticker {display:none}
+}
+@media(max-height:510px) {
+  #hud #lineage {padding:.58em .88em;gap:.5em;border-radius:14px}
+  #hud #lineage header>div {display:flex;flex-wrap:wrap;align-items:center;gap:.5em}
+  #hud #lineage h2 {font-size:1.2em;margin:0;order:-1}
+  #hud #lineage button {min-height:40px;padding-block:.35em}
+  #hud #lineage [data-lineage] {padding:.35em .53em .5em;gap:.16em}
+  #hud #lineage .civ-pair {height:46px;margin:0;width:6.8em;max-width:100%}
+  #hud #lineage .civ-preview {padding:.45em .75em;min-height:0;margin-top:.5em}
+}

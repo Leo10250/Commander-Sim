@@ -1,0 +1,124 @@
+/* Use the works-panel footprint. Keep the commander's view unobstructed,
+   including the order strip, alerts, mini-map and all three squad badges. */
+#app #hud.basin-hud.commanding .development { display:none !important }
+@media (min-width:1152px) and (min-height:720px) {
+  #app #hud.basin-hud.commanding .score-stack { left:52.4% }
+  #app #hud.basin-hud.commanding { --mid:clamp(408px,39vw,630px) }
+}
+#app #hud.basin-hud.commanding #tactical {
+  display:flex;
+  flex-direction:column;
+  top:var(--gap);
+  bottom:auto;
+  left:var(--gap);
+  translate:none;
+  width:clamp(345px,30vw,446px);
+  max-height:calc(100dvh - var(--gap) - 122px);
+  gap:6px;
+  padding:9px;
+  background:var(--inset-panel);
+  border:2px solid #091526;
+  outline:1px solid #b5c8c9;
+  box-shadow:inset 0 0 0 1px #678099,inset 0 3px #365274,0 4px #0d1a2ca8,0 13px 28px #1020316a;
+  color:#edf7ff;
+  font-size:clamp(14px,min(1.16vw,1.79vh),16px);
+  font-weight:700;
+  line-height:1.25;
+  overflow:hidden;
+  pointer-events:auto;
+  z-index:14;
+}
+/* While holding T the full battlefield stays targetable under the card. */
+#app #hud.basin-hud.commanding #tactical.aiming,
+#app #hud.basin-hud.commanding #tactical.aiming * { pointer-events:none }
+#tactical button {
+  min-height:40px;
+  min-width:40px;
+  padding:2px .55em;
+  gap:5px;
+  background:#20394e;
+  border:1px solid #66869b;
+  font:inherit;
+  line-height:1.12;
+  color:#e1f0fb;
+  box-shadow:inset 0 2px #ffffff0d;
+}
+#tactical button:disabled { background:#142839; color:#aac0cf; border-color:#3d566c; opacity:1; filter:none }
+#tactical button:is([aria-pressed=true],[aria-expanded=true]) {
+  background:#154441;
+  color:#b9f8e9;
+  border-color:#7cc6b7;
+  box-shadow:inset 0 -2px #62bfb2;
+}
+/* Key legends while aiming. Tap T to pin the interactive version. */
+#tactical.aiming button:disabled {
+  color:#d7e6ef;
+  box-shadow:none;
+  background:none;
+  border-color:transparent;
+  cursor:default;
+}
+#tactical.aiming footer button:first-child { color:#ffdd94; font-weight:800 }
+#tactical kbd { font:inherit; padding:2px 3px }
+#tactical :is(header,footer,.tactic-target,.tactic-size) {
+  display:flex;
+  flex:none;
+  align-items:center;
+  justify-content:space-between;
+  gap:5px;
+}
+#tactical header strong { font-size:1.26em; color:var(--squad-ink,#ffda92) }
+#hud #groups [data-squad-seat] strong { background:var(--squad-ink);box-shadow:inset 0 -2px var(--squad-base) }
+#hud #groups [data-squad-seat].chosen { background:#142b41;box-shadow:inset 0 0 0 2px var(--squad-base) }
+#hud #squad-note[data-squad-seat] { color:var(--squad-ink);box-shadow:inset 3px 0 var(--squad-base) }
+#tactical .tactic-target { background:#0b1e2e }
+#tactical .tactic-target strong { display:flex; align-items:center; gap:4px; color:#fff1ce }
+#tactical .tactic-target i { flex:none; width:2.6em; height:2.2em }
+#tactical .tactic-target img { width:100%; height:100%; object-fit:contain; image-rendering:pixelated; transform:scale(1.25) }
+#tactical :is(.tactic-target,.tactic-size) button { font-size:1.25em; padding:0 6px }
+#tactical .tactic-size b { margin-inline:auto; font-size:1.12em }
+#tactical .tactic-effect {
+  display:grid;
+  gap:3px;
+  padding:.55em;
+  overflow:auto;
+  scrollbar-width:thin;
+  overscroll-behavior:contain;
+  background:#0c1d2f;
+  color:#c5dceb;
+}
+#tactical .tactic-effect b { color:#a7ffe0 }
+#tactical .tactic-effect em { color:#f7f4e9 }
+#tactical .tactic-effect small { color:#ffdb99 }
+#tactical .tactic-alert { color:#ffb79a; text-wrap:balance }
+#tactical .tactic-options { display:grid; grid-template-columns:1fr 1fr; gap:4px; color:#d1e1fa }
+#tactical .tactic-options span { grid-column:1/-1 }
+#tactical footer button { min-height:44px }
+#tactical footer button:first-child { flex:1 }
+#tactical footer button:first-child:enabled {
+  color:#33251d;
+  font-weight:800;
+  background:linear-gradient(#ffda85,#eab969);
+  border-color:#ffdd8f;
+  box-shadow:inset 0 2px #fff5,0 2px #8c5738;
+}
+#tactical.recalling footer button:first-child:enabled { background:linear-gradient(#b0f4e8,#77c9bd);border-color:#cdfaed }
+@media (max-width:1151px),(max-height:719px) {
+  #app #hud.basin-hud.commanding { --left:var(--compact-panel) }
+  #app #hud.basin-hud.commanding #tactical {
+    width:var(--compact-panel);
+    max-height:calc(100dvh - var(--gap) - var(--compact-floor));
+    padding:5px;
+    gap:4px;
+    font-size:14px;
+    line-height:1.16;
+  }
+  #tactical header strong {font-size:1.07em}
+  #tactical .tactic-effect { padding:.32em;gap:2px }
+  #tactical button { padding-inline:4px }
+}
+@media (max-height:595px) {
+  #app #hud.basin-hud.commanding #tactical { gap:2px; padding:3px }
+  #tactical .tactic-effect { padding:2px; gap:1px }
+  #tactical .tactic-options { gap:2px }
+}

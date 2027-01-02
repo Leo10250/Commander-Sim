@@ -1,14 +1,14 @@
 import {
+  LEGEND_TROOP,
+  isLegend,
   majorFor,
   type TeamView,
   FAMILIES,
-  PATHS,
-  LANDMARKS,
-  FINALS,
+  TECHNIQUES,
+  isProject,
   TYPES,
   type Building,
   type Kind,
-  type Family,
   type Path,
   type Creature,
   type SiteName,
@@ -18,7 +18,7 @@ import { CAMPS, dist2, type Frame, type Side } from '../game/model'
 import { PIERS, SITE_RADIUS } from '../game/map'
 import { Memory, shelves, topics, volumes, section, type Topic, type Lens, type Shelf } from '../game/memory'
 import { setting, save } from '../i18n'
-import { miniFigure } from './basinArt'
+import { figureStudy, miniFigure } from './basinArt'
 import { thumbnail } from './scenery'
 import { findPortrait } from './finds'
 import { join, say } from './insight'
@@ -39,11 +39,11 @@ const unknown = () => say('Unknown', '尚未遇见')
 const instruction = (k: Shelf) => {
   if (k === 'cultures')
     return say(
-      'Finish a landmark or meet the rival civilization on the field.',
-      '建成文明地标，或在战场上遇见对手的文明。',
+      'Choose a civilization, branch or technique as your army advances. Meet rivals to learn their choices.',
+      '晋级时选择文明、分支和辅修科技，或在战场上遇见对手的文明。',
     )
   if (k === 'discoveries')
-    return say('Complete a discovery with V during a battle.', '在战斗中按 V 完成一次研究。')
+    return say('Awaken a relic or study battlefield loot with V.', '觉醒奇珍，或在战斗中按 V 研究战利品。')
   if (k === 'buildings')
     return say('Complete a structure or find one on the battlefield.', '建成一座建筑，或在战场上看见它。')
   if (k === 'troops')
@@ -59,13 +59,17 @@ function picture(k: Topic) {
     case 'places':
       return thumbnail(k === 'camp' ? 'capital' : (k as SiteName), k === 'camp' ? 0 : -1, 1)
     case 'cultures': {
-      const i = FAMILIES.indexOf(k as Family)
-      return thumbnail(i < 0 ? FINALS[PATHS.indexOf(k as Path)] : LANDMARKS[i], 0, 3)
+      if (isProject(k)) {
+        const i = TECHNIQUES.findIndex(technique => technique === k)
+        return miniFigure((['armored', 'tempest', 'furyAxe'] as const)[i])
+      }
+      const i = FAMILIES.findIndex(family => family === k)
+      return miniFigure(i < 0 ? majorFor(k as Path) : (['knight', 'mage', 'orc'] as const)[i])
     }
     case 'creatures':
       return miniFigure(k as Creature, 0, true)
     case 'discoveries':
-      return findPortrait(k as Find, 0)
+      return isLegend(k) ? miniFigure(LEGEND_TROOP[k]) : findPortrait(k as Find, 0)
   }
 }
 const command = (cmd: string, text: string, name = '', attr = '') =>
@@ -92,7 +96,7 @@ export class Library {
     this.viewed = -100
     this.nearby = undefined
     this.sticky = false
-    this.committed = false
+    this.exitMenu()
   }
   // Read only a painted frame. There is no simulation-side unlock state.
   observe(f: Frame, s: Side, lens: Lens) {
@@ -107,7 +111,7 @@ export class Library {
       )
       topic =
         site?.name ??
-        works?.kind ??
+        (works && !isProject(works.kind) ? works.kind : undefined) ??
         (PIERS.some((p) => dist2(h, p) < 105 ** 2)
           ? 'ferry'
           : CAMPS.some((p) => dist2(h, p) < 110 ** 2)
@@ -135,7 +139,7 @@ export class Library {
   }
   menu(team?: TeamView) {
     this.load()
-    const highlight = team?.native && team.path ? majorFor(team.path) : null
+    const highlight = team?.legend?.id ?? (team?.native && team.path ? majorFor(team.path) : null)
     if (!this.committed)
       this.select(
         team
@@ -145,10 +149,18 @@ export class Library {
           : (this.record.recent ?? [...this.record.known].at(-1) ?? 'warrior'),
       )
     this.committed = true
-    return `<section class="library reading" aria-label="${title()}" role="dialog" aria-modal="true">${this.html(false)}</section>`
+    // The most recent encounter may be several rows down, including after a language change.
+    queueMicrotask(this.revealSelection)
+    window.addEventListener('resize', this.revealSelection)
+    return `<section class="library reading ui-sheet" aria-label="${title()}" role="dialog" aria-modal="true">${this.html(false)}</section>`
   }
   exitMenu() {
+    window.removeEventListener('resize', this.revealSelection)
     this.committed = false
+  }
+  private revealSelection = () => {
+    const el = document.querySelector<HTMLElement>('#veil .library')
+    if (el) this.reveal(el, el.querySelector('.book-grid')?.scrollTop ?? 0)
   }
   private select(k: Topic) {
     this.current = k
@@ -235,15 +247,16 @@ export class Library {
     const old = el.querySelector('.book-grid')?.scrollTop ?? 0
     const focused = el.contains(document.activeElement)
     el.innerHTML = this.html(!menu)
-    const selected = el.querySelector<HTMLElement>('.book-grid button[aria-pressed=true]')!
-    if (menu) {
-      const grid = el.querySelector<HTMLElement>('.book-grid')!
-      grid.scrollTop = old
-      if (selected.offsetTop < grid.scrollTop) grid.scrollTop = selected.offsetTop
-      if (selected.offsetTop + selected.offsetHeight > grid.scrollTop + grid.clientHeight)
-        grid.scrollTop = selected.offsetTop + selected.offsetHeight - grid.clientHeight
-    }
-    if (focused) selected.focus({ preventScroll: true })
+    this.reveal(el, old, focused)
+  }
+  private reveal(el: HTMLElement, scroll: number, focus = false) {
+    const grid = el.querySelector<HTMLElement>('.book-grid')!
+    const selected = grid.querySelector<HTMLElement>('button[aria-pressed=true]')!
+    grid.scrollTop = scroll
+    if (selected.offsetTop < grid.scrollTop) grid.scrollTop = selected.offsetTop
+    if (selected.offsetTop + selected.offsetHeight > grid.scrollTop + grid.clientHeight)
+      grid.scrollTop = selected.offsetTop + selected.offsetHeight - grid.clientHeight
+    if (focus) selected.focus({ preventScroll: true })
   }
   private html(live: boolean) {
     const known = this.record.known
@@ -252,10 +265,21 @@ export class Library {
       selected = this.page.indexOf(k)
     const count = (cat: Shelf) => shelves[cat].filter((i) => known.has(i)).length + ' / ' + shelves[cat].length
     const label = heading(tab)
-    const compact = `<div class="book-cat">${command('above', '↑', say('Previous category', '上一类'))}<strong>${label}</strong> <span>${count(tab)}</span>${command('below', '↓', say('Next category', '下一类'))}</div>`
+    const category = say('Category', '分类')
     const groups = live
-      ? compact
-      : `<nav class="book-nav">${volumes.map((v, i) => command('group-' + i, `<span>${heading(v)}</span><small>${count(v)}</small>`, '', `aria-pressed="${v === tab}"`)).join('')}</nav>`
+      ? `<div class="book-cat">
+          ${command('above', '↑', say('Previous category', '上一类'))}
+          ${command('below', '↓', say('Next category', '下一类'))}
+          <div><strong>${label}</strong><small>${count(tab)}</small></div>
+          ${command('prev', '←', say('Previous', '上一个'))}
+          ${command('next', '→', say('Next', '下一个'))}
+        </div>`
+      : `<nav class="book-nav" aria-label="${category}">${volumes.map((v, i) => command(
+          'group-' + i,
+          `<span>${heading(v)}</span><small>${count(v)}</small>`,
+          '',
+          `aria-pressed="${v === tab}"`,
+        )).join('')}</nav>`
     const start = live ? Math.floor(selected / 5) * 5 : 0
     const cards = this.page
       .slice(start, live ? start + 5 : undefined)
@@ -264,35 +288,46 @@ export class Library {
         const name = seen ? topicTitle(id) : unknown()
         return command(
           'topic-' + (i + start),
-          `<i>${picture(id)}</i>${live ? '' : '<span>' + (seen ? name : '?') + '</span>'}`,
+          `<i>${picture(id)}</i>${seen && !live ? '<span>' + name + '</span>' : ''}`,
           name,
           `class="${seen ? 'known' : 'mystery'}" aria-pressed="${id === k}"`,
         )
       })
       .join('')
-    const controls = live
-      ? `<div class="book-step">${command('prev', '←', say('Previous', '上一个'))}<span>${selected + 1} / ${this.page.length}</span>${command('next', '→', say('Next', '下一个'))}</div>`
-      : ''
-    const grid = `<div class="book-list"><div class="book-grid ${tab}">${cards}</div>${controls}</div>`
+    const grid = `<div class="book-grid ${tab}" role="group" aria-label="${label}">${cards}</div>`
     const opened = known.has(k)
-    const top = `<div class="book-heading ${tab} ${opened ? 'known' : 'mystery'}"><i>${picture(k)}</i><div><strong>${opened ? topicTitle(k) : unknown()}</strong>`
+    const portrait = opened && (tab === 'troops' || tab === 'creatures')
+      ? `<span class="figure-study"><img alt="" draggable="false" src="${figureStudy(k as Kind | Creature,tab==='creatures')}"></span>`
+      : picture(k)
+    const top = `<div class="book-heading ${tab} ${opened ? 'known' : 'mystery'}"><i>${portrait}</i>
+      <div><h3>${opened ? topicTitle(k) : unknown()}</h3>`
     let leaf = ''
     if (opened) {
       const a = entry(k)
       const stats = tab === 'troops' ? TYPES[k as Kind] : null
-      const base = stats ? join(say('HP ', '生命 ') + stats.hp, say('Reach ', '距离 ') + stats.reach) : ''
-      leaf = `${top}<span>${join(eraName(a.era), a.source)}</span></div></div>
-       ${base ? '<div class="book-numbers">' + base + '</div>' : ''}
-       <p>${a.effect}</p>
-       <div class="book-answer"><b>${say('Counter', '反制')}</b>${a.response}</div>
-       <div class="book-access"><b>${tab === 'creatures' ? say('Encounter', '遇见') : tab === 'places' ? say('Action', '行动') : say('Obtain', '获取')}</b>${a.obtain}${a.extra ? '<small>' + a.extra + '</small>' : ''}</div>`
-    } else leaf = top + `<span>${label}</span></div></div><p>${instruction(tab)}</p>`
+      const base = stats
+        ? `<div class="book-numbers">${say('HP', '生命')} <b>${stats.hp}</b> ${say('Reach', '距离')} <b>${stats.reach}</b></div>`
+        : ''
+      const access = tab === 'creatures'
+        ? say('Encounter', '遇见')
+        : tab === 'places' ? say('Action', '行动') : say('Obtain', '获取')
+      leaf = `${top}<span>${join(eraName(a.era), a.source)}</span>${base}</div></div>
+        <p>${a.effect}</p>
+        <dl><dt>${say('Counter', '反制')}</dt><dd>${a.response}</dd>
+        <dt>${access}</dt><dd>${a.obtain}${a.extra ? '<small>' + a.extra + '</small>' : ''}</dd></dl>`
+    } else leaf = top + `</div></div><p>${instruction(tab)}</p>`
+    const close = say('Close', '关闭')
     const tips = live
-      ? say('Live battle · L or Esc to close', '战斗继续 · L 或 Esc 关闭')
-      : say('↑ ↓ Category　 ← → Entry　 Esc Close', '↑ ↓ 分类　 ← → 条目　 Esc 关闭')
-    return `<header><h2>${title()}</h2><span>${known.size} / ${topics.length}</span>${command('close', '×', say('Close', '关闭'))}</header>
-    <div class="book-content">${groups}${grid}<article class="page-copy" aria-live="polite">${leaf}</article></div>
-    <footer><span>${tips}</span>${live ? '' : '<span>' + say('Knowledge only · Saved in this browser', '只记录见闻 · 保存在此浏览器') + '</span>'}</footer>`
+      ? `<span class="book-live">${say('Live battle', '战斗继续')}</span>
+         <span>${selected + 1} / ${this.page.length}</span>
+         <span class="book-keys"><kbd>L</kbd><kbd>Esc</kbd> ${close}</span>`
+      : `<span class="book-keys"><kbd>↑</kbd><kbd>↓</kbd> ${category}</span>
+         <span class="book-keys"><kbd>←</kbd><kbd>→</kbd> ${say('Entry', '条目')}</span>
+         <span class="book-keys"><kbd>Esc</kbd> ${close}</span>
+         <span>${say('Saved in this browser', '记录仅保存在此浏览器')}</span>`
+    return `<header><h2>${title()}</h2><span>${known.size} / ${topics.length}</span>${command('close', '×', close)}</header>
+      <div class="book-content">${groups}${grid}<article class="page-copy" aria-live="polite" tabindex="0">${leaf}</article></div>
+      <footer>${tips}</footer>`
   }
 }
 export const library = new Library()

@@ -1,0 +1,3 @@
+# Keep historical plans out of ordinary ripgrep searches. To investigate
+# a past decision, use rg --no-ignore <pattern> archive.
+/archive/

@@ -1,0 +1,27 @@
+#app #hud:not(.directing) .service-panel,
+#app #hud .service-panel[hidden],
+#app #hud .service-panel [hidden] {display:none!important}
+#command-roster .service-panel {
+  min-width:0;color:#d0e4f6;font:500 max(13px,.92em)/1.42 var(--ui);
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+.service-panel details {border-top:1px solid var(--hairline);min-width:0}
+.service-panel summary {padding:.5em .2em;color:var(--active-ink);cursor:pointer;font-weight:600}
+.service-panel summary:is(:hover,:focus-visible) {color:#fff3cf}
+.service-panel select {
+  width:100%;min-width:0;min-height:2.55em;border:1px solid var(--hairline);border-radius:var(--button-radius);
+  background:var(--tile);color:#e4f4ff;font:inherit;font-weight:550;padding:.42em .58em;cursor:pointer
+}
+.service-panel strong {display:block;color:#95f1cf;margin-top:.55em}
+.service-panel p {margin:.36em 0;text-align:left}
+.service-rescues p {padding:.38em 0;border-top:1px solid var(--hairline)}
+.service-tools {display:grid;gap:.35em;grid-template-columns:repeat(2,minmax(0,1fr));padding:.3em 0 .6em}
+#app #hud.directing #command-roster .service-panel button {
+  --color:#b7e4ff;min-height:2.5em;font-size:inherit;white-space:normal;
+  justify-content:center;padding:.52em .4em;text-align:center;border-radius:var(--button-radius);background:var(--tile);font-weight:600
+}
+#app #hud.directing #command-roster .service-panel [data-service=captain] {grid-column:1/-1;--color:var(--active-ink)}
+#app #hud.directing #command-roster .service-panel button:not(:disabled):hover {background:var(--hover-tile)}
+#app #hud.directing #command-roster .service-panel button[aria-pressed=true] {
+  --color:var(--active-ink);background:var(--active);border-color:var(--active-line)
+}

@@ -15,7 +15,7 @@ type Maneuver = {
   target: Vec
   mode: MajorAction
 }
-const maneuvers = new WeakMap<Infantry, Maneuver>()
+export const maneuvers = new WeakMap<Infantry, Maneuver>()
 
 export function majorIntent(
   b: Basin,

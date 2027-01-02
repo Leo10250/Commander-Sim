@@ -1,0 +1,336 @@
+#app #hud.directing .field-control #command-roster > :is(h3,[data-direct=home]),
+#app #hud.directing .field-control .command-detail :is([data-direct=half],[data-direct=all],.selection-total),
+#app #hud.directing .field-control #companies kbd {display:none}
+#app #hud.directing .field-control .command-detail:not(:has(button:is([data-direct=leap],[data-direct=recall]):not([hidden]))) {display:none}
+#app #hud.directing .field-control:not(.banner-open) #command-roster {max-height:calc(100% - 2 * var(--gap))}
+#app #hud.directing .field-control:not(.banner-open) .command-strip {
+  left:calc(50% + min(10em,21vw));max-width:calc(100vw - min(21em,42vw) - 4 * var(--gap))
+}
+#app #hud.directing .field-control:not(.banner-open) .command-strip :is(.command-tips,.command-receipt) {
+  white-space:normal;text-align:center
+}
+/* Leave the center of the live battlefield to the fighters. Detailed
+   supplies and the rival report are available on Z and M. */
+#app #hud.campaign :is(.scoreboard,.mission,#chart-tip,.lesson,#era-next,#path),
+#app #hud.campaign:not(.commanding) :is(#groups,#squad-note),
+#app #hud.campaign .orders .order-status { display:none }
+#app #hud.campaign .era-panel { grid-template-columns:2.25em minmax(0,1fr); gap:2px 9px; padding:6px 10px }
+#app #hud.campaign .era-title { flex-wrap:wrap; row-gap:0 }
+#app #hud.campaign .era-title { font-size:1em }
+#app #hud.campaign .era-medal { grid-row:1/3; max-height:34px }
+#app #hud.campaign .development:not(:has(#skill-info:not([hidden]),#supply-info:not([hidden]))) { width:clamp(205px,16.5vw,265px); grid-template-columns:100% }
+#app #hud.campaign #build-launch { gap:5px; margin:0; justify-content:start }
+#app #hud.campaign #build-launch button { padding:.34em .4em; flex:auto; min-height:40px; font-size:.9em }
+#app #hud.campaign #build-launch button[data-office=open] {
+  flex-grow:2;gap:.34em;font-size:1.1em;color:var(--warm);background:var(--tile);
+  border:1px solid transparent;border-radius:var(--button-radius);box-shadow:none
+}
+#app #hud.campaign #build-launch button[data-office=open]:hover {background:var(--hover-tile)}
+#app #hud.campaign #build-launch button[data-office=open] kbd {background:#07182f73;color:var(--warm);border:0}
+#app #hud.campaign #build-launch #book-key .sigil,
+#app #hud.campaign #build-launch:has([data-office=upgrade]:not([hidden])) svg { display:none }
+@media(max-width:850px) {
+  #app #hud.campaign #build-launch :is(#book-key span,svg) {display:none}
+}
+#app #hud.campaign .orders { padding:5px; gap:2px; width:clamp(203px,17.6vw,290px) }
+#app #hud.campaign .garrison { gap:3px; padding-bottom:3px }
+#app #hud.campaign .garrison:not(:is(:hover,:focus-within)) .guard-mode { display:none }
+#app #hud.campaign .garrison { pointer-events:auto }
+#app #hud.campaign .orders>button:not([data-order="follow"]) { display:none }
+#app #hud.campaign .orders>[data-order="follow"] {
+  grid-column:1/-1; flex-direction:row; justify-content:flex-start; padding:.5em .65em; gap:.6em;
+  font-size:clamp(14px,1.05vw,17px); min-height:42px; background:var(--tile); color:#f4f7ff; text-align:left
+}
+#app #hud.campaign [data-order="follow"] small { display:block; font-size:.84em; color:#c8e3ec; line-height:1.2 }
+#app #hud.campaign [data-order="follow"] small:empty { display:none }
+#app #hud.campaign [data-order="follow"] kbd {
+  display:inline-flex; position:static; margin-left:auto; font-size:.93em; color:#152132; background:#ffda84;
+  width:1.6em; height:1.6em; flex-shrink:0; box-shadow:none;border:0;border-radius:var(--key-radius)
+}
+#app #hud.campaign [data-order="follow"]:is(:hover,:focus-visible) { background:var(--hover-tile) }
+#hud.campaign [data-order="follow"].calling::after {
+  content:''; position:absolute; bottom:0; left:0; height:4px; width:100%; background:#8cf6e2;
+  transform-origin:left; animation:call-squads .48s linear
+}
+@keyframes call-squads { from { transform:scaleX(0) } }
+#app #hud.campaign .mini { width:clamp(178px,14.3vw,220px); min-width:0; padding:4px }
+#app #hud.campaign .mini :is(button.auto, #open-map, #squad-button) { min-width:0; min-height:30px; gap:3px; font-size:.88em; padding:3px }
+#app #hud.campaign .mini canvas { width:100%; height:auto; max-height:12vh; object-fit:fill }
+#app #hud.campaign .mini>canvas { grid-area:1 / 1 / 2 / -1 }
+#app #hud.campaign .mini #front {
+  grid-area:1 / 1 / 2 / -1; position:relative;background:var(--sheet); min-width:0;
+  display:block; width:100%; height:100%; border:1px solid color-mix(in srgb,var(--front) 65%,transparent);border-radius:var(--tile-radius);overflow:hidden;box-shadow:none;
+}
+#app #hud.campaign .mini #front canvas { pointer-events:none; height:100%; object-fit:cover }
+#front span {
+  position:absolute; left:0; bottom:0; padding:3px 6px;
+  font-size:13px;color:var(--front);font-weight:650;background:var(--hud-bg);border-top-right-radius:var(--button-radius);
+}
+#hud.commanding #front { display:none!important }
+#app #hud.campaign .mini>#front :is(small,b) { display:none }
+/* A captain's live dispatch leaves the minimap and its controls usable. */
+#initiative-front {
+  position:absolute; right:0; bottom:calc(100% + 10px); width:clamp(208px,17vw,258px);
+  background:var(--sheet);border:1px solid var(--hairline);border-radius:var(--tile-radius);box-shadow:var(--hud-shadow);font-family:var(--ui);text-shadow:none
+}
+#app #hud.campaign .mini #initiative-front #front {
+  height:auto;padding:0 0 7px;text-align:left;line-height:1.32;white-space:normal;border:0;
+}
+#app #hud.campaign .mini #initiative-front #front canvas {
+  display:block; width:100%; height:auto; max-height:13vh; object-fit:cover;
+}
+#initiative-front #front span {
+  position:static; display:block; padding:7px 36px 7px 9px;font-size:14px;background:var(--tile);
+}
+#initiative-front #front small {
+  display:block; font-size:13px; font-weight:550;padding:4px 9px 0; color:#f5faff;
+}
+#initiative-front #front small+small { color:#ffb292 }
+#initiative-front #front small:empty { display:none }
+#initiative-front #front b {
+  position:absolute; top:30px; left:3px; background:#08192de6; color:#96f9da;
+  font-size:12px;padding:2px 5px;border-radius:var(--key-radius);
+}
+#app #hud.campaign .mini #initiative-front>button:last-child {
+  position:absolute;right:2px;top:2px;min-width:29px;min-height:29px;padding:0;border:0;box-shadow:none;border-radius:var(--button-radius);
+  font-size:20px; background:var(--tile);color:#f4f7ff; line-height:1;
+}
+#app #hud.campaign .mini #initiative-front>button:last-child:is(:hover,:focus-visible) { background:#694346 }
+#app #hud.campaign .mini #initiative-front nav{display:flex;gap:5px;padding:2px 6px 6px}
+#app #hud.campaign .mini #initiative-front nav button{flex:1 0 auto;font-size:13px;min-height:32px;padding:3px;color:#e4eefb;background:var(--tile);border:1px solid transparent;border-radius:var(--button-radius);box-shadow:none}
+#app #hud.campaign .mini #initiative-front nav button:first-child{color:var(--active-ink);background:var(--active)}
+#app #hud.campaign .mini #initiative-front nav button:is(:hover,:focus-visible){color:#fff;background:var(--hover-tile)}
+#initiative-front .company-badge{width:16px;height:16px;margin-right:4px}
+#app #hud.campaign .fighter { padding:5px 6px; gap:5px }
+#app #hud.campaign .score-stack { top:calc(66px + var(--gap)) }
+#app #hud.campaign:has(.deployed) .score-stack { top:calc(121px + var(--gap)) }
+#app #hud.campaign:not(.commanding) .interactions:not(.choosing) #survey:not(:hover) { font-size:.92em }
+#app #hud.campaign[data-planning] :is(.orders,.fighter,.mini,.score-stack,.world-panel,#field-orders,.stick,.interactions) { display:none }
+#app #hud.campaign.directing > :not(#field-orders), #hud.directing #command-key,
+#hud:not(.directing) #command-view, #hud.commanding #field-orders { display:none!important }
+#field-orders {
+  position:absolute; inset:0; overflow:hidden;
+  font:500 clamp(14px,1.12vw,18px)/1.35 var(--ui);text-shadow:none;
+  --golden:var(--warm);--iron:var(--sheet);--line:var(--hairline);
+  --steel:var(--tile);--raised:var(--hud-shadow);--fire:var(--warm)
+}
+#field-orders button {
+  border:1px solid transparent;border-radius:var(--button-radius);color:#edf4ff;background:var(--tile);
+  font-weight:600;padding:.45em .7em;gap:8px;line-height:1.28;box-shadow:none;text-shadow:none
+}
+#field-orders button:active {translate:none}
+#field-orders :is(.banner-art,.ico) {width:1.25em;height:1.25em}
+#field-orders .banner-art {width:23px;height:30px;flex:none}
+#field-orders button span {display:grid;gap:2px;text-align:left}
+#field-orders button small {color:var(--soft);font-size:.86em;font-weight:500}
+#field-orders kbd {
+  font:600 .86em var(--ui);padding:.16em .35em;min-width:1.55em;text-align:center;
+  border:0;border-radius:var(--key-radius);box-shadow:none;color:#d5e3f5;background:#07122380
+}
+#field-orders #command-key,#command-view .battle-key {
+  position:absolute;left:50%;top:var(--gap);transform:translateX(-50%);gap:10px;
+  border:1px solid var(--hairline);border-radius:var(--tile-radius);
+  background:var(--hud-bg);font-size:1.08em;padding:7px 14px;box-shadow:var(--hud-shadow)
+}
+#field-orders #command-key {color:var(--command-ink,#eaf4ff)}
+#field-orders #command-key small {font-size:.8em}
+#field-orders :is(#command-view,#command-roster) button:focus-visible {outline:2px solid var(--active-line);outline-offset:-2px}
+#command-roster {
+  position:absolute; top:calc(var(--gap) + 61px); left:50%; transform:translateX(-50%);
+  display:grid; gap:6px; font-size:.94em;
+}
+#companies { display:flex; justify-content:center; gap:6px }
+#field-orders #command-roster button {
+  padding:6px 10px;gap:7px;color:var(--color,#eaf1fb);white-space:nowrap
+}
+#command-roster small {display:block}
+#companies small {max-width:12em;overflow:hidden;text-overflow:ellipsis}
+#field-orders #companies button.fighting {background:#472a37;border-color:#ff947f99}
+#field-orders #companies button.charged b::after {content:'ϟ';margin-left:.42em;color:var(--warm)}
+#hud:not(.directing) #command-roster :is(h3,kbd,[data-direct=home]) {display:none}
+#hud:not(.directing) #companies button:not(.fighting) {background:var(--hud-bg);box-shadow:var(--hud-shadow);border-color:var(--hairline)}
+#hud.directing #command-roster {
+  left:var(--gap);top:var(--gap);transform:none;padding:.7em;width:clamp(210px,19vw,285px);
+  font-size:1em;max-height:calc(100% - 120px);overflow:auto;pointer-events:auto;
+  scrollbar-width:thin;scrollbar-color:#61768d transparent;overscroll-behavior:contain
+}
+#command-roster h3 {margin:0;padding:.15em .25em .4em;display:flex;align-items:center;gap:.5em;color:#edf4ff;font-size:1.08em;font-weight:700}
+#hud.directing #companies {flex-direction:column}
+#hud.directing #field-orders #command-roster button {justify-content:start;gap:.62em;padding:.58em}
+#hud.directing #command-roster button span {min-width:0;gap:.22em}
+#hud.directing #field-orders #command-roster button small {font-size:.91em;color:var(--soft);max-width:none;line-height:1.32}
+#hud.directing #command-roster kbd {margin-left:auto;flex:none}
+#hud.directing #field-orders #command-roster button:enabled:where(:not([aria-pressed=true])):is(:hover,:focus-visible) {background:var(--hover-tile)}
+#hud.directing #field-orders #command-roster button[aria-pressed=true] {
+  border-color:var(--active-line);background:var(--active);color:var(--active-ink)
+}
+#hud.directing #command-roster button[aria-pressed=true] kbd {background:var(--active-ink);color:#132635}
+#field-orders .company-pins button {
+  position:absolute;transform:translateX(-50%);color:var(--color);
+  gap:4px;background:var(--hud-bg);padding:3px 7px 3px 5px;font-weight:700;
+  border:1px solid var(--hairline);box-shadow:var(--hud-shadow)
+}
+#field-orders .company-pins button .banner-art { width:16px; height:20px }
+#field-orders .company-pins button:is(:hover,[aria-pressed=true]) { background:var(--color); color:#101f32 }
+/* Paused commands are made directly on the existing Pixi battlefield. */
+#command-view { position:absolute; inset:0 }
+.command-surface {
+  position:absolute; inset:0; pointer-events:auto; touch-action:none; cursor:var(--field-pointer);
+  background:linear-gradient(#06122588,transparent 15%,transparent 82%,#061328ae)
+}
+#command-view header {
+  position:absolute;top:var(--gap);left:50%;transform:translateX(-50%);z-index:1;
+  display:flex;gap:12px;align-items:center;padding:9px 13px 9px 16px;
+  color:#f4f7ff;background:var(--hud-bg);box-shadow:var(--hud-shadow);
+  border:1px solid var(--hairline);border-radius:var(--tile-radius)
+}
+#command-view header b {font-size:1.16em;font-weight:700}
+#command-view header span {
+  color:var(--active-ink);background:var(--active);padding:.24em .58em;border-radius:1em;
+  display:flex;gap:.45em;align-items:center;font-size:.86em;font-weight:600
+}
+#command-view header span::before {content:'';width:.32em;height:.78em;border-inline:.2em solid}
+#command-view header.live span::before {width:.54em;height:.54em;border:0;border-radius:50%;background:currentColor}
+#command-view nav {position:absolute;z-index:1;top:calc(var(--gap) + 54px);right:var(--gap);display:flex;gap:6px}
+#command-view nav button {min-height:41px;min-width:41px;box-shadow:var(--hud-shadow);font-size:20px;padding:0 10px;background:var(--hud-bg);border-color:var(--hairline)}
+#command-view :is(nav,.command-detail) button:hover {background:var(--hover-tile)}
+#command-view .battle-key {
+  left:auto;right:var(--gap);transform:none;z-index:1;min-height:44px;
+  color:#202834;background:var(--warm);border-color:transparent
+}
+#command-view .battle-key:hover {background:#ffda96}
+#command-view .battle-key kbd {color:#533600;background:#44290915}
+#command-view .command-sites button {
+  position:absolute;transform:translate(-50%,-100%);box-shadow:var(--hud-shadow);
+  border-color:var(--hairline);display:grid;gap:2px 8px;grid-template-columns:auto 1fr;justify-items:start;
+  background:var(--hud-bg);white-space:nowrap;padding:.45em .74em;color:var(--color);font-size:1.05em
+}
+#command-view .command-sites button::after {
+  content:''; position:absolute; top:calc(100% + 1px); left:calc(50% - 8px); border:8px solid transparent; border-top-color:var(--color)
+}
+#command-view .command-sites button.below::after {
+  top:auto;bottom:calc(100% + 1px);border-top-color:transparent;border-bottom-color:var(--color)
+}
+#command-view .command-sites button::before {
+  content:'';position:absolute;inset:0 9px auto;height:3px;border-radius:3px;background:var(--site-banner,none)
+}
+#command-view .command-sites button:hover { background:var(--hover-tile) }
+#command-view .command-city {position:absolute;transform:translate(-50%,-100%);display:flex;align-items:stretch;gap:3px}
+#command-view .command-city[hidden],#command-view .command-city button[hidden] {display:none}
+#command-view .command-city button {position:relative;transform:none}
+#command-view .command-city [data-negotiate] {
+  display:flex;align-items:center;justify-content:center;color:var(--active-ink);border-color:var(--active-line);background:var(--active);
+  padding:.38em .57em;min-height:36px;min-width:42px;font-size:.95em
+}
+#command-view .command-city [data-negotiate]::after {display:none}
+#command-view .command-sites .ico { grid-row:1/3 }
+#command-view .command-sites small { color:#ecf6ff; font-size:.75em }
+#field-orders.distant #command-view .command-sites button { padding:4px; font-size:12px; display:flex }
+#field-orders.distant .command-sites :is(.ico,small) { display:none }
+#field-orders.distant #command-view .command-city [data-site] {display:grid;grid-template-columns:auto;gap:2px}
+#field-orders.distant #command-view .command-city small {display:block;font-size:.85em}
+#command-view .command-sites button:not(.coronation) .crown,
+#command-view .command-sites .coronation .ico { display:none }
+#field-orders #command-view .command-sites button.coronation,
+#field-orders #command-view [data-direct=council] {
+  background:var(--warm);color:#202834;border-color:transparent;box-shadow:var(--hud-shadow)
+}
+#field-orders #command-view .command-sites button.coronation {
+  display:grid; z-index:1; padding:5px 10px; font-size:16px; gap:1px 7px
+}
+#command-view .command-sites .coronation .crown { grid-row:1/3; margin:0 }
+#field-orders #command-view .command-sites .coronation small { display:block; color:#533600;font-size:13px }
+#field-orders #command-view [data-direct=council] { padding:6px 12px; font-size:1em; border-width:1px }
+#field-orders #command-view [data-direct=council]:hover { background:#ffda96 }
+#command-view [data-direct=council] .crown { width:1.6em; margin:0 }
+.command-strip { position:absolute; left:50%; transform:translateX(-50%); bottom:var(--gap); display:grid; gap:9px; justify-items:center; white-space:nowrap }
+.command-detail {
+  display:flex; align-items:center; gap:5px;box-shadow:var(--hud-shadow);background:var(--hud-bg);
+  border:1px solid var(--hairline);border-radius:var(--tile-radius);padding:6px;font-size:1em
+}
+.command-detail button { min-height:38px }
+#command-view [data-direct=leap] { color:var(--active-ink);background:var(--active);border-color:var(--active-line) }
+.selection-total { display:flex; gap:6px; align-items:center; padding-inline:9px 14px; color:var(--selection,var(--golden)); font-size:1.05em; font-weight:700 }
+.selection-total strong { font-size:1.32em }
+.command-tips,.command-receipt {
+  color:#e1ebf7;background:var(--hud-bg);border:1px solid var(--hairline);
+  padding:.44em .94em;border-radius:var(--tile-radius);box-shadow:var(--hud-shadow);line-height:1.36
+}
+.command-tips {font-size:.91em}
+#command-view .command-receipt {color:#ffe2a6;font-size:1em;font-weight:600}
+.command-receipt:empty { display:none }
+@media (max-width:1100px) {
+  #field-orders #command-roster button { padding:5px 7px }
+  #field-orders .banner-art { width:18px; height:23px }
+  #field-orders #companies small { max-width:9em }
+  #app #hud.campaign .development { max-width:30vw }
+}
+@media (max-width:850px), (max-height:570px) {
+  #field-orders { font-size:12px }
+  #command-view nav { top:calc(var(--gap) + 44px) }
+  #command-view nav button { min-height:32px; font-size:15px; padding:0 8px }
+  #command-view header { padding:6px 10px }
+  #command-view .battle-key { padding:6px 9px; gap:4px; min-height:34px }
+  #field-orders #command-roster { top:calc(var(--gap) + 50px) }
+  #hud.directing #command-roster { width:175px; top:var(--gap) }
+  #app #hud.campaign .orders { width:23vw }
+  #app #hud.campaign .orders>[data-order="follow"] { font-size:12px }
+  #app #hud.campaign .mini { width:20vw }
+  #command-view .command-sites button { font-size:13px }
+}
+@media (max-width:650px) {
+  #field-orders #command-roster .banner-art, #command-view header b, #command-view .battle-key .ico { display:none }
+  #command-view header { left:47% }
+  #field-orders #command-roster button { padding:4px }
+  #hud.directing #command-roster { width:min(150px,37vw) }
+  #field-orders #companies small { max-width:7em }
+  #field-orders #command-key { left:26%; font-size:1em; gap:6px; padding:5px 9px }
+  .command-detail { flex-wrap:wrap; justify-content:center; max-width:94vw }
+  .selection-total { padding:0 5px }
+  .command-detail button { min-height:30px }
+  .command-tips { white-space:normal; text-align:center; max-width:90vw }
+}
+
+@media(min-width:521px) {
+  /* Leave the live / paused indicator readable during combat. */
+  #app:has(#hud.directing #field-orders) #reward-ticker {
+    top:calc(var(--safe-t) + 72px);bottom:auto
+  }
+}
+@media(pointer:coarse) {
+  #app #hud.adventuring.directing #field-orders #command-roster button {
+    min-height:38px
+  }
+}
+@media(max-width:600px){
+  /* A map margin only wide enough for zoom controls produces one character
+     per line in Chinese. Reserve a horizontal receipt under the roster. */
+  #app #hud.adventuring.directing #field-orders #command-view .command-strip {
+    inset:auto var(--gap) var(--gap);max-width:none;transform:none;gap:4px;
+    text-align:center;white-space:normal;pointer-events:none
+  }
+  #app #hud.adventuring.directing #command-view .command-strip button {pointer-events:auto}
+  #app #hud.adventuring.directing #field-orders #command-view .command-receipt {
+    width:100%;font-size:13px;padding:.5em .64em;text-wrap:balance;line-height:1.32
+  }
+  #app #hud.adventuring.directing #field-orders #command-roster {
+    max-height:calc(100% - 2 * var(--gap) - 62px)
+  }
+  #app #hud.adventuring.directing #field-orders:not(.banner-open) #command-roster:has(#force-picker:not([hidden])) {
+    width:min(54vw,240px)
+  }
+  #app #hud.adventuring.directing #field-orders #command-view .command-tips {display:none}
+}
+@media(pointer:coarse) and (max-width:739px){
+  #app #hud.adventuring:not(.directing) #companies button.tracked-inset {display:none}
+  /* On phones the small map becomes a single button. A camera the player
+     explicitly pinned must stay visible, anchored to the map's left edge. */
+  #app #hud.adventuring.basin-hud .mini #initiative-front.pinned:not([hidden]){
+    display:block;left:0;right:auto;width:min(184px,47vw);bottom:calc(100% + 8px)
+  }
+  #app #hud.adventuring .mini #initiative-front #front canvas {max-height:10dvh}
+  #app #hud.adventuring .mini #initiative-front #front span {font-size:12px;padding-right:34px}
+  #app #hud.adventuring .mini #initiative-front #front small {font-size:12px;line-height:1.24}
+  #app #hud.adventuring .mini #initiative-front nav button {min-height:36px;min-width:0;white-space:normal;font-size:12px;flex:1 1 auto}
+  #app #hud.adventuring .mini #initiative-front>button:last-child {min-width:32px;min-height:32px}
+}

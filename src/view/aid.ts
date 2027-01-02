@@ -5,7 +5,7 @@ import { t, zh } from '../i18n'
 
 const servicesText: Record<(typeof services)[Facility], [string, string]> = {
   ordinary: ['Basic troops', '基础步兵'],
-  advanced: ['Advanced ground troops', '进阶地面兵'],
+  advanced: ['Specialists, machines & majors', '进阶兵、机械与主力'],
   machine: ['Machines & tank', '机械与坦克'],
   alien: ['Alien machines & UFO', '外星机械与飞碟'],
   arcane: ['Arcane troops', '奥术部队'],

@@ -1,0 +1,151 @@
+/* The HUD already accounts for the device safe area. Keep Back and Swear
+   outside the scrolling area, even on a short landscape screen. */
+#road-modal:has(.council) {
+  grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);background:#040d1d96
+}
+#field-orders #road-modal .council {
+  --surface:var(--tile);--accent:var(--active-ink);--quiet:var(--soft);--hue:#ffcd98;--space:.8em;
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
+  width:min(100%,980px);min-height:0;max-height:100%;overflow:hidden;
+  font:500 clamp(14px,min(1.12vw,1.97vh),17px)/1.4 var(--ui);
+  gap:var(--space);padding:1.05em 1.25em .9em;background:var(--sheet);
+  border:1px solid var(--hairline);border-radius:var(--sheet-radius);box-shadow:var(--sheet-shadow)
+}
+#road-modal .council-body {
+  min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#61768d transparent;
+  gap:var(--space);scroll-padding-block:6px
+}
+#road-modal .council header>div {flex:1;min-width:0}
+#road-modal .council header small {font-size:.92em;color:var(--quiet)}
+#road-modal .council h2 {
+  color:#f1f6ff;font-size:1.48em;line-height:1.25;font-weight:700;text-shadow:none;letter-spacing:0
+}
+#field-orders #road-modal .council button {
+  min-height:40px;gap:.44em;padding:.48em .84em;font-weight:600;line-height:1.32;
+  border:1px solid transparent;border-radius:var(--button-radius);background:var(--surface);text-shadow:none;box-shadow:none
+}
+#field-orders #road-modal .council button:hover:enabled {background:var(--hover-tile);filter:none}
+#field-orders #road-modal .council button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+#field-orders #road-modal .council kbd {
+  font:600 .82em var(--ui);border-radius:var(--key-radius);min-width:1.6em;height:1.6em;
+  padding:.16em .35em;background:#101d2c80;color:#bccfe3;border:0;box-shadow:none
+}
+#field-orders #road-modal .council .ico {width:1em;height:1em;flex:none}
+#road-modal .oath-list {display:flex;gap:.2em;padding:.22em;background:#0b1524;border-radius:var(--tile-radius)}
+#field-orders #road-modal .council .oath-list button {
+  flex:auto;min-width:0;padding:.45em .3em;font-size:.96em;color:#e4edf9;background:none;border:0
+}
+#field-orders #road-modal .council .oath-list button.locked {color:var(--quiet)}
+#road-modal .council .story-seal {height:1.46em;width:1.46em}
+#field-orders #road-modal .council .oath-list button[aria-pressed=true] {color:var(--active-ink);background:var(--active)}
+#road-modal .oath-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space)}
+#field-orders #road-modal .council .oath-card {
+  display:flex;flex-direction:column;gap:0;align-items:stretch;justify-content:flex-start;
+  min-width:0;font-weight:500;text-align:left;white-space:normal;overflow:hidden;
+  color:#e8f5ff;padding:0;border-radius:var(--tile-radius);opacity:1;filter:none
+}
+#field-orders #road-modal .council .oath-card[aria-pressed=true] {color:#e8f5ff;background:var(--surface)}
+#field-orders #road-modal .council .oath-card[aria-pressed=true]:enabled {border-color:var(--active-line);background:var(--active)}
+#road-modal .oath-card[data-kind=healer] {--hue:#91efc0}
+#road-modal .oath-card:is([data-kind=wolfRider],[data-kind=pike]) {--hue:#9cdafa}
+#road-modal .oath-card[data-kind=fireDrake] {--hue:#ff9879}
+#field-orders #road-modal .oath-scene {
+  position:relative;display:block;height:clamp(68px,13vh,136px);
+  background-size:100% 100%;image-rendering:pixelated
+}
+#field-orders #road-modal .oath-scene img {
+  position:absolute;bottom:5%;right:10%;width:32%;height:87%;object-position:center bottom;filter:drop-shadow(0 2px 2px #0a102960)
+}
+#field-orders #road-modal .oath-card .oath-copy {gap:.32em;padding:.72em 1em .95em;white-space:normal}
+#road-modal .oath-copy strong {font-size:1.32em;font-weight:700;line-height:1.2;color:var(--hue)}
+#field-orders #road-modal .oath-copy .oath-deed {
+  display:flex;align-items:center;gap:.4em;font-size:.93em;color:#ffcd8a;
+  border-bottom:1px solid var(--hairline);padding-bottom:.64em;margin-bottom:.24em
+}
+#field-orders #road-modal .oath-copy .earned {color:var(--accent)}
+#field-orders #road-modal .oath-copy .oath-fact {display:flex;align-items:center;gap:.45em;color:#ccdff1;flex-wrap:wrap}
+#road-modal .oath-fact b {font-weight:650;color:#f1f6ff}
+#road-modal .oath-fact .ico {color:var(--hue)}
+#field-orders #road-modal .oath-copy .oath-note {color:#c4d5e7;font-size:.96em;line-height:1.4;margin-bottom:.2em}
+#road-modal .oath-copy .horn-order {margin-top:.36em}
+#road-modal .oath-keep {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25em .8em;font-size:.94em;color:var(--quiet)}
+#road-modal .oath-keep b {font-weight:500}
+#road-modal .oath-trial {display:grid;gap:.2em;font-size:max(15px,1em);line-height:1.45;color:#e3eefb}
+#road-modal .oath-trial strong {font-weight:650;color:var(--accent)}
+#field-orders #road-modal .council .oath-trial kbd {font-size:1em;background:var(--hover-tile);color:#fff}
+#field-orders #road-modal .council footer {
+  position:static;margin:0;gap:.7em;padding:0;font-size:.96em;font-weight:500;background:none;color:var(--quiet)
+}
+#field-orders #road-modal .council footer button {flex:none;min-height:44px}
+#field-orders #road-modal .council [data-council=track] {color:var(--accent)}
+#field-orders #road-modal .council [data-council=confirm] {
+  color:#1d232d;background:var(--warm);padding:.6em 1.08em;font-size:1.08em;font-weight:700
+}
+#field-orders #road-modal .council [data-council=confirm]:enabled:hover {background:#ffda96}
+#field-orders #road-modal .council [data-council=confirm] kbd {color:#533600;background:#44290915}
+
+#road-modal .flag-editor {
+  display:grid;gap:.62em;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(clamp(125px,21dvh,226px),1fr) auto;
+  padding:.72em .96em .9em;background:#0c1828;border-radius:var(--tile-radius);align-items:stretch
+}
+#road-modal .flag-head {display:flex;align-items:center;justify-content:space-between;gap:.5em}
+#road-modal .flag-head h3 {font-size:1.14em;font-weight:650}
+#road-modal .flag-preview {position:relative}
+#road-modal .flag-preview img {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+#road-modal .flag-controls {display:grid;gap:.4em}
+#road-modal [data-flag-part] {
+  display:grid;grid-template-columns:minmax(4.5em,1fr) auto minmax(6.5em,1.5fr) auto;
+  align-items:center;gap:.28em;color:var(--quiet)
+}
+#road-modal [data-flag-part]:focus-within {color:var(--accent)}
+#road-modal [data-flag-part] output {font-weight:650;text-align:center;color:#f1f6ff}
+#field-orders #road-modal .council [data-step] {min-width:44px;min-height:44px;padding:0}
+#road-modal .flag-controls [data-step="-1"] svg {transform:rotate(180deg)}
+#road-modal .flag-editor small {font-size:.94em;color:var(--accent)}
+
+@media(max-width:860px),(max-height:680px) {
+  #road-modal:has(.council) {padding:8px}
+  #field-orders #road-modal .council {--space:.55em;padding:.78em;font-size:14px}
+  #road-modal .council h2 {font-size:1.26em}
+  #field-orders #road-modal .oath-card .oath-copy {padding:.65em .8em;gap:.24em}
+  #road-modal .council .story-seal {display:none}
+  #road-modal .flag-editor {padding:.62em;gap:.42em}
+}
+@media(max-width:740px),(max-height:540px) {
+  #road-modal .oath-list {flex-wrap:wrap}
+  #road-modal .oath-pair {grid-template-columns:minmax(0,1fr)}
+  #road-modal .council[data-stage=compare] .oath-card[aria-pressed=true] {order:-1}
+  #field-orders #road-modal .oath-scene {height:76px;background-size:cover;background-position:center 45%}
+}
+@media(max-width:500px),(pointer:coarse) {
+  #field-orders #road-modal .council :is(header,.flag-head,.oath-list) button {min-height:44px}
+  #field-orders #road-modal .council :is(header,footer,.flag-editor,.oath-list) kbd,
+  #road-modal .council .oath-keys {display:none}
+}
+@media(max-width:500px) {
+  #road-modal .oath-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #field-orders #road-modal .council .oath-list button {white-space:normal;overflow-wrap:anywhere}
+  #road-modal .council header {gap:.4em}
+  #road-modal .council h2 {font-size:1.12em}
+  #road-modal .council header small {font-size:.84em}
+  #road-modal .council header:has([data-council=nearby]) {flex-wrap:wrap;justify-content:end}
+  #road-modal .council header:has([data-council=nearby])>div {flex-basis:100%}
+  #road-modal [data-flag-part] {grid-template-columns:minmax(3.8em,1fr) auto minmax(5.6em,1.4fr) auto}
+  #field-orders #road-modal .council footer button {max-width:47%;padding:.5em .7em}
+}
+@media(max-height:540px) {
+  #road-modal:has(.council) {padding:6px}
+  #field-orders #road-modal .council {--space:.4em;padding:.48em .78em}
+  #road-modal .council header small {display:none}
+}
+@media(min-width:760px) and (max-height:540px) {
+  #road-modal .council[data-stage=compare] .oath-pair {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #field-orders #road-modal .council[data-stage=compare] .oath-scene {height:60px}
+}
+@media(min-width:501px) and (max-width:740px), (min-width:501px) and (max-height:540px) {
+  #road-modal .flag-editor {grid-template-columns:minmax(0,1fr) minmax(260px,1.06fr);grid-template-rows:auto minmax(94px,1fr)}
+  #road-modal .flag-head {flex-wrap:wrap;gap:.24em}
+  #road-modal .flag-controls {grid-column:2;grid-row:1/3;align-content:center}
+  #road-modal .flag-editor small {grid-column:1/-1}
+}

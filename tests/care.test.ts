@@ -8,6 +8,9 @@ import { pack, unpack } from '../src/game/wire'
 function station(kind: Building, type: Kind = 'warrior') {
   const f = field(40, {}, 'merchant')
   const { b, hero, left, right, input, game } = f
+  // Expedition policy rounds the home guard down to zero for eight survivors.
+  // All eight wounded soldiers must stay at the treatment post.
+  f.blue.policy = 0
   game.army.reserves = [0, 0]
   b.creatures = []
   Object.assign(hero, { x: 670, y: 420 })
@@ -31,6 +34,9 @@ test('recovery operates at physical matching facilities only', () => {
     ['barracks', 'pike'],
     ['training', 'horseBow'],
     ['training', 'armored'],
+    ['training', 'dragon'],
+    ['training', 'tank'],
+    ['training', 'stormRay'],
     ['observatory', 'ufo'],
     ['observatory', 'plasma'],
     ['sanctuary', 'healer'],
@@ -44,7 +50,6 @@ test('recovery operates at physical matching facilities only', () => {
   for (const [k, u] of roster) assert(treats(k, u), k + '/' + u)
   for (const k of [
     'barracks',
-    'training',
     'foundry',
     'factory',
     'sanctuary',
@@ -56,7 +61,7 @@ test('recovery operates at physical matching facilities only', () => {
     assert(!treats(k, 'dragon'))
   for (const k of ['gunner', 'tank', 'aegisDrone', 'dragon', 'troll'] as const) assert(!treats('barracks', k))
   assert(!treats('factory', 'ufo'))
-  assert(!treats('training', 'tank'))
+  assert(!treats('training', 'warrior'))
 })
 test('physical beds wait eight seconds, triage five at 2%/s, and release immediately on new orders', () => {
   const { game, b, post, left, right, tick, input, blue } = station('barracks')
@@ -98,6 +103,8 @@ test('one major and five ordinary seats are independent, rates cannot stack, ser
   assert.equal(forge.beds!.regular, 2)
   assert.equal(Number(post.beds?.major) + Number(forge.beds?.major), 1)
   assert(Math.abs(tank.hp - start - TYPES.tank.hp * 0.03) < 0.1)
+  const restored = 7 * TYPES.artillery.hp * 0.04 + TYPES.tank.hp * 0.03
+  assert(Math.abs(blue.aid.restored - restored) < 0.01)
   assert.equal(blue.aid.post, b.buildings.indexOf(post))
   assert.equal(unpack(pack(game)).armies[0][tank.slot].recovering, true)
   b.land.disable(post, 4)

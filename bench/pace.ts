@@ -1,11 +1,18 @@
+import { observeMuster } from './muster'
+import { finishPlan, observeFinish, type FinishPlan } from './finish'
 import { appendFileSync } from 'node:fs'
 import { observe } from './engagements'
+import { observeWork } from './works'
+import { journey } from './journey'
+import { personal } from './personal'
 import { Battle } from '../src/game/battle'
 import { aroundAllies,remotePlots,waypoint } from '../src/game/map'
 import { defaultPlan, isProject } from '../src/game/content'
 import {
   Button,
   CAMPS,
+  MARCH_SPEED,
+  RUN_SPEED,
   MID,
   SIDES,
   dist2,
@@ -20,16 +27,24 @@ import { pack, unpack } from '../src/game/wire'
 
 // Play through full matches with the same inputs on every run. These are
 // deliberately simple policies, useful for spotting changes in attrition.
-type Policy = 'escort' | 'charge' | 'rush' | 'village' | 'counter' | 'defend'
+type Push = 'rush' | 'march' | 'drive' | 'column'
+type Policy = Push | 'escort' | 'charge' | 'village' | 'counter' | 'defend' | FinishPlan
 type Against = Policy | 'ai'
 const clean = (n: number) => Math.round(n * 10) / 10
 function play(size: Army, policy: Policy, against: Against, seed: number) {
   const g = new Battle(size, 1, {
     plans: [defaultPlan(),defaultPlan()],
+    growth: arg === 'growth' || undefined,
     seed,
   })
   const b = g.basin!
+  const work = process.env.PACE_WORKS ? observeWork(g,process.env.PACE_WORKS) : undefined
   const observer = observe(g)
+  const record = journey(g)
+  const endgame = process.env.PACE_FINISH || ['forts','open','occupation','patrol','formation'].includes(only) ? observeFinish(g) : undefined
+  const fortify = finishPlan(g)
+  const skills = process.env.PACE_PERSONAL ? personal(g, process.env.PACE_PERSONAL) : undefined
+  const muster = g.growth ? observeMuster(g, [size,policy,against,seed].join('/'),process.env.PACE_MUSTER) : undefined
   const events = new Set<string>()
   const decisions: {
     sec:number; state:string; startX:number; endX:number; y:number; hp:number; n:number; era:number; contact:number
@@ -50,6 +65,11 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       const intent = mythic ? ['sanctuary','roost','plating'] : ['foundry','factory','enchant']
       const plot = remotePlots(b,s,h).find((p) => intent.includes(p.action))
       if (plot) cmd.project = {target:plot.target,action:plot.action}
+    }
+    if (strategy === 'turtle'||strategy === 'siege'||strategy==='open'||strategy==='occupation'||strategy==='patrol') {
+      fortify(s,strategy,cmd)
+      g.input(s,cmd)
+      return
     }
     if (strategy === 'charge') {
       if (!g.tick) cmd.order = 'charge'
@@ -86,8 +106,14 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       g.input(s,cmd)
       return
     }
+    // Use the same beeline, attacks and works choices as the historical
+    // rush. Change just the Shift speed or just the initial 3 order.
+    const march = strategy === 'march' || strategy === 'column'
+    const charge = strategy === 'drive' || strategy === 'column'
+    const direct = strategy === 'rush' || march || charge
+    if (charge && !g.tick) cmd.order = 'charge'
     const target: Vec =
-      strategy === 'rush'
+      direct
         ? camp
         : sec < 32
           ? b.sites[s]
@@ -100,7 +126,7 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
                 : camp
     const reach = target === camp ? 93 : 44
     cmd.aim = facing(h, target)
-    const speed = dist2(h, target) > reach ** 2 ? (strategy === 'rush' ? 1 : 0.37) : 0
+    const speed = dist2(h, target) > reach ** 2 ? (march ? MARCH_SPEED / RUN_SPEED : direct ? 1 : 0.37) : 0
     cmd.dx = Math.cos(cmd.aim) * speed
     cmd.dy = Math.sin(cmd.aim) * speed
     cmd.auto = true
@@ -122,6 +148,11 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
     steer(0, policy)
     if (against !== 'ai') steer(1, against)
     g.advance(against === 'ai')
+    record.update()
+    endgame?.update()
+    skills?.update()
+    work?.sample()
+    muster?.update()
     if (g.tick % 2 === 0) g.fx.length = 0
     if (g.tick % 30 === 0 || g.outcome !== null) {
       observer.sample()
@@ -157,9 +188,9 @@ function play(size: Army, policy: Policy, against: Against, seed: number) {
       }
     }
   }
-  const sides = SIDES.map(observer.result)
+  const sides = SIDES.map(s => ({...observer.result(s), journey:record.result(s),maintenance:work?.result(s),personal:skills?.result(s),muster:muster?.result(s),finish:endgame?.result(s)}))
   if (process.env.PACE_LOG) appendFileSync(process.env.PACE_LOG, JSON.stringify({
-    size,policy,against,seed,loadouts,choice,seconds:clean(g.tick / 60),winner:g.outcome,timeout:g.tick>=72000,
+    size,growth:g.growth || undefined,policy,against,seed,loadouts,choice,seconds:clean(g.tick / 60),winner:g.outcome,timeout:g.tick>=72000 && g.camps.every(hp=>hp>0),
     events:[...events],peak,sides,...(against==='ai'?{decisions,raids}:{})
   })+'\n')
   const describe = (s: Side) => {
@@ -201,8 +232,8 @@ if (seeds.some((n) => !Number.isSafeInteger(n) || n < 0 || n > 0xffffffff))
   throw Error('Expected integer map seeds or audit')
 if (!['mixed','equal','swap'].includes(loadouts)) throw Error('Expected mixed, equal or swap')
 if (!['now','none','late'].includes(choice)) throw Error('Expected now, none or late')
-const size = Number(arg)
-if (size !== 40 && size !== 100 && size !== 250) throw Error('Pass 40, 100 or 250')
+const size = arg === 'growth' ? 40 : Number(arg)
+if (size !== 40 && size !== 100 && size !== 250) throw Error('Pass 40, 100, 250 or growth')
 const cases: [Policy, Against][] = [
   ['charge', 'charge'],
   ['escort', 'ai'],
@@ -214,6 +245,21 @@ console.log(
   'Size · Blue · Red · Seed · Seconds · Winner (0 blue) · [era time/living | bow | major | first damage | survivors | downs | late fights | exchange seconds] per side · Events · Peak sample bytes',
 )
 const additional:[Policy,Against][]=[['counter','counter'],['defend','counter'],['counter','defend'],['counter','ai']]
-const chosen = only==='all'?cases:only==='tactical'?additional:[...cases,...additional].filter(([a,b])=>only===a+'-'+b)
+const pairs: [Policy, Against][] = [['rush','counter'],['counter','rush'],['village','rush'],['rush','village'],
+  ['escort','defend'],['defend','escort'],['charge','charge'],['counter','defend'],['defend','counter']]
+const trial: [Policy, Against][] = [...pairs, ['escort','village'], ['village','escort'], ['counter','counter']]
+const forts:[Policy,Against][]=[['rush','turtle'],['turtle','rush'],['siege','turtle'],['turtle','siege'],['counter','turtle'],['turtle','counter']]
+const open: [Policy,Against][] = forts.map(([a,b])=>[a==='turtle'?'open':a,b==='turtle'?'open':b])
+const occupation: [Policy,Against][] = [['occupation','turtle'],['turtle','occupation']]
+const patrol: [Policy,Against][] = [['patrol','turtle'],['turtle','patrol']]
+const formation: [Policy, Against][] = []
+for (const guard of ['turtle','open'] as const) {
+  for (const push of ['march','drive','column'] as const) formation.push([push,guard],[guard,push])
+}
+const presets: Record<string,[Policy,Against][]> = {
+  formation, occupation, patrol, open, forts, trial, all:cases, tactical:additional, pairs, ranks:[...cases.slice(1,4),additional[3]]
+}
+const chosen = Object.hasOwn(presets,only) ? presets[only] :
+  [...cases,...additional,...pairs.slice(0,6),...forts,...open,...occupation,...patrol,...formation].filter(([a,b])=>only===a+'-'+b)
 if (!chosen.length) throw Error('Unknown play policy pair')
 for (const seed of seeds) for (const [a, b] of chosen) play(size, a, b, seed)

@@ -4,7 +4,8 @@ import { field } from './fixture'
 import { cleanInput, pack, unpack } from '../src/game/wire'
 import { MID, dist2, foe, neutral } from '../src/game/model'
 import { online, worksOrder, PIERS, structuresAt, producer } from '../src/game/map'
-import { crossingPlan } from '../src/game/ferry'
+import { boardingRange, crossingPlan } from '../src/game/ferry'
+import { reserved } from '../src/game/squads'
 import { FERRY_TIME } from '../src/game/content'
 
 test('B dispatches workers from the front, honors capacity and permits explicit substitution at full plots', () => {
@@ -41,7 +42,7 @@ test('B dispatches workers from the front, honors capacity and permits explicit 
   tick(3)
   assert.equal(structuresAt(b, 0, 0).length, 0)
 })
-test('a remote order cannot acquire loot, clear landmarks, bypass the era or follow an enemy recapture', () => {
+test('remote builds reject loot, defenses, civilization choices, unavailable workshops and stale owners', () => {
   const { b, blue, left, hero, tick, input } = field(40)
   b.creatures = []
   const v = b.sites[0]
@@ -62,6 +63,7 @@ test('a remote order cannot acquire loot, clear landmarks, bypass the era or fol
   for (const conflict of [
     { order: 'charge' as const },
     { interact: true },
+    { lineage: 'industry' as const },
     { project: { target: -1, action: 'foundry' as const } },
     { edit: -1 },
     { pin: true },
@@ -72,7 +74,7 @@ test('a remote order cannot acquire loot, clear landmarks, bypass the era or fol
   tick(1)
   input({ works: worksOrder(b, 1, 'barracks') })
   tick(1)
-  input({ works: worksOrder(b, 0, 'training') })
+  input({ works: worksOrder(b, 0, 'range') })
   tick(1)
   assert.equal(structuresAt(b, 0, 0).length, 0)
   assert.equal(structuresAt(b, 0, 1).length, 0)
@@ -81,14 +83,14 @@ test('a remote order cannot acquire loot, clear landmarks, bypass the era or fol
   assert.equal(structuresAt(b, 0, 0).length, 0)
   v.contested = false
   for (const u of left) u.hp = 0
-  b.land.request(0, worksOrder(b, 0, 'range'))
+  b.land.request(0, worksOrder(b, 0, 'training'))
   assert.equal(blue.note, 'noCrew')
-  const mark = b.land.add(0, 0, 'foundry', v, true)
-  b.land.request(0, worksOrder(b, 0, 'removePlot', b.buildings.indexOf(mark)))
+  const mark = b.buildings.find(p => p.owner === 0 && p.kind === 'bastion')!
+  b.land.request(0, worksOrder(b, mark.site, 'removePlot', b.buildings.indexOf(mark)))
   assert(mark.hp && !mark.vacant)
   left[0].hp = 22
   hero.hp = 0
-  b.land.request(0, worksOrder(b, 0, 'range'))
+  b.land.request(0, worksOrder(b, 0, 'training'))
   assert.equal(structuresAt(b, 0, 0).length, 0)
 })
 test('B shows real fort and castle dependencies and sends a repair crew after destruction', () => {
@@ -124,7 +126,13 @@ test('B shows real fort and castle dependencies and sends a repair crew after de
   assert(!post.hp)
   tick(60 * 10)
   repair()
-  tick(60 * 27)
+  tick()
+  assert.equal(post.worker, -1)
+  assert.equal(post.hp, 0)
+  tick(60 * 2)
+  repair()
+  // Check the completed repair before a later wolf attack can damage the castle.
+  for (let n = 0; n < 60 * 27 && !online(post); n++) tick()
   assert.equal(post.hp, 2740)
   assert(online(post))
 })
@@ -136,11 +144,15 @@ for (const s of [0, 1] as const)
         units = b.units(s)
       b.sites[3].owner = s
       b.creatures = []
+      // Isolate the crossing from a sleeping camp within reach of the west pier.
+      for (const place of b.wilderness) place.guards = 0
       for (const [i, u] of units.entries())
         Object.assign(u, { x: PIERS[s].x + ((i % 10) - 5) * 15, y: PIERS[s].y + (Math.floor(i / 10) - 5) * 14 })
+      const yard = b.buildings.find((p) => p.owner === foe(s) && p.kind === 'yard')!
+      Object.assign(game.heroes[s], { x: yard.x, y: yard.y - 300 })
       assert(dist2(game.heroes[s], PIERS[s]) > 500 ** 2)
-      const plan = crossingPlan(b, s, units)
-      assert.equal(plan.party.length, 15)
+      const plan = crossingPlan(b, s, units, s, (u) => reserved(b, u))
+      assert.equal(plan.party.length, 11)
       assert.equal(plan.reason, null)
       if (sail) input({ works: worksOrder(b, 3, 'sail') }, s)
       else input({ dispatch: { ...PIERS[foe(s)], share: 15 } }, s)
@@ -198,13 +210,15 @@ for (const s of [0, 1] as const)
     ferry.owner = s
     Object.assign(game.heroes[s], { x: ferry.x, y: ferry.y })
     for (const u of troops) Object.assign(u, PIERS[s])
+    const yard = b.buildings.find((p) => p.owner === foe(s) && p.kind === 'yard')!
+    Object.assign(troops.find((u) => u.guard)!, { x: yard.x, y: yard.y })
     input({ interact: true }, s)
     tick(8)
     assert.equal(t.sailing, 1)
     assert(t.ferry > 0)
     const order = t.squads[0]!
     assert.equal(order.x, PIERS[s].x)
-    assert.equal(order.start, 15)
+    assert.equal(order.start, 11)
     const target = b.buildings[order.landingTarget!]
     assert(producer(target.kind))
     target.hp = 0
@@ -214,7 +228,7 @@ for (const s of [0, 1] as const)
     assert.equal(order.x, PIERS[foe(s)].x)
     assert.equal(order.post, -1)
     assert(dist2(game.heroes[s], ferry) < 30 ** 2)
-    assert.equal(troops.filter((u) => u.group && u.x < MID.x === !!s).length, 15)
+    assert.equal(troops.filter((u) => u.group && u.x < MID.x === !!s).length, order.start)
   })
 
 test('ferry stays idle when no eligible troop remains or the landing is contested', () => {
@@ -240,25 +254,36 @@ for (const s of [0, 1] as const)
     b.creatures = []
     b.sites[3].owner = s
     input({ dispatch: { ...PIERS[s], share: 15, slot: 1 } }, s)
-    tick(2)
+    // Place the party before its first movement step can plan a detour around camp.
+    tick(1)
     const guard = u.filter((p) => p.group === 1)
-    assert.equal(guard.length, 6)
+    assert.equal(u.filter((p) => p.hp && p.guard).length, 10)
+    assert.equal(guard.length, 5)
+    assert(guard.every((p) => !p.guard))
     guard.forEach((p, i) => Object.assign(p, { x: PIERS[s].x + 15 * i, y: PIERS[s].y }))
     Object.assign(h, PIERS[s], { hp: 0 })
     tick(2)
-    assert.equal(u[h.slot].group, 1)
+    const controlled = h.slot
+    assert.equal(u[controlled].group, 1)
+    assert.equal(u[controlled].hp, 0)
+    const boarders = guard.filter((p) => p.slot !== controlled)
+    assert.equal(boarders.length, 4)
+    assert(boarders.every((p) => p.hp && !reserved(b, p)))
     input({ works: worksOrder(b, 3, 'sail') }, s)
     tick(2)
     const crossing = team.squads[0]!
-    assert.equal(crossing.start, 6)
-    assert.equal(crossing.left, 6)
+    assert.equal(crossing.start, guard.length)
+    assert.equal(crossing.left, guard.length)
     assert(team.ferry > 0)
     for (let n = 0; n < 600; n++) {
-      const f = unpack(pack(game))
-      assert.equal(f.heroes[s].slot, h.slot)
+      const f = unpack(pack(game, s))
+      assert.equal(f.heroes[s].slot, controlled)
       assert(f.heroes[s].x < MID.x === (s === 0))
+      if (n === FERRY_TIME * 30) {
+        assert.equal(team.sailing, 0)
+        assert(boarders.every((p) => p.hp && dist2(p, PIERS[foe(s)]) < boardingRange ** 2))
+      }
       tick(2)
-      if (n === 120) assert.equal(guard.filter((p) => p.hp && p.x < MID.x === (s === 1)).length, 5)
     }
     assert(!team.sailing)
     assert(h.back)

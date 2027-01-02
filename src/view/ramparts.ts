@@ -1,20 +1,14 @@
 import { Container, Sprite, Texture } from 'pixi.js'
-import type { BasinView, Family, Structure } from '../game/content'
-import { edgeOf, layout, portal, type Circuit, type Section } from '../game/rampart'
-import { TILT, type Side, type Vec } from '../game/model'
-import { canvas, colors, lights, rect, random, type Brush } from './art'
+import { TYPES, type BasinView, type Family, type Legend, type Structure } from '../game/content'
+import { materials } from './legendArt'
+import { edgeOf, flatDistance, layout, portal, type Circuit, type Section } from '../game/rampart'
+import { BANK } from '../game/atlas'
+import { FIELD, MID, TILT, clamp, type Frame, type Side, type Vec } from '../game/model'
+import { canvas, colors, darks, lights, rect, random, type Brush } from './art'
 import { roads } from './basinTerrain'
+import { playerColor, postSeat } from './playerColors'
+import { flagKey, kingdomBanner, playerPennant } from './townFlags'
 
-const material = (age: number, family: Family | null) => {
-  if (age === 0) return ['#402c29', '#70412b', '#b16931', '#e9af57', '#ffe094']
-  if (age === 1) return ['#33232a', '#643726', '#995430', '#d48238', '#ffc972']
-  if (age === 3) {
-    if (family === 'arcane') return ['#28214a', '#514376', '#75649a', '#ae93d7', '#74f3ff']
-    if (family === 'savage') return ['#372028', '#70353d', '#a95341', '#eb9b66', '#ffe59b']
-    if (family === 'industry') return ['#19243a', '#33465b', '#61788d', '#aebfcc', '#ffcc51']
-  }
-  return ['#303044', '#525369', '#797d8d', '#b6b2ac', '#e5e4cc']
-}
 type Condition = 'built' | 'hit' | 'cracked' | 'scaffold' | 'gap'
 function state(a: Structure): Condition {
   return !a.hp
@@ -28,19 +22,38 @@ function state(a: Structure): Condition {
           : 'built'
 }
 
-// One small nearest-neighbour texture per visible segment and condition.
-// The walkable strip of a friendly gate runs exactly between its two posts.
-function bake(edge: Section, age: number, family: Family | null, s: Side, open: boolean, phase: Condition) {
-  const w = Math.ceil(Math.abs(edge.b.x - edge.a.x) / 4) + 18
-  const h = Math.ceil((Math.abs(edge.b.y - edge.a.y) * TILT) / 4) + 34
+// The visual kit follows the civilization immediately. A segment's original
+// tier and damage remain intact. Retraction is cosmetic, never collision.
+function bake(
+  edge: Section,
+  age: number,
+  family: Family | null,
+  s: Side,
+  ally: boolean,
+  lift: number,
+  phase: Condition,
+  legend?: Legend,
+  banner?: ReturnType<typeof kingdomBanner>,
+) {
+  const w = Math.ceil(Math.abs(edge.b.x - edge.a.x) / 4) + 21
+  const h = Math.ceil((Math.abs(edge.b.y - edge.a.y) * TILT) / 4) + 51
   const g = canvas(2 * w, 2 * h),
     r = random(89321 + edge.index)
   g.translate(w, h)
-  const [ink, dark, mid, top, bright] = material(age, family)
-  const height = 6 + age * 3
-  const stone = age >= 2,
-    broken = phase === 'gap'
-  const count = Math.ceil(edge.len / (stone ? 9 : 7))
+  // The owner colours the entire circuit. Keep the civilization's profile
+  // and reserve legend colours for details on the towers.
+  const broken = phase === 'gap'
+  const ink = '#20162e'
+  const dark = broken ? '#595458' : banner?.dye.dark ?? darks[s]
+  const mid = broken ? '#918b88' : banner?.dye.base ?? colors[s]
+  const top = broken ? '#d7d1c8' : banner?.dye.light ?? lights[s]
+  const bright = banner?.shared ? playerColor(1).base : top
+  const accent = legend ? materials[legend].a : family === 'industry' ? '#ffb139' : '#fff5cb'
+  const height = [10, 14, 17, 20][age]
+  const bone = family === 'savage',
+    steel = family === 'industry',
+    rune = family === 'arcane'
+  const count = Math.ceil(edge.len / (age ? 11 : 8))
   const along = (d: number) => ({
     x: (edge.a.x - edge.x + edge.dx * edge.len * d) / 2,
     y: ((edge.a.y - edge.y + edge.dy * edge.len * d) * TILT) / 2,
@@ -48,71 +61,159 @@ function bake(edge: Section, age: number, family: Family | null, s: Side, open: 
   const blocks = Array.from({ length: count + 1 }, (_, i) => ({ ...along(i / count), i })).sort(
     (a, b) => a.y - b.y,
   )
+  const tile = (x: number, y: number, w: number, h: number, c: string) => rect(g, c, x, y, w, h)
+  const gem = (x: number, y: number, n: number, c: string) => {
+    for (let i = -n; i <= n; i++) {
+      const a = Math.floor((n - Math.abs(i)) * 0.66)
+      tile(x - a, y + i, 2 * a + 1, 1, c)
+    }
+  }
   for (const { x, y, i } of blocks) {
     const vary = r()
     if (broken) {
-      if (i % 2) rect(g, '#785b3d', x - 2, y, 6, 2)
-      if (vary > 0.33) rect(g, vary > 0.57 ? top : mid, x - 1, y - 1, 4, 2)
-      continue
-    }
-    if (edge.gate && open) {
-      rect(g, '#947142', x - 6, y - 2, 13, 5)
-      rect(g, '#ebc57d', x - 6, y - 1, 13, 3)
+      tile(x - 6, y - 1, 13, 4, '#36253786')
+      for (let j = 0; j < 3; j++) {
+        const a = x + Math.round(r() * 12) - 6,
+          b = y + Math.round(r() * 6) - 4
+        tile(a, b, 5, 3, ink)
+        tile(a + 1, b, 3, 2, j ? mid : dark)
+        tile(a + 1, b, 2, 1, top)
+      }
+      if (i === 1 || i === count - 1) {
+        tile(x - 4, y - 6, 9, 8, ink)
+        tile(x - 3, y - 5, 7, 6, mid)
+        tile(x - 3, y - 6, 4, 2, top)
+      }
       continue
     }
     if (phase === 'scaffold') {
-      rect(g, '#63442c', x - 3, y, 7, 2)
-      if (i % 3 === 1) rect(g, '#935531', x - 1, y - 10, 2, 11)
-      rect(g, '#ecb75a', x - 2, y - 6, 5, 2)
+      tile(x - 4, y, 9, 2, '#63442c')
+      if (i % 3 === 1) tile(x - 1, y - 10, 2, 11, '#935531')
+      tile(x - 2, y - 6, 5, 2, '#ecb75a')
       continue
     }
-    const cut = phase === 'cracked' && vary > 0.42 ? 6 : phase === 'hit' && vary > 0.69 ? 3 : 0
-    const rise = Math.max(4, height - cut)
-    const cap = y - rise
-    rect(g, '#78543166', x - 4, y - 2, 14, 8)
-    rect(g, ink, x - 5, cap - 3, 11, rise + 6)
-    rect(g, dark, x - 4, cap, 9, rise + 1)
-    if (stone) {
-      for (let j = 0; j < rise; j += 4) {
-        rect(g, (i + j) % 3 === 1 ? dark : mid, x - 4, cap + j, 8, 3)
-        rect(g, dark, x - 3 + ((i + j / 4) % 2) * 4, cap + j, 1, 3)
+    if (edge.gate) {
+      tile(x - 7, y - 2, 15, 5, age ? dark : '#947142')
+      tile(x - 7, y - 1, 15, 3, age ? top : '#efce84')
+      if (lift * 2 > (Math.abs(i * 2 - count) / count) * 4) continue
+    }
+    const cut = phase === 'cracked' && vary > 0.35 ? 8 : phase === 'hit' && vary > 0.62 ? 4 : 0
+    const rise = Math.max(4, height - cut),
+      cap = y - rise
+    tile(x - 4, y - 2, 16, 8, '#37263166')
+    tile(x - 6, cap - 2, 13, rise + 5, ink)
+    tile(x - 5, cap - 1, 11, rise + 2, dark)
+    if (age && !bone) {
+      for (let j = 0; j < rise; j += 5) {
+        tile(x - 5, cap + j, 10, 4, mid)
+        if (!steel) tile(x - 4 + ((i + j / 5) % 2) * 4, cap + j, 1, 4, dark)
       }
-      rect(g, mid, x - 5, cap - 2, 10, 4)
-      rect(g, top, x - 4, cap - 2, 8, 2)
-      if (i % 2 && !cut) {
-        rect(g, ink, x - 3, cap - 6, 6, 5)
-        rect(g, mid, x - 2, cap - 5, 4, 4)
-        rect(g, bright, x - 2, cap - 5, 4, 1)
+      tile(x - 6, cap - 2, 12, 4, mid)
+      tile(x - 5, cap - 2, 10, 2, top)
+      if (steel) {
+        tile(x - 5, cap + 3, 11, rise - 3, dark)
+        tile(x - 4, cap + 4, 8, rise - 5, mid)
+        tile(x - 3, cap + 5, 2, 2, top)
+        if (!cut) for (let j = 0; j < 4; j++) tile(x + j - 2, y - 3 - j, 2, 1, bright)
+        tile(x - 6, cap, 12, 1, bright)
+      } else if (rune) {
+        tile(x - 6, cap + 1, 12, 2, bright)
+        tile(x - 5, cap + 4, 10, 2, dark)
+        if (!cut) {
+          gem(x, cap + 9, 5, dark)
+          gem(x, cap + 9, 3, bright)
+        }
+      } else if (i % 2 && !cut) {
+        tile(x - 3, cap - 6, 7, 5, ink)
+        tile(x - 2, cap - 5, 5, 4, mid)
+        tile(x - 2, cap - 5, 5, 2, bright)
       }
     } else {
-      rect(g, vary < 0.4 ? mid : dark, x - 4, cap - 2, 7, rise + 3)
-      rect(g, top, x - 3, cap, 2, rise - 1)
-      rect(g, bright, x - 3, cap - 2, 5, 2)
-      if (age === 0) rect(g, bright, x - 2, cap - 4, 3, 2)
-      if (age === 1 || edge.gate) rect(g, ink, x - 5, cap + 4, 10, 2)
+      tile(x - 4, cap - 1, 8, rise + 2, vary < 0.4 ? mid : dark)
+      tile(x - 3, cap, 2, rise - 1, top)
+      tile(x - 3, cap - 2, 6, 2, bright)
+      gem(x, cap - 2, bone ? 7 : 4, ink)
+      gem(x, cap - 2, bone ? 6 : 3, bright)
+      tile(x - 5, cap + 4, 11, 2, ink)
+      tile(x - 5, cap + 4, 11, 1, mid)
+      if (bone) tile(x - 5, y - 3, 11, 2, ink)
     }
-    if (edge.gate && i % 2 === 0) rect(g, colors[s], x - 2, cap - 2, 4, 3)
+    if (edge.gate) {
+      tile(x - 6, cap + 1, 12, 3, ink)
+      tile(x - 6, cap + 1, 12, 1, bright)
+      if (i % 2 === 0) tile(x - 2, cap + 4, 4, 4, mid)
+    }
     if (cut) {
-      rect(g, ink, x, cap + 1, 2, 4)
-      rect(g, dark, x - 1, cap + 4, 2, 2)
+      tile(x, cap + 1, 2, 4, ink)
+      tile(x - 1, cap + 4, 2, 2, ink)
+      tile(x - 2, cap + 6, 2, 2, dark)
     }
   }
   if (!broken && phase !== 'scaffold') {
-    for (const a of edge.gate ? [0.055, 0.945] : [0]) {
-      const { x, y } = along(a),
-        lift = height + (edge.gate ? 5 : 1)
-      rect(g, ink, x - 6, y - lift - 2, 13, lift + 5)
-      rect(g, mid, x - 5, y - lift, 11, lift + 1)
-      rect(g, dark, x + 2, y - lift, 4, lift + 1)
-      rect(g, ink, x - 7, y - lift - 4, 15, 6)
-      rect(g, top, x - 6, y - lift - 3, 13, 3)
-      rect(g, bright, x - 5, y - lift - 3, 10, 1)
-      rect(g, colors[s], x - 2, y - lift + 1, 4, 6)
+    if (edge.gate) {
+      const c = ally ? '#8fffc1' : '#ff8b55'
+      // The green chevrons indicate the friendly crossing even at rest.
+      if (ally) {
+        for (const side of [-1, 1])
+          for (const sign of [-1, 1]) {
+            const a = portal(edge, side, 37),
+              b = portal(edge, side, 26)
+            for (let i = 0; i < 2; i++)
+              line(
+                g,
+                { x: (a.x - edge.x) / 2, y: ((a.y - edge.y) * TILT) / 2 },
+                {
+                  x: (b.x - edge.x + sign * edge.dx * 12) / 2,
+                  y: ((b.y - edge.y + sign * edge.dy * 12) * TILT) / 2,
+                },
+                i ? 2 : 4,
+                i ? c : ink,
+              )
+          }
+      } else {
+        const y = -height - 5
+        tile(-4, y - 5, 9, 9, ink)
+        tile(-3, y - 4, 7, 7, c)
+        tile(-1, y - 2, 3, 4, ink)
+        tile(-6, y, 13, 8, ink)
+        tile(-5, y + 1, 11, 6, c)
+        tile(-1, y + 2, 3, 4, ink)
+      }
+    }
+    for (const d of edge.gate ? [0.055, 0.945] : [0]) {
+      const { x, y } = along(d),
+        h = height + (edge.gate ? 7 : 2)
+      tile(x - 7, y - h - 2, 15, h + 5, ink)
+      tile(x - 6, y - h, 13, h + 1, mid)
+      tile(x + 3, y - h, 4, h + 1, dark)
+      tile(x - 8, y - h - 4, 17, 6, ink)
+      tile(x - 7, y - h - 3, 15, 3, top)
+      tile(x - 5, y - h - 3, 11, 1, accent)
+      tile(x - 4, y - h + 2, 9, h - 3, dark)
+      tile(x - 3, y - h + 2, 7, h - 5, mid)
+      gem(x, y - h + 6, 3, top)
+      if (rune) {
+        gem(x, y - h - 7, 7, ink)
+        gem(x, y - h - 7, 5, accent)
+      }
+      if (bone) for (const a of [-5, 5]) gem(x + a, y - h - 6, 6, accent)
+      if (steel) {
+        tile(x - 6, y - h - 6, 13, 4, ink)
+        tile(x - 4, y - h - 5, 9, 2, accent)
+      }
       if (edge.gate) {
-        rect(g, ink, x, y - lift - 13, 1, 10)
-        rect(g, colors[s], x + 1, y - lift - 13, 7, 5)
-        rect(g, lights[s], x + 1, y - lift - 13, 7, 1)
-        rect(g, open ? '#7dffc4' : '#ff9854', x - 2, y - lift + 1, 4, 2)
+        if (banner) {
+          tile(x - 1, y - h - 22, 3, 18, ink)
+          tile(x, y - h - 21, 1, 17, '#daab56')
+          tile(x - 1, y - h - 23, 3, 3, '#ffdf87')
+          playerPennant(g, x + 2, y - h - 19, banner.dye.seat, 16, 10, 0, banner.shared, banner.design)
+        } else {
+          tile(x, y - h - 16, 1, 14, ink)
+          tile(x + 1, y - h - 16, 11, 7, ink)
+          tile(x + 1, y - h - 15, 10, 5, colors[s])
+          tile(x + 1, y - h - 15, 8, 1, lights[s])
+        }
+        tile(x - 5, y - h + 1, 11, 3, ally ? '#7dffc4' : '#ff9854')
       }
     }
   }
@@ -121,24 +222,58 @@ function bake(edge: Section, age: number, family: Family | null, s: Side, open: 
   return tex
 }
 
+// One reusable patch on the nearer gatepost. Keeping it off the paving
+// leaves the walkable opening and the open/closed badges unobscured.
+function gatePatch() {
+  const g = canvas(12, 10)
+  for (let i = 0; i < 10; i++) rect(g, '#3d2930', i, 3 - Math.floor(i / 3), 3, 7)
+  for (let i = 0; i < 10; i++) {
+    const y = 4 - Math.floor(i / 3)
+    rect(g, '#e8a357', i + 1, y, 1, 2)
+    rect(g, '#ffda85', i + 1, y + 3, 1, 2)
+  }
+  for (const x of [2, 9]) {
+    const y = x === 2 ? 4 : 2
+    for (const row of [y, y + 3]) rect(g, '#6d4032', x, row, 1, 1)
+  }
+  const tex = Texture.from(g.canvas)
+  tex.source.scaleMode = 'nearest'
+  return tex
+}
+
 export class Ramparts extends Container {
   private art = new Map<string, Texture>()
-  update(v: BasinView | undefined, me: Side, ox: number, oy: number, z: number, w: number, h: number) {
+  private patch?: Texture
+  private slides = new Map<Section, { tick: number; position: number }>()
+  private opening(e: Section, side: Side, f: Frame, reduced: boolean) {
+    const hero = f.heroes[side]
+    const near =
+      (hero.hp > 0 && flatDistance(e, hero) < 87 ** 2) ||
+      f.armies[side].some((u) => u.hp && (!u.kind || !TYPES[u.kind].air) && flatDistance(e, u) < 78 ** 2)
+    const target = near ? 3 : 0
+    const old = this.slides.get(e)
+    const delta = old ? f.tick - old.tick : Infinity
+    if (!old || delta < 0 || delta >= 15 || reduced) {
+      this.slides.set(e, { tick: f.tick, position: target })
+      return target
+    }
+    old.tick = f.tick
+    old.position += clamp(target - old.position, -delta / 4, delta / 3)
+    return Math.round(old.position)
+  }
+  update(
+    v: BasinView | undefined,
+    me: Side,
+    ox: number,
+    oy: number,
+    z: number,
+    w: number,
+    h: number,
+    f?: Frame,
+    reduced = false,
+  ) {
     let count = 0
-    const draw = (p: Structure, e: Section, condition: Condition) => {
-      const x = ox + e.x * z,
-        y = oy + e.y * TILT * z,
-        range = (e.len * 0.5 + 62) * z
-      if (x < -range || x > w + range || y < -range || y > h + range) return
-      const t = v!.teams[p.owner],
-        open = p.owner === me && e.gate
-      const age = p.progress < 1 ? t.era : (p.tier ?? t.era)
-      const key = [p.site, p.owner, e.index, age, age === 3 ? t.primary : '', open, condition].join('/')
-      let tex = this.art.get(key)
-      if (!tex) {
-        tex = bake(e, age, t.primary, p.owner, open, condition)
-        this.art.set(key, tex)
-      }
+    const place = (tex: Texture, x: number, y: number, alpha = 1) => {
       let sprite = this.children[count++] as Sprite | undefined
       if (!sprite) {
         sprite = new Sprite()
@@ -147,23 +282,61 @@ export class Ramparts extends Container {
       }
       sprite.texture = tex
       sprite.visible = true
-      sprite.alpha = condition === 'scaffold' ? 0.83 : 1
+      sprite.alpha = alpha
       sprite.position.set(Math.round(x), Math.round(y))
       sprite.scale.set(z * 2)
     }
-    if (v)
-      for (const p of v.buildings) {
-        if (p.vacant || p.span === undefined) continue
-        const e = edgeOf(p)!
-        const condition = state(p)
-        if (
-          !p.span &&
-          p.progress < 1 &&
-          !v.buildings.some((a) => !a.vacant && a.span && a.site === p.site && a.owner === p.owner)
-        ) {
-          for (const edge of layout(p.site, p.owner)!.edges) draw(p, edge, condition)
-        } else draw(p, e, condition)
+    const draw = (p: Structure, e: Section, condition: Condition, index: number) => {
+      const x = ox + e.x * z,
+        y = oy + e.y * TILT * z,
+        range = (e.len * 0.5 + 62) * z
+      if (x < -range || x > w + range || y < -range || y > h + range) return
+      const t = v!.teams[p.owner],
+        ally = p.owner === me && e.gate
+      const lift =
+        ally && condition !== 'gap' && condition !== 'scaffold'
+          ? f
+            ? this.opening(e, me, f, reduced)
+            : 3
+          : 0
+      const age = t.era
+      const family = t.phase ? t.primary : null
+      const banner = kingdomBanner(v!.journey,postSeat(v!,index))
+      // Storm and frost also have blue glints. Keep those off yellow and red towers.
+      const legend = p.owner === 0 && banner?.dye.seat !== 1 ? t.legend?.id : undefined
+      const key = [p.site, p.owner, e.index, e.b.x-e.a.x, e.b.y-e.a.y, age, family, legend, ally, lift, condition,
+        banner?.dye.seat, banner?.shared].join('/') + (e.gate ? flagKey(banner?.design) : '')
+      let tex = this.art.get(key)
+      if (!tex) {
+        tex = bake(e, age, family, p.owner, ally, lift, condition, legend, banner)
+        this.art.set(key, tex)
       }
+      place(tex, x, y, condition === 'scaffold' ? 0.83 : 1)
+      if (p.scar && e.gate && p.hp === p.max && condition === 'built') {
+        const d = e.len * (e.a.y >= e.b.y ? 0.055 : 0.945)
+        const px = e.a.x + d * e.dx,
+          py = e.a.y + d * e.dy
+        place((this.patch ??= gatePatch()), ox + px * z, oy + (py * TILT - 5) * z)
+      }
+    }
+    // Give gates the last pass. The next span starts on the same post
+    // and would otherwise hide its banner, badge and repair patch.
+    if (v) {
+      for (let pass = 0; pass < 2; pass++) {
+        for (const [index,p] of v.buildings.entries()) {
+          if (p.vacant || p.span === undefined || (p.kind === 'gate') !== (pass === 1)) continue
+          const e = edgeOf(p)!
+          const condition = state(p)
+          if (
+            !p.span &&
+            p.progress < 1 &&
+            !v.buildings.some((a) => !a.vacant && a.span && a.site === p.site && a.owner === p.owner)
+          ) {
+            for (const edge of layout(p.site, p.owner)!.edges) draw(p, edge, condition, index)
+          } else draw(p, e, condition, index)
+        }
+      }
+    }
     for (let i = count; i < this.children.length; i++) this.children[i].visible = false
   }
 }
@@ -222,7 +395,7 @@ export function planInset(el: HTMLCanvasElement, c: Circuit, v: BasinView) {
   g.scale(scale, scale * TILT)
   g.translate(-c.center.x, -c.center.y)
   g.fillStyle = '#32687e'
-  g.fillRect(1603, 0, 114, 1860)
+  g.fillRect(MID.x - BANK, 0, 2 * BANK, FIELD.height)
   roads((pts, r) => {
     for (let j = 1; j < pts.length; j++)
       line(g, { x: pts[j - 1][0], y: pts[j - 1][1] }, { x: pts[j][0], y: pts[j][1] }, r * 1.25, '#997e58')

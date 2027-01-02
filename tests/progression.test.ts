@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { field } from './fixture'
-import { Button, CAMPS, HERO_HP, RETURN_TIME, SIDES, dist2, neutral } from '../src/game/model'
+import { Button, HERO_HP, RETURN_TIME, SIDES, neutral } from '../src/game/model'
 import {
   FAMILIES,
   FINALS,
@@ -9,6 +9,7 @@ import {
   LANDMARKS,
   MILESTONES,
   PATHS,
+  REWARDS,
   TECHNIQUES,
   TYPES,
   WEAPONS,
@@ -18,11 +19,14 @@ import {
   readPlan,
   type Building,
 } from '../src/game/content'
-import { choices, online } from '../src/game/map'
+import { lineageOptions } from '../src/game/lineage'
+import { generation } from '../src/game/doctrine'
+import { activeTechnique, choices, online, structuresAt, worksOrder } from '../src/game/map'
+import { RANKS } from '../src/game/skillRules'
 import { attackShape } from '../src/game/weapons'
 import { cleanInput, pack, unpack } from '../src/game/wire'
 
-test('independent 65s and 90s advances, no farming and no simultaneous global upgrade', () => {
+test('independent advances, no farming and no simultaneous global upgrade', () => {
   const { b, blue, red, tick, game } = field(40, {}, 'merchant')
   b.award(0, 'capture', 1)
   b.award(0, 'capture', 1)
@@ -30,81 +34,142 @@ test('independent 65s and 90s advances, no farming and no simultaneous global up
   b.award(0, 'commanderDown')
   b.award(1, 'defend', 2)
   b.award(1, 'defend', 2)
-  tick(65 * 60 - 1)
+  assert.deepEqual([blue.points, red.points], [35, 10])
+  const lead = blue.points - red.points
+  const openingInterval = 3 * 60
+  tick((MILESTONES[1] - blue.points) * openingInterval - 1)
+  assert.equal(blue.points, MILESTONES[1] - 1)
   assert.equal(blue.era, 0)
   tick()
-  assert.deepEqual([blue.points, red.points], [100, 75])
+  assert.deepEqual([blue.points, red.points], [MILESTONES[1], MILESTONES[1] - lead])
   assert.deepEqual([blue.era, red.era], [1, 0])
   assert.equal(blue.firstBow, 0)
-  tick(25 * 60)
+  tick(lead * openingInterval - 1)
+  assert.equal(red.points, MILESTONES[1] - 1)
+  assert.equal(red.era, 0)
+  tick()
   assert.equal(red.era, 1)
-  assert.equal(red.first - blue.first, 25 * 60)
+  assert.equal(red.first - blue.first, lead * openingInterval)
   assert(blue.firstBow > blue.first && blue.firstBow < red.first)
   assert.equal(game.army.reserves[0], 20)
   assert.equal(game.army.reserves[1], 20)
 })
 
-test('F queues the physical landmark from a village, retains the economic slot and falls back to camp', () => {
-  const { b, blue, hero, input, tick, right, left } = field(100)
-  assert(!choices(b,0).some(p=>p.action==='lodge'))
-  blue.points=100
+test('Global choice resolves even with every worker busy, with no pad or construction order', () => {
+  const { b, blue, hero, input, tick, left } = field(100)
+  assert.deepEqual(lineageOptions(blue), [])
+  input({lineage:'industry'})
+  tick()
+  assert.equal(blue.primary, null)
+  blue.points = MILESTONES[1]
   tick(4)
-  b.creatures=[]
   const village = b.sites[0]
   village.owner = 0
-  const p = choices(b, 0).find((c) => c.target === 0 && c.action === 'lodge')!
-  assert(p)
-  Object.assign(hero, { x: p.x, y: p.y })
-  input({ interact: true, press: Button.attack, dx: 1 })
+  Object.assign(hero, { x: village.x, y: village.y })
+  const before = b.buildings.length
+  for (const u of left) u.stun = 2
+  assert.deepEqual(lineageOptions(blue), FAMILIES)
+  input({lineage:'savage', press: Button.attack, dx: 1})
   tick(2)
-  assert(blue.commitAt>0)
-  assert.equal(blue.primary, null)
-  assert.equal(hero.act, 'light')
-  assert(choices(b, 0).some((c) => c.action === 'barracks' && c.target === 0))
-  tick(96)
+  assert.equal(hero.act,'light')
+  assert.equal(blue.phase,1)
   assert.equal(blue.primary,'savage')
-  for(const u of left) Object.assign(u,CAMPS[0])
-  Object.assign(hero,CAMPS[0])
-  for(const u of right.slice(0,10)) Object.assign(u,{x:village.x,y:village.y})
-  Object.assign(village,{raising:1,progress:0.995})
+  assert.equal(blue.commitAt,0)
+  assert.equal(b.buildings.length,before)
+  // Monsters can contest the village. The free camp slot is always available.
+  assert(choices(b, 0).some(c => c.action === 'barracks' && c.target === -1))
+  assert(!choices(b, 0).some(c => LANDMARKS.some(k => k === c.action)))
+  input({lineage:'arcane'})
+  input({lineage:'horde'})
+  tick()
+  assert.equal(blue.primary,'savage')
+  assert.equal(blue.path,null)
+  village.owner = 1
   blue.points = MILESTONES[2]
+  tick(4)
+  assert.deepEqual(lineageOptions(blue), ['horde', 'monster'])
+  input({lineage:'magic'})
+  tick()
+  assert.equal(blue.path,null)
+  tick(180)
+  assert(left.some(u => generation(u.kind) === 1))
+})
+
+test('a branch reserves a crew in era III and deploys it when a build earns era IV', () => {
+  const { b, blue, left, tick, input } = field(40, {}, 'merchant')
+  // Keep the automatic fort upgrade from earning the last points first.
+  input({ works: worksOrder(b, -1, 'upgradeOff') })
+  blue.points = MILESTONES[3] - REWARDS.build
+  tick(8)
+  input({ lineage: 'industry' })
+  tick(2)
+  input({ lineage: 'modern' })
   tick(12)
-  const lodge = b.buildings.find((q) => q.kind === 'lodge')
-  assert(lodge)
-  assert.equal(lodge.site, -1)
-  assert(dist2(lodge, CAMPS[0]) < 380 ** 2)
-  assert(!choices(b, 0).some((c) => c.action === 'foundry'))
+  assert.equal(blue.era, 2)
+  assert.equal(blue.path, 'modern')
+  assert.deepEqual(lineageOptions(blue), [])
+  assert.equal(blue.major, -1)
+  const crew = left[blue.crew]
+  assert(crew?.hp && !TYPES[crew.kind].major)
+
+  input({ works: worksOrder(b, -1, 'barracks') })
+  tick(2)
+  const [barracks] = structuresAt(b, 0, -1)
+  assert.equal(barracks.kind, 'barracks')
+  assert(barracks.worker >= 0 && barracks.worker !== crew.slot)
+  tick(12 * 60)
+  assert(online(barracks))
+  assert.equal(blue.gain, 'build')
+  assert.equal(blue.points, MILESTONES[3])
+  assert.equal(blue.era, 3)
+  assert.equal(blue.major, crew.slot)
+  assert.equal(crew.kind, 'tank')
+  assert.deepEqual(lineageOptions(blue), ['enchant', 'ferocity'])
 })
 
 for (const path of PATHS) for (const secondary of FAMILIES.filter(k=>k!==family(path))) {
   test(path + ' with ' + secondary + ' trains one major, one limited secondary, and retains technology through a raid', () => {
     const { game, b, blue, left, tick, input } = field(40, {}, 'merchant')
-    blue.points = 280
+    blue.points = MILESTONES[3]
     tick(8)
+    assert.equal(blue.era, 3)
     assert.equal(blue.primary,null)
-    for(const [index,action] of [LANDMARKS[FAMILIES.indexOf(family(path))],FINALS[PATHS.indexOf(path)],TECHNIQUES[FAMILIES.indexOf(secondary)]].entries()) {
-      input({project:{action,target:-1}})
-      for(let i=0;i<40 && blue.phase===index;i++) tick(60)
+    assert.equal(blue.major, -1)
+    const primary = family(path)
+    const borrowed = TECHNIQUES[FAMILIES.indexOf(secondary)]
+    for(const [index,lineage] of ([primary, path, borrowed] as const).entries()) {
+      assert(lineageOptions(blue).includes(lineage))
+      const command = cleanInput({ ...neutral(), lineage })
+      assert(command)
+      input(command)
+      tick(2)
       assert.equal(blue.phase,index+1)
+      if(index < 2) assert(left.some(u => u.hp && generation(u.kind) === index + 1))
       if(index===1) assert(blue.major>=0)
     }
+    assert.deepEqual(lineageOptions(blue),[])
+    assert.equal(activeTechnique(b,0), secondary)
     const structures = b.buildings.filter((v) => v.owner === 0 && online(v))
+    assert(structures.length > 0)
     const count = (keys: readonly string[]) => structures.filter((v) => keys.includes(v.kind)).length
     assert.equal(blue.era, 3)
     assert.equal(blue.phase, 3)
-    assert.equal(count(LANDMARKS), 1)
-    assert.equal(count(FINALS), 1)
-    assert.equal(count(TECHNIQUES), 1)
+    assert.equal(count(LANDMARKS), 0)
+    assert.equal(count(FINALS), 0)
+    assert.equal(count(TECHNIQUES), 0)
     assert(blue.major >= 0)
     const major = left[blue.major]
     assert.equal(major.kind, majorFor(path))
     assert.equal(left.filter((u) => u.hp && TYPES[u.kind].major).length, 1)
-    const final = structures.find((v) => v.kind === FINALS[PATHS.indexOf(path)])!
-    b.land.hit(final, 4000, 1)
+    for (const building of structures) b.land.hit(building, 4000, 1)
     tick(12)
+    assert(structures.every((building) => !online(building)))
     assert.equal(blue.phase, 3)
     assert.equal(blue.era, 3)
-    assert.equal(b.tech[0], 1)
+    assert.equal(b.tech[0], 3)
+    assert.equal(activeTechnique(b,0), secondary)
+    assert.equal(blue.major, major.slot)
+    assert(major.hp > 0)
     assert.equal(major.kind, majorFor(path))
     assert(!choices(b, 0).some((c) => LANDMARKS.some((key) => c.action === key)))
     assert.equal(game.army.reserves[0], 20)
@@ -173,26 +238,36 @@ test('the opponent can deny a recovery, and a salvaged relic only fires on one r
 })
 
 test('combat experience and horn are personal, no experience on a temporary soldier, rematch resets', () => {
-  const { b, game, blue, red, hero, input, tick } = field()
-  b.earn(hero, 8, true)
-  assert.equal(blue.mastery, 1)
+  const { b, game, blue, red, hero, rival, input, tick } = field()
+  input({ held: Button.block })
+  tick()
+  assert.equal(game.hitHero(hero, rival, 10, 0, 'projectile'), 'parry')
+  assert.equal(blue.renown, 3)
+  assert.equal(blue.mastery, 0)
   assert.equal(blue.parries, 1)
+  assert.equal(blue.horn, 21)
   input({ press: Button.horn })
   tick()
   assert.equal(hero.buff, 0)
-  b.earn(hero, 25)
+  assert.equal(blue.horn, 21)
+  b.earn(hero, RANKS[0] - 3)
+  assert.equal(blue.mastery, 1)
+  assert.equal(blue.horn, 100)
+  b.earn(hero, RANKS[2] - RANKS[0])
   input({ press: Button.horn })
   tick()
   assert.equal(hero.buff, 6)
   assert.equal(blue.horn, 0)
   assert.equal(blue.mastery, 3)
   assert.equal(red.mastery, 0)
+  assert.equal(red.horn, 0)
   assert.equal(blue.points, 0)
   hero.hp = 0
   tick(2)
   assert(hero.slot >= 0)
   b.earn(hero, 20)
-  assert.equal(blue.renown, 33)
+  assert.equal(blue.renown, RANKS[2])
+  assert.equal(blue.horn, 0)
   tick(60 * RETURN_TIME)
   assert.equal(hero.slot, -1)
   assert.equal(hero.hp, HERO_HP)

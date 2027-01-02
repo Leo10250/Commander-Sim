@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict'
+import { expand } from '../src/game/dense'
 import test from 'node:test'
 import { field } from './fixture'
-import { Button, CAMPS, MID, dist2, neutral, type Summary } from '../src/game/model'
-import { TYPES, type BasinView } from '../src/game/content'
-import { choices, economicPoint, eventPoints, FROST, isWater } from '../src/game/map'
+import { Button, CAMPS, MID, WAVE_PERIOD, dist2, neutral, type Summary } from '../src/game/model'
+import { MILESTONES, TYPES, isProject, type BasinView } from '../src/game/content'
+import { lineageOptions } from '../src/game/lineage'
+import { choices, economicPoint, eventPoints, FROST, isWater, SAFE_SECONDS, worksOrder } from '../src/game/map'
 import { validBasin } from '../src/game/validate'
 import { cleanInput, pack, unpack } from '../src/game/wire'
 
 test('three assignments and the main order stay independent through a round trip and short 1', () => {
   const { game,b,blue,hero,input,tick,left }=field(100)
   input({order:'hold'});tick(2)
+  const guards=left.filter(u=>u.guard)
+  assert.equal(guards.length,25)
   for(const [i,v] of [b.sites[3],b.sites[0],b.sites[2]].entries()){
     input({dispatch:{x:v.x,y:v.y,slot:i+1}})
     tick(2)
@@ -17,8 +21,13 @@ test('three assignments and the main order stay independent through a round trip
     assert.equal(blue.squads[i]?.state,'march')
   }
   const before=left.map(u=>u.group)
-  assert.deepEqual(blue.squads.map(q=>q?.left),[15,13,11])
+  // Each order takes 15% of the remaining field column (75, 64, 54).
+  const sizes=[11,10,8]
+  assert.deepEqual(blue.squads.map(q=>q?.left),sizes)
+  assert.deepEqual([1,2,3].map(id=>before.filter(group=>group===id).length),sizes)
+  assert(guards.every(u=>u.guard && !u.group))
   input({order:'follow'});tick(2)
+  assert.equal(hero.order,'follow')
   assert.deepEqual(left.map(u=>u.group),before)
   const frame=unpack(pack(game))
   assert.deepEqual(frame.armies[0].map(u=>u.group),before)
@@ -26,6 +35,7 @@ test('three assignments and the main order stay independent through a round trip
   input({order:'follow',recallAll:true});tick(2)
   assert(blue.squads.every(q=>q===null))
   assert(!left.some(u=>u.group))
+  assert(guards.every(u=>u.guard))
   assert.equal(cleanInput({...neutral(),dispatch:{slot:4,x:20,y:30}}),null)
   assert.equal(cleanInput({...neutral(),dispatch:true,order:'charge'}),null)
 })
@@ -153,26 +163,54 @@ test('an additional claim is blocked while the first is unfinished, with no free
 })
 
 test('after a Blood Moon, an escort moves an existing wave to an outpost and spends its one use', () => {
-  const { game, b, left, blue, tick, hero } = field()
+  const { game, b, left, blue, red, tick, hero } = field()
   b.creatures = []
   const site = b.sites[4]
   site.owner = 0
-  b.land.add(0, 0, 'barracks', { x: 845, y: 880 }, true)
-  b.wild.schedule('blood', 0)
-  tick(2)
-  b.wild.damage(b.creatures.find((m) => m.kind === 'zombie')!, 5, 0)
-  b.event!.left = 0.01
-  tick(2)
-  assert(blue.escort)
-  assert(blue.ward > 0)
-  assert.equal(game.army.reserves[0], 20)
+  // Start the replacement wave before the training camp opens eight extra slots.
   left[0].hp = 0
   game.fallen(left[0])
-  tick(1200)
-  assert.equal(game.army.count(hero), 40)
-  assert.equal(game.army.reserves[0], 19)
+  tick(2)
+  const pad = choices(b, 0).find(p => p.target === -1 && p.action === 'training')
+  assert(pad)
+  const training = b.land.add(0, -1, 'training', pad, true)
+  b.wild.schedule('blood', 0)
+  tick(2)
+  const zombie = b.creatures.find(m => m.kind === 'zombie')!
+  b.wild.damage(zombie, 5, 0)
+  b.wild.damage(zombie, 5, 1)
+  for (const m of b.creatures) if (m.kind === 'caller') b.wild.damage(m, 9999, 0)
+  tick(120)
+  assert(blue.ward > 0 && red.ward > 0)
+  assert(blue.escort && !red.escort, 'only the side with a working training camp earns an escort')
+  assert.equal(blue.cap, 48)
+  assert.equal(game.army.count(hero), 39)
+  assert.equal(game.army.reserves[0], 20)
+
+  // Half the first six paid arrivals go forward, including the oldest vacancy.
+  tick(WAVE_PERIOD * 60 - game.tick - 2)
+  assert.equal(blue.supply.sent, 0)
+  assert(blue.escort)
+  tick(2)
+  assert.equal(blue.supply.sent, 6)
+  assert.equal(blue.supply.forward, 3)
+  assert.equal(blue.supply.destination, 4)
+  assert.equal(game.army.count(hero), 45)
+  assert.equal(game.army.reserves[0], 14)
   assert(!blue.escort)
-  assert(dist2(left[0], site) < 140 ** 2)
+  assert(left[0].hp && dist2(left[0], site) < 140 ** 2)
+  assert.equal(left.filter(u => u.hp && dist2(u, site) < 140 ** 2).length, 3)
+
+  // The next wave fills the remaining slots at home without a second escort.
+  const waiting = left.filter(u => !u.hp)
+  assert.equal(waiting.length, 3)
+  tick(WAVE_PERIOD * 60)
+  assert.equal(blue.supply.sent, 3)
+  assert.equal(blue.supply.forward, 0)
+  assert.equal(blue.supply.destination, -1)
+  assert.equal(game.army.count(hero), 48)
+  assert.equal(game.army.reserves[0], 11)
+  assert(waiting.every(u => u.hp && dist2(u, training) < 140 ** 2))
 })
 
 test('an archer possession can aim and fire but grants no commander experience or free soldiers', () => {
@@ -213,8 +251,10 @@ test('unsupported actions, non-numeric flags and invalid UI references are rejec
   corrupt((s) => (s.basin!.teams[0].captain = 600))
   corrupt((s) => (s.basin!.teams[1].gain = 'invalid' as never))
   corrupt((s) => (s.basin!.teams[0].squads[0] = { x: 3, y: 4, mission: 'INVALID', site: -1, left: 2 } as never))
-  const state = summary.basin as BasinView
+  const state = expand(structuredClone(summary)).basin as BasinView
   assert(validBasin(state, 40))
+  corrupt((s) => { (s.basin!.sites[1] as unknown as unknown[]).push(null,null,null,null,null,'extra') })
+  corrupt((s) => { (s.basin!.sites[1] as unknown as unknown[])[6] = 'contested' })
   corrupt((s) => (s.basin!.teams[0].exploits = 'invalid' as never))
   corrupt((s) => (s.basin!.creatures[0].mark = 441))
   const unitType = length + 2 + 8
@@ -226,36 +266,70 @@ test('a detached party restores a forward outpost, then a nearby worker can upgr
   const { b, game, input, tick, left, hero, blue } = field(100)
   b.creatures = []
   const point = b.sites[4]
+  // March the field column into sight of the outpost, leaving sentries at home.
+  const offset = { x: point.x - hero.x - 480, y: point.y - hero.y }
+  for (const u of [hero, ...left.filter(u => u.hp && !u.guard)]) {
+    u.x += offset.x
+    u.y += offset.y
+  }
+  b.survey[0].refresh(b, 0)
+  assert(b.survey[0].live(point))
   input({ dispatch: point })
-  tick(60 * 25)
+  tick(2)
+  assert.equal(blue.squads[0]?.site, 4)
+  assert.equal(blue.squads[0]?.mission, 'capture')
+  tick(60 * 25 - 2)
   assert.equal(point.owner, 0)
+  assert.equal(blue.squads[0]?.mission, 'guard')
   const post = b.buildings.find((p) => p.site === 4 && p.kind === 'bastion')
   assert(post)
   assert(!choices(b, 0).some((p) => p.target === 4 && p.action === 'foundry'))
+  assert.equal(lineageOptions(blue).length, 0)
   input({ order: 'follow', recallAll:true })
   tick(2)
-  blue.points = 175
+  // Leave both upgrades and the later repair to the commander's F orders.
+  input({ works: worksOrder(b, -1, 'pauseWork') })
+  tick(2)
+  assert(blue.maintenance.paused)
+  blue.points = MILESTONES[1]
   tick(6)
-  assert(choices(b, 0).some((p) => p.target === 4 && p.action === 'foundry'))
+  assert.equal(blue.era, 1)
+  assert(lineageOptions(blue).includes('industry'))
+  assert(!choices(b, 0).some((p) => isProject(p.action)))
   // Arrive at the river-facing wall. Use real F inputs and wait for work.
   Object.assign(hero, { x: post.x - 56, y: post.y })
   Object.assign(left[0], { x: post.x - 46, y: post.y })
   input({ interact: true })
   tick(4)
   assert.equal(post.upgrade, 'fort')
+  assert.equal(left[post.worker]?.duty, post)
   tick(60 * 12)
   assert.equal(post.kind, 'fort')
   assert.equal(b.buildings.filter((p) => p.site === 4 && p.kind === 'wall').length, 2)
+  assert(!choices(b, 0).some(p => p.target === b.buildings.indexOf(post) && p.action === 'castle'))
+  blue.points = MILESTONES[2]
+  tick(6)
+  assert.equal(blue.era, 2)
   Object.assign(hero, { x: post.x - 57, y: post.y })
   input({ interact: true })
   tick(4)
   assert.equal(post.upgrade, 'castle')
+  assert.equal(left[post.worker]?.duty, post)
   tick(60 * 20)
   assert.equal(post.kind, 'castle')
   b.land.hit(post, 500, 1)
   Object.assign(hero, { x: post.x - 68, y: post.y })
   input({ interact: true })
-  tick(60 * 20)
+  tick(2)
+  assert.equal(blue.note, 'unsafe')
+  tick(60 * SAFE_SECONDS - 2)
+  assert.equal(post.hp,post.max-500)
+  assert.equal(post.worker,-1)
+  Object.assign(hero, { x: post.x - 68, y: post.y })
+  input({ interact: true })
+  tick(2)
+  assert.equal(left[post.worker]?.duty, post)
+  tick(60 * 20 - 2)
   assert.equal(post.hp, post.max)
   // Forward defenses cannot substitute for either outer post at home.
   b.land.hit(b.buildings[0], 9000, 1)
@@ -265,26 +339,30 @@ test('a detached party restores a forward outpost, then a nearby worker can upgr
   assert.equal(game.outcome, null)
 })
 
-test('the next landmark preview and scaffold agree even when the previous phase used the same column', () => {
+test('a civilization and its branch leave every local preview intact and the scaffold lands where shown', () => {
   const { b, blue, tick, hero, input } = field()
   b.creatures = []
   blue.points = 229
   tick(6)
   b.sites[0].owner = 0
-  const first = choices(b, 0).find((p) => p.action === 'foundry' && p.target === 0)!
-  Object.assign(hero, { x: first.x, y: first.y })
-  input({ interact: true })
-  tick(60 * 19)
+  const options = () => choices(b, 0).filter((p) => p.target === 0)
+  const prior = options()
+  assert(!prior.some(p => isProject(p.action)))
+  input({ lineage: 'industry' })
+  tick()
   assert.equal(blue.phase, 1)
-  const next = choices(b, 0).find((p) => p.action === 'factory' && p.target === 0)!
+  input({ lineage: 'modern' })
+  tick()
+  assert.equal(blue.path, 'modern')
+  assert.deepEqual(options(), prior)
+  const next = prior.find((p) => p.action === 'barracks')
   assert(next)
-  assert(dist2(first, next) > 67 ** 2)
   Object.assign(hero, { x: next.x, y: next.y })
   input({ interact: true })
   tick(102)
-  const factory = b.buildings.find((v) => v.owner === 0 && v.kind === 'factory')
-  assert(factory)
-  assert(dist2(factory, next) < 1)
+  const post = b.buildings.find((v) => v.owner === 0 && v.kind === 'barracks')
+  assert(post)
+  assert(dist2(post, next) < 1)
 })
 
 test('neutral beams disable siege equipment and defenses for a short window without destroying them', () => {
@@ -316,8 +394,6 @@ test('a pending recovery reserves the major slot so automatic training cannot st
   blue.primary='industry'
   blue.path='modern'
   blue.points = 230
-  b.land.add(0, -1, 'foundry', { x: 200, y: 245 }, true)
-  b.land.add(0, -1, 'factory', { x: 340, y: 245 }, true)
   b.land.drop('egg', hero)
   input({ interact: true })
   tick(90)
@@ -416,23 +492,25 @@ test('a defender can contest a tank wreck at a repairable factory or destroy the
   assert(choices(b, 1).some((x) => x.action === 'mend'))
 })
 
-test('each paired slot takes the same road and a crowded formation keeps its mirror symmetry', () => {
+test('each paired slot starts at the same offset from its own camp, then follows local terrain', () => {
   const { b, input, left, right, tick } = field(100)
   b.creatures = []
   for (let n = 0; n < left.length; n++) {
-    assert.equal(left[n].y, right[n].y)
+    assert.equal(left[n].y-CAMPS[0].y, right[n].y-CAMPS[1].y)
+    assert(Math.abs(left[n].x + right[n].x - CAMPS[0].x - CAMPS[1].x) < .01)
     assert.equal(left[n].kind, right[n].kind)
     assert.equal(left[n].speed, right[n].speed)
     assert.equal(left[n].formation.y, right[n].formation.y)
     // Compress ranks to force several simultaneous contacts.
-    left[n].x = 600 + (left[n].x - 600) * 0.63
-    right[n].x = 2 * MID.x - left[n].x
+    left[n].x = CAMPS[0].x + (left[n].x - CAMPS[0].x) * 0.63
+    right[n].x = CAMPS[0].x + CAMPS[1].x - left[n].x
   }
-  for (const s of [0, 1] as const) input({ order: 'charge' }, s)
+  for (const s of [0, 1] as const) input({ order: 'hold' }, s)
   tick(140)
   for (let n = 0; n < left.length; n++) {
-    assert(Math.abs(left[n].x + right[n].x - 2 * MID.x) < 0.01)
-    assert(Math.abs(left[n].y - right[n].y) < 0.01)
+    assert(dist2(left[n], CAMPS[0]) < 500**2)
+    assert(dist2(right[n], CAMPS[1]) < 500**2)
+    assert(!isWater(left[n], false) && !isWater(right[n], false))
   }
 })
 
@@ -483,6 +561,10 @@ test('fixed event warnings identify the actual road, merchant, ice crossing or b
     else if (name === 'freeze') {
       assert(b.freeze)
       assert.deepEqual(points, [{ x: MID.x, y: FROST }])
-    } else assert.equal(points.length, 0)
+    } else {
+      assert.equal(points.length, 2)
+      assert.deepEqual(b.event!.points, points)
+      assert.deepEqual(b.event!.hold, [0, 0])
+    }
   }
 })

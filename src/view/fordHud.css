@@ -1,0 +1,72 @@
+/* Kingsford uses the regular fighter, main orders and field-command surface. */
+#app #hud.kingsford :is(.development,.world-panel,.score-stack,.interactions,.garrison,.pin,#realm-key,#paths-key,.mini>canvas,#front,#open-map,#squad-button) { display:none!important }
+#app #hud.kingsford.campaign .mini { width:auto; grid-template-columns:auto; padding:4px }
+#app #hud.kingsford .mini button.auto { min-width:85px }
+#app #hud.kingsford #command-key {
+  left:var(--gap); transform:none; padding:8px 10px; gap:9px
+}
+#hud.kingsford #command-key::before,#hud.kingsford #command-key::after { display:none }
+#hud.kingsford:not(.directing) #command-roster { left:var(--gap); top:calc(var(--gap) + 63px); transform:none }
+#hud.kingsford #companies { flex-direction:column; align-items:stretch }
+#hud.kingsford #companies button {justify-content:start; max-width:15em}
+#hud.kingsford.directing #command-roster { max-height:calc(100% - 2*var(--gap)) }
+#app #hud.kingsford.directing #field-orders #war-orders button { padding:.47em .65em; --color:#a6dbff }
+#app #hud.kingsford.directing #field-orders #war-orders button.march { --color:#ffdd89 }
+#app #hud.kingsford.directing #field-orders #war-orders button[aria-pressed=true] { background:var(--active); box-shadow:inset 0 0 0 1px var(--active-line) }
+#hud.kingsford #war-orders b:not(:first-child) { margin-top:5px }
+#app #hud.kingsford.campaign .orders { grid-template-columns:repeat(3,minmax(0,1fr)); width:clamp(215px,23vw,335px); gap:4px }
+#app #hud.kingsford.campaign .orders>button[data-order] {
+  display:flex; flex-direction:column; grid-column:auto; justify-content:center; align-items:center; gap:4px;
+  padding:6px 2px; min-width:0; font-size:clamp(12px,1.05vw,17px); background:var(--tile); border:1px solid transparent; color:#def1ff
+}
+#app #hud.kingsford.campaign .orders>button[data-order][aria-pressed=true] { color:var(--active-ink); border-color:var(--active-line); background:var(--active) }
+#app #hud.kingsford .orders>button[data-order] kbd { display:inline-flex; position:static; margin:0; width:1.5em; height:1.5em; font-size:.9em }
+#app #hud.kingsford.campaign .orders>button[data-order] kbd {background:#0a1931;border:1px solid #6b839b;color:#ecf6ff}
+#app #hud.kingsford.campaign .orders>button[data-order][aria-pressed=true] kbd {background:var(--active-ink);border-color:transparent;color:#14243d}
+#app #hud.kingsford.campaign .orders>button[data-order] :is(.ico,small),#app #hud.kingsford .orders .order-status {display:none}
+#hud.kingsford .ford-status {
+  --azure:#7ddfff; --ember:#ff9282; --shine:#ffdf8a;
+  display:grid; grid-template-columns:1fr 27% 1fr; position:absolute; z-index:2; left:50%; transform:translateX(-50%);
+  width:clamp(550px,53vw,845px); top:var(--gap); text-align:center; line-height:1.12; font-variant-numeric:tabular-nums;
+  color:#fff5d9; font-size:clamp(14px,1.14vw,19px); font-weight:650; pointer-events:none
+}
+.ford-status>.ford-army,.ford-status>.ford-center {
+  padding:7px 12px; background:var(--hud-bg)
+}
+.ford-status .ford-army { --side:var(--azure); align-self:start; text-align:left }
+.ford-status .ford-army+div+.ford-army { --side:var(--ember); background:#2c2033f2; border-color:#dc87894a; text-align:right }
+.ford-army>div:first-child { display:flex; align-items:center; gap:6px; color:var(--side) }
+.ford-army .ico { width:1.3em; height:1.3em }
+.ford-army b { font-size:1.45em; font-weight:900; color:white }
+.ford-army strong { margin-left:auto; font-weight:900 }
+.ford-army+div+.ford-army>div {flex-direction:row-reverse}
+.ford-army+div+.ford-army strong { margin-left:0; margin-right:auto }
+.ford-army small { font-weight:700; font-size:.91em; color:#e2effc }
+.ford-army .ford-meter { margin:5px 0 6px; background:#08142a; box-shadow:0 0 0 1px #ffffff40 }
+.ford-meter i { display:block; height:7px; background:var(--side); box-shadow:inset 0 2px #ffffff6b; transform-origin:left }
+.ford-army:first-child .ford-meter i {transform-origin:right}
+.ford-status .ford-center { position:relative; z-index:1; padding:7px; border:2px solid #eac070; background:linear-gradient(#23374a,#0b192e) }
+.ford-center header,.ford-center>div { display:flex; align-items:center; justify-content:space-evenly; gap:3px; color:#caddf1; font-size:.91em }
+.ford-center time { color:#fff6d3 }
+.ford-center b { display:block; padding:4px 0; font-size:1.1em; font-weight:900; color:var(--shine) }
+.ford-center em { min-width:2em; font-style:normal; font-size:1.24em; color:var(--azure) }
+.ford-center em:last-child,.ford-status[data-control="1"] .ford-center b { color:var(--ember) }
+.ford-status[data-control="0"] .ford-center b { color:var(--azure) }
+.ford-status aside { grid-column:1/-1; justify-self:center; padding:6px 15px; color:var(--shine); background:#08142ef0; white-space:pre; box-shadow:0 2px 0 #05142a55 }
+.ford-status aside:empty { display:none }
+@media(max-width:1060px),(max-height:670px) {
+  #app #hud.kingsford #command-key {min-height:38px; font-size:14px; padding:4px; gap:5px}
+  #app #hud.kingsford :is(#command-key,#companies) small {display:none}
+  #app #hud.kingsford:not(.directing) #command-roster {top:calc(var(--gap) + 48px)}
+  #hud.kingsford .ford-status { font-size:13px; width:min(58vw,565px) }
+  .ford-status>.ford-army,.ford-status>.ford-center { padding:4px 6px }
+  .ford-status .ford-center b {font-size:1em}
+  #app #hud.kingsford.directing #field-orders #command-roster button {padding:.35em .5em}
+  #app #hud.kingsford.directing .command-strip {left:60%;width:76%}
+}
+@media(max-width:870px){
+  #app #hud.kingsford #command-key span,.ford-army .ico {display:none}
+  #hud.kingsford .ford-status {width:69vw;font-size:12px}
+  #app #hud.kingsford .orders {width:175px}
+  #app #hud.kingsford .fighter {left:55%}
+}

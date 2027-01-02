@@ -1,0 +1,277 @@
+#armory[hidden], #kit-key[hidden], #kit-notice[hidden],
+#hud[data-planning] :is(#kit-key,#kit-notice) {display:none!important}
+#kit-key,#kit-notice {
+  position:absolute;right:var(--gap);top:calc(var(--gap) + 98px);
+  color:var(--warm);font:600 15px/1.3 var(--ui);background:var(--hud-bg);
+  box-shadow:var(--hud-shadow);border:1px solid var(--hairline);border-radius:var(--button-radius);z-index:3
+}
+.roaming #kit-key {top:calc(var(--gap) + 46px)}
+/* Leave the world event card unobstructed, including its warning line. */
+#app #hud.adventuring:not(.roaming) #kit-key {
+  top:calc(var(--gap) + 46px);right:calc(var(--gap) + 142px);gap:6px;padding-block:2px;min-height:35px;font-size:14px
+}
+#app #hud.adventuring:not(.roaming) #kit-key i {width:28px}
+#app #hud.adventuring.roaming:has(#kit-key:not([hidden])) .world-panel .world-time {margin-bottom:50px}
+#kit-key {gap:9px;padding:5px 9px;font-size:16px}
+#kit-key kbd {border:0;border-radius:var(--key-radius);color:var(--warm);background:#ffce7520;box-shadow:none}
+#kit-key:hover {background:var(--hover-tile)}
+#kit-notice {
+  top:calc(var(--gap) + 150px);width:min(306px,30vw);padding:12px 15px;
+  pointer-events:none;border-radius:var(--tile-radius)
+}
+.roaming #kit-notice {top:calc(var(--gap) + 98px)}
+#kit-notice>div {display:flex;gap:10px;align-items:center;margin-top:9px}
+#kit-notice strong {color:var(--active-ink);font-size:14px}
+#kit-notice b {font-size:17px}
+#kit-notice small {font-size:14px;display:block;margin-top:3px;color:var(--soft);font-weight:500;line-height:1.38}
+#armory {
+  display:grid;position:absolute;inset:0;place-items:center;z-index:40;pointer-events:auto;
+  color:#f1f6ff;background:#040d1da6;font:500 clamp(15px,1.24vw,17px)/1.34 var(--ui);
+  text-shadow:none;--kit-back:#0c1728
+}
+#armory article {
+  width:min(960px,96vw);height:min(700px,94dvh);display:grid;min-width:0;min-height:0;
+  grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);
+  padding:0 clamp(16px,1.65vw,24px);overflow:hidden
+}
+#armory :is(header,footer,h3) {
+  display:flex;align-items:center;gap:14px;padding:14px 0;margin:0
+}
+#armory :is(b,strong,h3) {font-weight:650;letter-spacing:0;text-shadow:none}
+#armory header {border-bottom:1px solid var(--hairline)}
+#armory header strong {font-size:1.55em;font-weight:700}
+#armory header span {font-size:.9em;color:var(--active-ink)}
+#armory header button {margin-left:auto;gap:9px;padding:9px 14px;flex:none}
+#armory footer {font-size:.9em;color:var(--soft);justify-content:center;text-align:center}
+.kit-layout {
+  display:grid;grid-template-columns:31% minmax(0,1fr);gap:18px;min-height:0;
+  min-width:0;padding-top:16px
+}
+.kit-layout aside {display:grid;grid-template-rows:minmax(0,1fr) auto;gap:12px;min-height:0;min-width:0}
+.kit-land {position:relative;isolation:isolate;overflow:hidden;border-radius:var(--tile-radius)}
+.kit-land canvas {object-fit:cover;object-position:center bottom;position:absolute;inset:0;width:100%;height:100%}
+.kit-figure {position:absolute;inset:0}
+.kit-figure img:first-child {position:absolute;left:50%;bottom:15%;transform:translateX(-50%);height:63%;max-width:75%;object-fit:contain;object-position:bottom}
+.kit-figure img+img {position:absolute;left:1%;top:5%;height:32%}
+.kit-tabs,.kit-inventory {display:flex;flex-direction:column;gap:9px}
+.kit-inventory,.kit-layout aside {
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#586c86 transparent
+}
+.kit-inventory {
+  min-width:0;min-height:0;background:var(--kit-back);padding:0 12px 12px;
+  border-radius:var(--tile-radius);scroll-padding-block:64px 10px
+}
+#armory h3 {position:sticky;top:0;background:var(--kit-back);z-index:1;font-size:1.18em;padding-bottom:6px}
+#armory h3 small {margin-left:auto;color:var(--soft)}
+#armory button {gap:11px;color:#f1f6ff;font-weight:600;line-height:1.32}
+#armory .kit-layout button {justify-content:flex-start;text-align:left;padding:10px 12px;flex:none;white-space:normal}
+#armory .kit-layout button[aria-pressed=true] {
+  border-color:var(--active-line);background:var(--active);color:var(--active-ink)
+}
+#armory .kit-layout button[aria-pressed=true] kbd {color:var(--active-ink)}
+#armory .kit-inventory .kit-stats {display:block;color:var(--warm);font-variant-numeric:tabular-nums;margin:.2em 0}
+#armory .kit-inventory>button>span {flex:1;min-width:0;overflow-wrap:anywhere}
+#armory .kit-layout .kit-comparison {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,11em),1fr));
+  gap:3px 14px;margin-top:4px;color:#caddf0
+}
+#armory .kit-layout .kit-comparison>span {display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 5px}
+#armory .kit-comparison strong {font-size:1.08em;white-space:nowrap;color:#fff4dc}
+#armory .kit-comparison .better {color:#82f1cb}
+#armory .kit-comparison .worse {color:#ffaea2}
+#armory .kit-inventory:is([data-slot=weapon],[data-slot=armor]) h3 {flex-wrap:wrap;gap:4px 10px}
+#armory :is(kbd,em) {margin-left:auto;flex:none}
+#armory em {
+  display:inline-flex;align-items:center;justify-content:center;align-self:center;
+  max-width:25%;border-radius:var(--button-radius);padding:.45em .7em;
+  font-size:.88em;font-style:normal;color:#1d2634;background:var(--warm);
+  text-align:center;font-weight:650;overflow-wrap:anywhere
+}
+#armory button:disabled em {background:var(--tile);color:var(--soft)}
+#armory button[aria-pressed=true] em {background:transparent;color:var(--active-ink);padding-inline:0}
+#armory button[aria-pressed=true] em::before {content:'✓';margin-right:.28em}
+#armory .kit-layout span {display:grid;gap:4px}
+#armory small {font-size:.88em;color:var(--soft);line-height:1.4;font-weight:500}
+#armory .kit-tabs span {min-width:0;gap:2px;overflow-wrap:anywhere}
+#armory .kit-tabs [aria-pressed=true] small {color:var(--active-ink)}
+#armory img,#armory canvas,#kit-key img,#kit-notice img,.skill-art img {image-rendering:pixelated}
+.skill-art img {position:absolute;width:100%;height:100%;object-fit:contain;transform:scale(1.2)}
+@media (prefers-reduced-motion:no-preference) {
+  .kit-figure img+img {animation:kit-hover 2s ease-in-out infinite alternate}
+  @keyframes kit-hover {to {translate:0 8px}}
+}
+:is(#armory,#kit-key,#kit-notice) i {
+  display:grid;place-items:center;flex:none;width:50px;aspect-ratio:1;line-height:1;font-style:normal;
+  background:color-mix(in srgb,var(--tone,#7689a4) 18%,#0a1729);
+  border-radius:var(--button-radius);color:var(--soft)
+}
+:is(#armory,#kit-key,#kit-notice) i img {width:100%}
+#kit-key i {width:32px}
+#kit-notice i {width:43px}
+@media (max-width:830px),(max-height:560px) {
+  #armory article {padding:0 11px}
+  #armory header,#armory footer,#armory h3 {padding:6px 0}
+  .kit-layout {gap:8px;padding-top:8px}
+  #armory .kit-layout button {padding:7px;gap:6px}
+  #armory .kit-inventory {gap:7px;scroll-padding-top:50px}
+  #armory .kit-tabs {gap:6px}
+  #armory {font-size:15px}
+  #armory small {font-size:13px}
+  #armory i {width:34px}
+  #kit-notice {width:min(300px,40vw);padding:6px}
+  #kit-notice i {width:30px}
+  #kit-notice small {font-size:12px}
+}
+@media (max-width:660px) {
+  #armory .kit-layout kbd,#armory footer,#kit-notice i {display:none}
+  #armory article {padding-bottom:10px}
+  #armory header {gap:8px}
+  #armory header button {padding-inline:10px;min-height:40px}
+  #armory header strong {font-size:1.2em}
+  #armory .kit-tabs i {width:28px}
+  #armory .kit-tabs {font-size:13px}
+  #armory .kit-inventory {padding-inline:7px}
+  #armory .kit-inventory>button {
+    display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:start;
+    gap:6px;position:relative
+  }
+  #armory .kit-inventory>button>span {display:contents}
+  #armory .kit-inventory>button>span>b {align-self:center}
+  #armory .kit-inventory>button>span>small {grid-column:1/-1}
+  #armory .kit-inventory em {grid-column:3;grid-row:1;max-width:8em;padding:.36em .58em}
+  #armory .kit-layout .kit-comparison {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+  #armory .kit-layout .kit-comparison>span {flex-direction:column;gap:1px}
+  #armory h3 {font-size:1.05em;flex-wrap:wrap}
+  #armory .kit-figure img:first-child {max-width:95%}
+}
+/* On a phone keep all four categories above the scrolling inventory.
+   The live portrait gets a narrow crop of the same sunset. */
+@media (max-width:660px) and (min-height:520px), (max-height:455px) {
+  #armory .kit-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  #armory .kit-tabs button {padding:6px;min-height:48px;font-size:13px}
+  #armory .kit-tabs button:nth-child(3):last-child {grid-column:1/-1}
+  #armory .kit-tabs i {width:24px}
+  #armory .kit-tabs small {font-size:12px}
+}
+@media (max-width:660px) and (min-height:520px) {
+  #armory .kit-layout {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  #armory .kit-layout aside {grid-template-columns:minmax(60px,23%) minmax(0,1fr);grid-template-rows:auto;gap:7px;max-height:30dvh}
+}
+@media (max-height:455px) {
+  #armory .kit-tabs :is(i,kbd) {display:none}
+  #armory .kit-layout aside {gap:6px}
+}
+@media (max-width:720px) and (max-height:455px) {
+  #armory .kit-layout {grid-template-columns:34% minmax(0,1fr)}
+}
+@media (max-width:379px) {
+  #armory .kit-tabs button i {display:none}
+  #armory header kbd {display:none}
+}
+#armory .kit-inventory>button:disabled {background:var(--sheet);opacity:1;filter:none;color:var(--soft);cursor:default}
+#armory .kit-inventory>button:disabled i {opacity:.65}
+#armory .kit-past {color:var(--active-ink)}
+
+#hud .fighter .hero-badge {position:relative}
+#hud .fighter[data-adventurer] .hero-badge i,
+#app #hud .hero-badge button[hidden],#armory footer[hidden] {display:none!important}
+#app #hud .hero-badge .talent-key {
+  position:absolute;inset:-7px -4px -2px -2px;display:flex;align-items:flex-start;justify-content:flex-end;
+  z-index:1;background:transparent;box-shadow:none;padding:0;border:0;pointer-events:auto;
+  color:#2e210e;font-size:11px;line-height:14px;font-weight:700;cursor:pointer;
+  text-shadow:none;padding-right:3px
+}
+#app #hud .hero-badge .talent-key:not(:empty)::before {
+  content:'';position:absolute;top:0;right:0;z-index:-1;width:22px;height:14px;
+  background:var(--warm);border-radius:var(--key-radius)
+}
+#app #hud .hero-badge .talent-key:is(:hover,:focus-visible) {outline:2px solid #ffe89d}
+#armory.talent-tree article {padding-bottom:14px}
+#armory.talent-tree h3 {padding-bottom:4px}
+#armory .tree-stats {font-size:.94em;color:var(--soft);font-variant-numeric:tabular-nums}
+#armory .tree-hint {font-size:.91em;color:#d3dfef;line-height:1.35}
+#armory .tree-hint b {color:var(--warm)}
+#armory .tree-paths {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;flex:1}
+#armory .tree-paths section {display:grid;grid-template-rows:auto repeat(4,minmax(74px,1fr));gap:9px;min-width:0}
+#armory .tree-paths strong {text-align:center;color:var(--path);font-size:15px;padding-top:4px}
+#armory .tree-paths button {
+  position:relative;flex-direction:column;align-items:center;justify-content:center;
+  padding:5px;gap:4px;text-align:center;font-size:16px;line-height:1.25;white-space:normal;
+  background:var(--tile);color:#eef6ff;opacity:1;border:1px solid transparent;border-radius:var(--button-radius)
+}
+#armory .tree-paths small {font-size:13px;color:inherit;font-weight:500;white-space:pre-line}
+#armory .tree-paths button::before {
+  content:'';height:10px;position:absolute;bottom:100%;width:2px;background:var(--path);opacity:.42
+}
+#armory .tree-paths button.learnable {
+  border-color:var(--path);background:color-mix(in srgb,var(--path) 13%,var(--tile));color:var(--path);cursor:pointer
+}
+#armory .tree-paths button.learnable:is(:hover,:focus-visible) {outline:2px solid var(--path);background:#324965}
+#armory .tree-paths button.learned {color:var(--path);background:var(--tile);filter:none}
+#armory .tree-paths button.locked {color:#a6b6cd;background:#142339;filter:none}
+#armory .kit-tabs button[data-kit=talents] i {color:#ffda85;font-weight:900}
+@media(max-width:780px) {
+  #armory .tree-paths {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #armory.talent-tree h3 {font-size:16px;gap:5px;flex-wrap:wrap}
+  #armory .tree-paths button {font-size:14px}
+  #armory .tree-paths strong,#armory .tree-paths small {font-size:12px}
+}
+@media(max-width:520px) {
+  #armory .tree-paths {gap:7px}
+  #armory .tree-paths button {padding-inline:4px;overflow-wrap:anywhere}
+  #armory header button {font-size:13px}
+}
+
+/* One actionable step per path while the player is on the field. */
+#armory.quick-skills {background:#050f1d8c;font-family:var(--ui);color:#ebf2fb}
+#armory.quick-skills article {
+  width:min(642px,100%);height:auto;padding:16px;gap:12px;overflow:auto;
+  overscroll-behavior:contain
+}
+#armory.quick-skills header {padding:0;border:0;gap:10px}
+#armory.quick-skills header strong {color:inherit;font-size:22px}
+#armory.quick-skills header span {color:#8edac9;font-size:13px}
+#armory.quick-skills button {
+  color:#e2edfb;border:1px solid transparent;border-radius:var(--button-radius);background:var(--tile);
+  font:600 14px/1.25 var(--ui);gap:6px;padding:9px 12px;min-height:40px
+}
+#armory.quick-skills button:enabled:is(:focus-visible,:hover) {
+  background:#263f50;border-color:var(--path,#88dcc9)
+}
+#armory.quick-skills kbd {border:0;background:var(--kit-back);border-radius:var(--key-radius);box-shadow:none}
+#armory .skill-choices {display:grid;gap:14px;min-width:0}
+#armory .pick-status {display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;font-size:14px;color:#bbcadb;font-weight:500}
+#armory .pick-status b {color:var(--warm);font-size:16px}
+#armory .pick-paths {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#armory .pick-paths button {
+  display:grid;justify-items:start;align-content:start;grid-template-rows:auto auto 1fr;
+  text-align:left;padding:13px 10px;gap:8px;white-space:normal
+}
+#armory .pick-paths button:disabled {opacity:.6}
+#armory .pick-paths span {display:flex;align-items:center;gap:7px;color:var(--path);font-weight:600}
+#armory .pick-paths .sigil {width:24px;height:24px}
+#armory .pick-paths b {font-size:18px}
+#armory .pick-paths small {white-space:pre-line;font-size:13px;font-weight:500;line-height:1.35;color:#cddef1}
+#armory .skill-choices .view-tree {justify-self:end;background:var(--active);color:var(--active-ink)}
+@media(max-width:610px) {
+  #armory.quick-skills article {padding:12px}
+  #armory.quick-skills header strong {font-size:18px}
+  #armory.quick-skills header {gap:6px}
+  #armory.quick-skills button {min-height:44px;padding:8px}
+  #armory .pick-paths {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #armory .skill-choices .view-tree {justify-self:stretch}
+}
+@media(pointer:coarse) {
+  #armory.quick-skills kbd {display:none}
+}
+@media(max-height:450px) {
+  #armory.quick-skills article {gap:5px;padding:8px 12px}
+  #armory.quick-skills header strong {font-size:17px}
+  #armory .skill-choices {gap:6px}
+  #armory .pick-paths {grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  #armory .pick-paths button {padding:7px 6px;gap:4px}
+  #armory .pick-paths .sigil {width:18px;height:18px}
+  #armory .pick-paths b {font-size:15px}
+  #armory .pick-paths small {font-size:12px}
+  #armory .skill-choices .view-tree {justify-self:end}
+}

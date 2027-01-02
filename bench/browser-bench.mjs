@@ -8,20 +8,29 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { metricsPlugin, metricsSource } from './render-probe.mjs'
+import { measureViews } from './overview-bench.mjs'
+
+const views = Number(process.env.BENCH_VIEWS || 0)
+assert([0, 1, 2, 3].includes(views))
 
 const [target = 'baseline', ...sizes] = process.argv.slice(2)
 assert.ok(/^[a-z0-9-]+$/.test(target))
 const here = fileURLToPath(new URL('../.local/v1/', import.meta.url))
-const root = target.startsWith('baseline') ? resolve(here, 'baseline') : resolve(here, '../..')
+const root = process.env.BENCH_ROOT
+  ? resolve(process.env.BENCH_ROOT)
+  : target.startsWith('baseline')
+    ? resolve(here, 'baseline')
+    : resolve(here, '../..')
 const output = resolve(here, 'web-' + target)
-const battles = sizes.length ? sizes.map(Number) : [100, 250]
-assert.ok(battles.every((s) => [40, 100, 250].includes(s)))
+const battles = sizes.length ? sizes.map(s => s === 'growth' ? s : Number(s)) : [100, 250]
+assert.ok(battles.every((s) => [40, 100, 250, 'growth'].includes(s)))
 const host = '127.0.0.1',
   url = 'http://' + host + ':4320/',
   seed = 127
 const viewport = { width: 1280, height: 800 }
 const args = ['--enable-unsafe-swiftshader']
-const players = ['en-US', 'zh-CN']
+const players = process.env.BENCH_SWAP ? ['zh-CN', 'en-US'] : ['en-US', 'zh-CN']
 let signaling, website
 const rounded = (n) => Math.round(n * 100) / 100
 const stats = (values) => {
@@ -44,6 +53,17 @@ const stages = (p, value) => p.locator('#app[data-stage="' + value + '"]').waitF
 // Capture only timing and the visible state of HUD controls. Keep room/session RNG intact.
 function install({ seed, isHost }) {
   const probe = (window.bench = { seeded: false, samples: [], phase: null })
+  const send = RTCDataChannel.prototype.send
+  RTCDataChannel.prototype.send = function (payload) {
+    const phase = probe.phase
+    if (phase) {
+      phase.buffer.push(this.bufferedAmount)
+      phase.bytes.push(
+        typeof payload === 'string' ? new TextEncoder().encode(payload).byteLength : payload.byteLength,
+      )
+    }
+    return send.call(this, payload)
+  }
   if (isHost) {
     const post = Worker.prototype.postMessage
     Worker.prototype.postMessage = function (message, ...rest) {
@@ -55,7 +75,14 @@ function install({ seed, isHost }) {
     }
   }
   probe.begin = (name) => {
-    const phase = (probe.phase = { name, frames: [], keys: [], start: performance.now() })
+    const phase = (probe.phase = {
+      name,
+      frames: [],
+      buffer: [],
+      bytes: [],
+      keys: [],
+      start: performance.now(),
+    })
     probe.samples.push(phase)
     const tick = (time) => {
       if (probe.phase !== phase) return
@@ -69,12 +96,26 @@ function install({ seed, isHost }) {
     probe.phase = null
   }
   window.addEventListener(
+    'keyup',
+    (event) => {
+      const k = probe.phase?.keys.at(-1)
+      if (k && k.key === event.code) k.released = event.timeStamp
+    },
+    true,
+  )
+  window.addEventListener(
     'keydown',
     (event) => {
       if (!probe.phase || event.code !== 'Digit4' || event.repeat) return
       const pin = document.querySelector('[data-act=pin]')
       const old = pin?.getAttribute('aria-pressed')
-      const sample = { key: event.code, start: event.timeStamp, dispatch: performance.now(), old }
+      const sample = {
+        origin: performance.timeOrigin,
+        key: event.code,
+        start: event.timeStamp,
+        dispatch: performance.now(),
+        old,
+      }
       probe.phase.keys.push(sample)
       if (!pin) return
       const observer = new MutationObserver(() => {
@@ -102,6 +143,14 @@ function summarize(phases) {
   const perFrame = (key) =>
     rounded((1000 * phases.reduce((s, p) => s + p.after[key] - p.before[key], 0)) / frames.length)
   return {
+    networkKbps: rounded(
+      (8 * phases.flatMap((p) => p.bytes).reduce((s, n) => s + n, 0)) /
+        phases.reduce((s, p) => s + p.end - p.start, 0),
+    ),
+    sends: stats(phases.flatMap((p) => p.bytes)),
+    queuedBytes: stats(phases.flatMap((p) => p.buffer)),
+    heapMiB: phases.map((p) => [p.before, p.after].map((x) => rounded(x.JSHeapUsedSize / 2 ** 20))),
+    documents: phases.map((p) => [p.after.Documents, p.after.Nodes, p.after.JSEventListeners]),
     fps: rounded((1000 * frames.length) / frames.reduce((a, b) => a + b, 0)),
     frameMs: stats(frames),
     framesOver25ms: frames.filter((x) => x > 25).length,
@@ -110,6 +159,10 @@ function summarize(phases) {
     scriptMsPerFrame: perFrame('ScriptDuration'),
     inputs: keys.length,
     missed: keys.length - accepted.length,
+    toWorkerMs: stats(keys.filter((k) => k.worker !== undefined).map((k) => k.worker - k.start)),
+    releaseToNextFrameMs: stats(
+      accepted.filter((k) => k.released !== undefined).map((k) => k.nextFrame - k.released),
+    ),
     queueMs: stats(accepted.map((k) => k.dispatch - k.start)),
     inputToDomMs: stats(accepted.map((k) => k.dom - k.start)),
     inputToNextFrameMs: stats(accepted.map((k) => k.nextFrame - k.start)),
@@ -124,15 +177,26 @@ async function battle(size) {
     profiles = [],
     deltas = []
   const prefix = resolve(output, String(size))
+  const received = [[], []]
   const both = (fn) => Promise.all(pages.map(fn))
-  const shot = (name) => both((p, i) => p.screenshot({ path: prefix + '-' + players[i] + '-' + name + '.png' }))
+  const shot = (name) =>
+    both((p, i) => p.screenshot({ path: prefix + '-' + players[i] + '-' + name + '.png' }))
   const counters = () =>
     Promise.all(
       profiles.map(async (profiler) => {
         const { metrics } = await profiler.send('Performance.getMetrics')
         return Object.fromEntries(
           metrics
-            .filter((m) => ['ScriptDuration', 'TaskDuration'].includes(m.name))
+            .filter((m) =>
+              [
+                'ScriptDuration',
+                'TaskDuration',
+                'JSHeapUsedSize',
+                'Documents',
+                'Nodes',
+                'JSEventListeners',
+              ].includes(m.name),
+            )
             .map((m) => [m.name, m.value]),
         )
       }),
@@ -180,7 +244,13 @@ async function battle(size) {
       pages.push(p)
       profiles.push(await p.context().newCDPSession(p))
       await profiles[i].send('Performance.enable')
+      if (!i)
+        p.on('console', (message) => {
+          const m = /^PIN (0|1) ([\d.]+)$/.exec(message.text())
+          if (m) received[Number(m[1])].push(Number(m[2]))
+        })
       p.on('pageerror', (err) => errors.push([locale, err.message]))
+      if (views) await p.addInitScript({ content: metricsSource })
       await p.addInitScript(install, { seed, isHost: !i })
       await p.goto(url)
       await stages(p, 'home')
@@ -202,6 +272,13 @@ async function battle(size) {
     await shot('lobby')
     await click(h, 'start')
     await both((p) => stages(p, 'game'))
+    if (views) {
+      const results = await measureViews({ views, both, counters, shot, record, summarize })
+      await writeFile(prefix + '-views.json', JSON.stringify({ target, size, seed, viewport,
+        browser: browsers[0].version(), players, results, events, errors }, null, 2))
+      assert.deepEqual(errors, [])
+      return
+    }
     await both(async (p, i) => {
       await p.keyboard.press('3')
       await p.keyboard.down('Shift')
@@ -209,6 +286,7 @@ async function battle(size) {
     })
     await both((p) => p.waitForFunction(() => /^19:/.test(document.querySelector('.timer')?.textContent)))
     assert.equal(await h.evaluate(() => window.bench.seeded), true)
+    if (size === 'growth') for (const p of pages) assert.equal(await p.locator('.team .supply.growth').count(),2)
     const data = await both((p) =>
       p.evaluate(() => {
         const gl = document.querySelector('#field canvas').getContext('webgl2')
@@ -236,6 +314,10 @@ async function battle(size) {
     const samples = await both((p) => p.evaluate(() => window.bench.samples))
     samples.forEach((phases, i) =>
       phases.forEach((row, j) => {
+        for (const k of row.keys) {
+          const time = received[i].find((t) => t >= k.origin + k.start - 1 && t < k.origin + k.start + 450)
+          if (time) k.worker = time - k.origin
+        }
         row.before = deltas[j].before[i]
         row.after = deltas[j].after[i]
       }),
@@ -291,12 +373,34 @@ async function battle(size) {
 }
 try {
   process.env.VITE_SIGNAL_URL = 'http://' + host + ':4321/'
-  await mkdir(output, { recursive: true })
+  await mkdir(here, { recursive: true })
+  await mkdir(output)
   const options = {
     root,
     configFile: false,
+    plugins: views ? [metricsPlugin] : [],
     base: './',
-    worker: { format: 'es' },
+    // Timestamp actual Worker delivery in the benchmark build only. No new
+    // messages on the gameplay channel, no timing hooks in player builds.
+    worker: {
+      format: 'es',
+      plugins: () => [
+        {
+          name: 'worker-input-probe',
+          enforce: 'pre',
+          transform(code, id) {
+            if (!id.replaceAll('\\', '/').endsWith('/game/runner.ts')) return
+            const gate = "case 'input': {"
+            assert(code.includes(gate), 'Worker dispatch changed')
+            return code.replace(
+              gate,
+              gate +
+                ' if(msg.cmd?.pin&&!msg.retry) console.debug("PIN",msg.side,performance.timeOrigin+performance.now());',
+            )
+          },
+        },
+      ],
+    },
     logLevel: 'error',
     build: { outDir: resolve(output, 'client'), emptyOutDir: false, target: 'es2022' },
     preview: { host, port: 4320, strictPort: true },

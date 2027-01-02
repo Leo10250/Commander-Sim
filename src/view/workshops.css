@@ -1,0 +1,28 @@
+/* Show the assignment alongside the unit profile. */
+#paths .kin-target {
+  display:flex; align-items:center; justify-content:space-between; gap:.5em;
+  padding:.48em .72em; margin-top:.6em; background:#21334e;
+  border-top:1px solid #536784; font-size:.93em; font-weight:700;
+}
+#paths .kin-target #army-track {margin:0 0 0 auto; flex:none; padding:.5em .65em}
+#paths .kin-target span {display:block; color:#bfd7eb; font-size:.94em}
+#paths .kin-school b {display:block; color:#ffdf99; font-weight:850}
+#paths .kin-target + .kin-profile {margin-top:0; padding-block:.35em}
+#paths .kin-profile .kin-portrait canvas {height:7em}
+#paths .kin-body h4 {font-size:1em; color:#ffde9b; margin:.7em 0 .28em}
+#paths .kin-facts {display:grid; gap:.15em}
+#paths .kin-facts div {
+  display:flex; justify-content:space-between; align-items:baseline; gap:1em;
+  border-top:1px solid #384a64; padding:.36em 0;
+}
+#paths .kin-facts b {text-align:right; color:#e4f0fe}
+#field-orders #paths .kin-list button:only-child {flex-wrap:wrap}
+#field-orders #paths .kin-list [data-kin] {min-width:0}
+#field-orders #paths .kin-list [data-kin] small {white-space:normal}
+@media(max-width:910px),(max-height:680px) {
+  #paths .kin-list {max-height:6.6em}
+  #paths .kin-head {padding-block:.5em}
+  #paths .kin-target {flex-wrap:wrap}
+  #paths .kin-profile .kin-portrait canvas {height:6em}
+  #field-orders #paths .kin-list [data-kin] {padding:.35em .5em}
+}

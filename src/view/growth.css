@@ -1,0 +1,96 @@
+/* Keep the four fixed presets in their usual order. */
+.lobby .segments { grid-template-columns: repeat(4, minmax(40px, 1fr)) minmax(96px, 1.8fr) }
+.lobby .segments [data-n=growth] { font-size: 16px }
+.lobby .segments [data-n=growth][aria-pressed=false] {
+  color:var(--active-ink);
+}
+.lobby .growth-rule b { display:block;color:var(--active-ink) }
+@media (max-width: 400px) {
+  .lobby .segments { grid-template-columns: repeat(4, 1fr) }
+  .lobby .segments [data-n=growth] { grid-column: 1 / -1 }
+}
+
+/* Growth uses the existing 40px supply button for two stable lines.
+   Keep the stock and the permanent losses visible during either receipt. */
+.supply :is(.store-line, .arrival-line) { display: contents }
+.supply .lost:empty { display: none }
+@media (min-width: 740px) {
+  #app #hud.basin-hud .team .supply.growth {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    align-content: center;
+    gap: 2px;
+  }
+}
+#hud .team .supply.growth :is(.store-line, .arrival-line) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 3px;
+}
+#hud .team.red .supply.growth :is(.store-line, .arrival-line) { flex-direction: row-reverse }
+#app #hud .team .supply.growth :is(.rate, .eta, .store-cap) { display: inline }
+#hud .team .supply.growth .lost, #hud .team .side-row .capacity.over { color: #ffb9a5 }
+#hud .team .supply.growth .eta { text-wrap: balance }
+@media (min-width: 740px) and (max-width: 1030px) {
+  #app #hud .team:has(.growth) .side-row .capacity { display: inline }
+  #app #hud .team .supply.growth .rate:not(.flash) { display: none }
+  #app #hud .team .supply.growth :is(.store-line, .arrival-line) { flex-wrap: wrap }
+}
+
+/* The two processes have separate headings, clocks and destinations. */
+#hud .development #supply-info:has(.growth-title) {
+  gap:.35em;
+  background:var(--sheet);
+  border:1px solid var(--hairline);
+  border-radius:var(--sheet-radius);
+  box-shadow:var(--hud-shadow);
+  font:500 1em/1.34 var(--ui);
+  text-shadow:none;
+  font-variant-numeric:tabular-nums;
+  scrollbar-width: thin;
+}
+#hud #supply-info .growth-title {
+  background:var(--sheet);
+  border-color:var(--hairline);
+  color:#eef5ff;
+  position: sticky;
+  top: -.8em;
+  z-index: 1;
+}
+#hud #supply-info .halt { color: #ffc19d; border: none; padding: 0 }
+#hud #supply-info :is(.first-arrivals, .replacements) {
+  padding: .42em .64em;
+  margin-top: .1em;
+  border-radius: var(--button-radius);
+  border: none;
+  font-weight: 650;
+  font-size: 1em;
+}
+#hud #supply-info :is(.first-arrivals, .replacements) span { text-align: right }
+#hud #supply-info .first-arrivals {background:var(--active);color:var(--active-ink)}
+#hud #supply-info .replacements {background:var(--tile);color:#a5dcff}
+#hud #supply-info:has(.growth-title) p {color:var(--soft);border-color:var(--hairline)}
+#hud #supply-info:has(.growth-title) .stock {border-radius:var(--key-radius);overflow:hidden}
+
+/* Keep the end-of-round calculation above the timeline and rematch. */
+.growth-recap { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+.growth-recap :is(td, th) { text-align: right; padding: .09em 0 }
+.growth-recap thead {color:var(--soft);border-bottom:1px solid var(--hairline)}
+.growth-recap th:first-child {text-align:left;color:var(--warm)}
+.growth-recap td:nth-child(3) { color: #a1f1d2 }
+.growth-recap td:nth-child(4) { color: #9bd8ff }
+.growth-recap td:nth-child(5) { color: #ffb69e }
+.growth-recap td:last-child { color: #fff5d6; font-weight: 650 }
+@media (max-width: 520px) {
+  .growth-recap {
+    display: grid;
+    grid-template: repeat(6, auto) / 1fr auto auto;
+    grid-auto-flow: column;
+    column-gap: 1em;
+  }
+  .growth-recap :is(thead, tbody, tr) { display: contents }
+  .growth-recap thead th { text-align: left }
+  .growth-recap tbody th:first-child { text-align: right }
+}

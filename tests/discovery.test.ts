@@ -17,7 +17,8 @@ const encounters = [
 ] as const
 function trigger(k: Unearthed, s: Side, shared = false) {
   const [event, unit] = encounters.find((a) => a[2] === k)!
-  const f = field(40, {}, undefined, 4),
+  // Seed 2 puts ruins at both homelands' first exploration slots.
+  const f = field(40, {}, undefined, 2),
     { b, game, tick } = f
   b.creatures = []
   const hero = game.heroes[s]
@@ -26,11 +27,12 @@ function trigger(k: Unearthed, s: Side, shared = false) {
     assert.equal(point.name, 'ruins')
     hero.x = point.x
     hero.y = point.y
-    for (const [i, u] of b.units(s).entries())
-      if (i < 12) {
-        u.x = hero.x + i * 2
-        u.y = hero.y
-      }
+    // Keep the full column at the test site. Troops marching in from
+    // home could earn unrelated points on a cache along the route.
+    for (const [i, u] of b.units(s).entries()) {
+      u.x = hero.x + (i % 8 - 4) * 16
+      u.y = hero.y + (Math.floor(i / 8) - 2) * 16
+    }
     game.army.command(hero, 'hold', 0)
     tick(370)
     assert.equal(point.owner, s)
@@ -64,7 +66,7 @@ for (const s of SIDES) {
       tick(2)
       assert.equal(item.owner, -1)
       assert.equal(b.teams[enemy].research.loaded, null)
-      const points = team.points
+      const points = b.teams.map((t) => t.points)
       use()
       use()
       tick(3)
@@ -79,14 +81,22 @@ for (const s of SIDES) {
       )
       assert.equal(offers(b, s, game.tick).length, 0)
       const index = item.worker
+      assert.equal(targets[index].duty, item)
+      assert.equal(targets.filter(u => u.duty === item).length, 1)
       tick(60 * 10)
       const r = unpack(pack(game)).basin!.teams[s].research
       assert(!b.loot.includes(item))
+      assert(!targets[index].duty)
+      assert.equal(targets.filter(u => u.duty === item).length, 0)
       assert.equal(r.loaded, k)
       assert.equal(r.last, k)
       assert.equal(team.asset, tokens[k])
       assert.equal(team.major, -1)
-      assert.equal(team.points - points, 10)
+      // Both sides earn only the opening era's passive point every 3s.
+      // The encounter and ruins cases each cross three such boundaries.
+      assert.deepEqual(b.teams.map((t, i) => t.points - points[i]), [3, 3])
+      assert.equal(team.era, 0)
+      assert(!b.teams[enemy].research.used)
       assert(!team.primary && !team.path && !team.secondary && !team.phase)
       assert(!team.native)
       assert.equal(game.army.count(hero), 40)
@@ -123,10 +133,8 @@ for (const s of SIDES) {
       assert.equal(more.owner, -1)
       assert.equal(offers(b, s, game.tick).length, 0)
       assert.equal(offers(b, enemy, game.tick).length, 1)
-      assert.equal(
-        choices(b, s).find((p) => p.target === more.id && p.action === item.kind)?.blocked,
-        undefined,
-      )
+      const pickup = choices(b, s).find((p) => p.target === more.id && p.action === item.kind)
+      assert(pickup && !pickup.blocked, 'A spent discovery must still allow ordinary salvage')
     })
 }
 test('a shared kill gives both a fair opportunity and F can interrupt, then recover the item normally', () => {
@@ -229,8 +237,8 @@ test('only participants can trade a Blood Moon aura, once, regardless of era', (
     tick(2)
     const mob = b.creatures.find((m) => m.kind === 'zombie')!
     for (const side of SIDES) b.wild.damage(mob, 1, side)
-    b.event!.left = 0.02
-    tick(2)
+    for (const m of b.creatures) if (m.kind === 'caller') b.wild.damage(m, 9999, 0)
+    tick(120)
     const list = SIDES.map((side) => offers(b, side, game.tick))
     assert(list.every((l) => l[0]?.kind === 'bloodRite'))
     const t = b.teams[s],

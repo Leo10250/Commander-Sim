@@ -1,0 +1,69 @@
+#app #hud.adventuring #field-orders #road-receipt.tribute {
+  top:auto;bottom:calc(var(--gap) + clamp(124px,17vh,178px));--accent:#ffde98;--shade:#493344
+}
+#field-orders #road-modal .memory-stone.ui-sheet {
+  width:min(94vw,790px);padding:20px 24px;gap:14px;max-height:94vh;
+  grid-template:auto minmax(0,1fr) auto / minmax(0,1fr);min-height:0;overflow:hidden;
+  border:1px solid var(--hairline);border-radius:var(--sheet-radius);box-shadow:var(--sheet-shadow);
+  background:var(--sheet);font-weight:500;line-height:1.36
+}
+#road-modal .memory-stone h2 {color:#f1f6ff;font-weight:700;text-shadow:none}
+#road-modal .memory-stone header {padding-bottom:12px;border-bottom:1px solid var(--hairline)}
+#road-modal .memory-stone header small {color:var(--soft);font-weight:550}
+#field-orders #road-modal .memory-stone button {
+  min-height:40px;color:#f1f6ff;background:var(--tile);border:1px solid transparent;
+  border-radius:var(--button-radius);box-shadow:none;text-shadow:none;font-weight:600
+}
+#field-orders #road-modal .memory-stone button:hover {background:var(--hover-tile)}
+#field-orders #road-modal .memory-stone button:focus-visible {outline:2px solid var(--active-line);outline-offset:-2px}
+#road-modal .memory-main {
+  display:grid;grid-template-columns:38fr 62fr;gap:20px;align-items:start;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#61768d transparent
+}
+#road-modal .memory-witness {color:#efcd95}
+#road-modal .memory-witness strong {font-size:1.08em;color:#ffdc97}
+#road-modal .memory-witness p {font-size:.98em;line-height:1.45;font-weight:500;margin-top:5px}
+#road-modal .memory-witness .memory-note {border-top:1px solid var(--hairline);padding-top:10px;color:#c1e6ea;margin-bottom:0}
+#road-modal .memory-stone img.memory-portrait {display:block;height:clamp(94px,18vh,166px);width:100%;margin-bottom:8px}
+#road-modal .memory-tablet {background:#0c1828;padding:12px 14px;box-shadow:none}
+#road-modal .memory-tablet h3 {font-size:1.17em;font-weight:650;color:var(--silk);margin:0}
+#road-modal .memory-count {font-size:.94em;font-weight:500;color:var(--soft);margin:4px 0 10px}
+#road-modal .memory-names {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:48vh;overflow:auto;scrollbar-color:#61768d transparent}
+#field-orders #road-modal .memory-names button {
+  display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:7px;
+  font-size:1em;padding:5px 7px;line-height:1.18
+}
+#field-orders #road-modal .memory-names button[aria-pressed=true] {background:var(--active);border-color:var(--active-line);color:var(--active-ink)}
+#field-orders #road-modal .memory-names img {width:2.3em;height:2.3em;flex:none}
+#field-orders #road-modal .memory-names small {display:block;color:var(--soft);font-size:.86em;font-weight:500;white-space:normal}
+#road-modal .memory-flowers {color:var(--warm);font-weight:600;margin-top:9px}
+#road-modal .memory-pages {display:flex;gap:6px;align-items:center}
+#road-modal .memory-pages button {padding:.25em .6em}
+#road-modal .memory-tablet,#road-modal .memory-witness,#road-modal .memory-names button span {min-width:0;overflow-wrap:anywhere}
+#road-modal .memory-stone footer {flex-wrap:wrap;background:var(--sheet);font-weight:500}
+#road-modal .memory-stone footer>span {flex:1 1 120px}
+#field-orders #road-modal .memory-stone [data-road=confirm] {margin-left:auto;background:var(--warm);color:#192336;font-weight:700}
+#field-orders #road-modal .memory-stone [data-road=confirm]:hover {background:#ffda96}
+#field-orders #road-modal .memory-stone [data-road=confirm] kbd {color:#533600;background:#44290915}
+@media(pointer:coarse) {
+  #field-orders #road-modal .memory-stone button {min-width:44px;min-height:44px}
+}
+@media (max-width:740px),(max-height:650px) {
+  #field-orders #road-modal .memory-stone.ui-sheet {padding:10px 13px;gap:8px;font-size:13px}
+  #road-modal .memory-main {gap:10px}
+}
+@media (max-width:560px) {
+  #road-modal .memory-main {grid-template-columns:1fr}
+  #road-modal .memory-witness {display:grid;grid-template-columns:90px minmax(0,1fr);column-gap:9px;align-content:start}
+  #road-modal .memory-stone img.memory-portrait {grid-row:1/3;width:90px;height:90px;align-self:center}
+  #road-modal .memory-witness .memory-note {grid-column:1/-1;padding-top:8px}
+  #road-modal .memory-tablet {padding:9px}
+  #field-orders #road-modal .memory-names img {width:1.8em;height:1.8em}
+  #road-modal .memory-stone footer>span {display:none}
+}
+/* One touch scroll for the witness and the whole roll. Closing or honoring
+   a name should not require the player to find the end of the list. */
+@media(max-width:560px),(max-height:650px) {
+  #road-modal .memory-names {max-height:none;overflow:visible}
+  #field-orders #road-modal .memory-stone kbd {display:none}
+}

@@ -1,0 +1,22 @@
+#hud:has(#onslaught) :is(#paths-key,#local-updates,#road-note,#road-goal,#road-log,#road-receipt,.world-panel .global){display:none!important}
+#onslaught{
+  position:absolute;top:var(--gap);left:var(--gap);pointer-events:auto;
+  padding:9px 11px 11px;width:246px;font-size:14px;font-weight:600;text-align:left;
+  font-variant-numeric:tabular-nums
+}
+#onslaught header,#onslaught div,#onslaught nav,#onslaught footer{display:flex;align-items:center;gap:5px;justify-content:space-between}
+#onslaught nav{margin-bottom:6px}
+#onslaught [data-key=auto]::before{content:'';display:inline-block;width:7px;height:7px;margin:0 6px 1px 0;background:#111b31;border:1px solid #6d7b87}
+#onslaught[data-focus=true] [data-key=auto]::before{background:#ff5836;border-color:#522633;box-shadow:0 0 0 1px #fff7c5}
+#onslaught header{font-size:16px;font-weight:900}
+#onslaught div{margin:5px 0 9px;border-top:1px solid #394861;padding-top:6px}
+#onslaught strong{color:#80caff}
+#onslaught em,#onslaught strong:last-child{color:#7af8cb;font-style:normal}
+#onslaught[data-danger=true] em,#onslaught strong:first-child{color:#ff9875}
+#field-orders #onslaught .ui-button {
+  flex:auto;min-width:0;min-height:30px;padding:3px 5px;border-radius:8px;
+  font-size:13px;font-weight:600;cursor:pointer
+}
+@media(max-width:900px),(max-height:620px){
+  #onslaught{transform:scale(.8);transform-origin:top left}
+}

@@ -1,0 +1,32 @@
+#hud:has(#gauntlet) :is(#paths-key,#local-updates,#road-note,.world-panel .global) {display:none!important}
+#gauntlet {
+  position:absolute;left:var(--gap);top:var(--gap);width:248px;padding:10px 12px 11px;
+  pointer-events:auto;
+  font-size:14px;font-weight:600;text-align:left;
+}
+#gauntlet header, #gauntlet div {display:flex;align-items:center;gap:6px}
+#gauntlet header {gap:11px}
+#gauntlet b {color:#ffcc72;white-space:nowrap;font-variant-numeric:tabular-nums}
+#gauntlet select {
+  flex:1;min-width:0;background:var(--tile);color:inherit;cursor:pointer;border:0;border-radius:8px;padding:4px;
+  font:inherit;font-size:16px;font-weight:650;
+}
+#gauntlet select:hover {color:#ffcc72}
+#gauntlet[data-gift] select:not(:hover) {color:#ffa085}
+#gauntlet strong {display:none}
+#gauntlet[data-gift] strong {display:block;line-height:19px;font-weight:800}
+#gauntlet .ally {color:#85ccff;margin:4px 0 3px}
+#gauntlet .gift {color:#7af8cb;border-top:1px solid #374868;padding-top:4px}
+#gauntlet[data-gift=grove] .gift {color:#baf590}
+#gauntlet:is([data-gift=horn],[data-gift=rage]) .gift {color:#ffda87}
+#gauntlet span {display:block;color:#c1d9f0;margin:4px 0 9px;line-height:18px}
+#gauntlet[data-gift] span {margin:1px 0 7px}
+#gauntlet[data-result=hit] span {color:#ff946f}
+#gauntlet[data-result=clear] span {color:#7af8cb}
+#field-orders #gauntlet .ui-button {
+  flex:auto;min-width:0;min-height:30px;padding:3px 5px;border-radius:8px;
+  font-size:13px;font-weight:600;cursor:pointer
+}
+@media(max-width:900px),(max-height:600px) {
+  #gauntlet {transform:scale(.82);transform-origin:top left}
+}

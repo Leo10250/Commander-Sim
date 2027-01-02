@@ -1,5 +1,8 @@
 import type { Battle } from '../src/game/battle'
 
+// The wounded commander must see our camp before withdrawing to counterattack.
+export const fieldClashSeed = 286
+
 // Use the same staging in Node and the isolated dev worker. An exposed,
 // wounded opponent has reached our forward guard. All input after t=0 is live.
 export function fieldClash(battle: Battle) {

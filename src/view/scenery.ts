@@ -1,15 +1,22 @@
-import type { Building, SiteName, Structure } from '../game/content'
-import { BUILDINGS, TECHNIQUES } from '../game/content'
+import type { Building, Family, Legend, Path, SiteName, Structure } from '../game/content'
+import { greatSeal, materials, spires } from './legendArt'
+import { BUILDINGS, FINALS, LANDMARKS, TECHNIQUES } from '../game/content'
 import { colors, darks, lights, canvas, oval, rect, type Brush } from './art'
 import { flag } from './terrain'
+import { playerColor } from './playerColors'
+import type { Side } from '../game/model'
+import { buildingTrim, flagKey } from './townFlags'
+import type { FlagDesign } from '../game/flagDesign'
+import { districtKind, facade, masonry } from './cityKit'
+import { crown } from './siegeArt'
 import { Texture } from 'pixi.js'
 
 const ink = '#2a262d',
   light = '#f2d38c',
   stone = '#827c84'
-type House = Building | SiteName | 'rubble' | 'scaffold' | 'capital'
+type House = Building | SiteName | 'rubble' | 'scaffold' | 'capital' | 'citadel' | 'scar' | 'closed' | 'releasedWagon'
 
-function house(g: Brush, k: House, c: string, d: string, hi: string, era: number) {
+function house(g: Brush, k: House, c: string, d: string, hi: string, era: number, style: Family | Path | null, legend?: Legend) {
   const R = (v: string, x: number, y: number, w: number, h: number) => rect(g, v, x, y, w, h)
   function cone(x: number, y: number, r: number, n: number) {
     for (let i = 0; i < n; i++) {
@@ -84,10 +91,55 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
     }
     R('#674030',x-14,y-7,28,3)
   }
-  oval(g, '#264d3e55', -3, 1, 30, 11)
-  oval(g, '#a57847', 0, -2, 27, 11)
-  oval(g, '#d8b565', 1, -3, 26, 10)
+
+  if (k === 'scar' || k === 'closed') {
+    // A still-burnt post and two pale planks distinguish reconstructed
+    // foundations from intact buildings of the same kind and age.
+    if (k === 'scar') {
+      oval(g, '#72433399', -18, 5, 12, 4)
+      R(ink, -25, -9, 5, 16)
+      R('#584139', -24, -7, 3, 12)
+      R('#845038', -27, -8, 2, 4)
+      for (let j = 0; j < 9; j++) {
+        R('#563c33', -23 + j, 2 - Math.floor(j / 2), 3, 6)
+        R('#d8a866', -23 + j, 2 - Math.floor(j / 2), 3, 2)
+        R('#f3c37b', -23 + j, 5 - Math.floor(j / 2), 3, 2)
+      }
+      R(ink, -21, 1, 1, 1)
+      R(ink, -16, 2, 1, 1)
+      R('#4c4038', -14, 6, 4, 2)
+    } else {
+      R(ink, -2, 1, 4, 8)
+      R(ink, -8, -8, 16, 13)
+      R('#873c36', -7, -7, 14, 11)
+      for (let j = -3; j < 4; j++) {
+        R('#fff4c9', j - 1, j - 3, 3, 3)
+        R('#fff4c9', j - 1, -j - 3, 3, 3)
+      }
+    }
+    return
+  }
+  if (k === 'wall') oval(g, '#264d3e55', -2, 0, 8, 13)
+  else {
+    oval(g, '#264d3e55', -3, 1, 30, 11)
+    const palette=masonry[districtKind(era,style)]
+    oval(g, era ? palette.edge : '#a57847', 0, -2, 27, 11)
+    oval(g, era ? palette.middle : '#d8b565', 1, -3, 26, 10)
+    if(era)oval(g,palette.front,1,-4,23,8)
+  }
   if (k === 'rubble') {
+    oval(g, '#6c5344', 0, -3, 25, 9)
+    for (const [x, h] of [
+      [-17, 15],
+      [-8, 9],
+      [12, 20],
+    ]) {
+      R(ink, x, -h, 6, h)
+      R('#594335', x + 1, -h + 1, 3, h - 2)
+      R('#ca6f3c', x + 2, -5, 1, 4)
+      R(ink, x + 2, -h - 2, 2, 2)
+    }
+    for (let i = 0; i < 17; i++) R('#3e3434', i, -6 - Math.floor(i * 0.58), 4, 3)
     for (let i = 0; i < 11; i++) {
       const x = i * 4 - 20,
         y = -3 + Math.sin(i * 34) * 6
@@ -108,65 +160,31 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
     for (let i = 0; i < 34; i++) R('#784a32', i - 16, -i, 3, 5)
     return
   }
-  if (k==='capital') {
-    if(era===1) {
-      cottage(0,-8,25,25)
-      cottage(-19,2,12,17)
-      cottage(21,3,11,15)
-      R(ink,-8,-18,16,21)
-      R(c,-6,-17,12,5)
-      R('#805038',-5,-11,10,14)
-      for(const x of [-32,29]) stockade(x*.85,6,12)
-    } else {
-      tower(0,-5,20,era===3?46:42,era===3)
-      for (const side of [-1,1]) {
-        tower(side*25,0,11,era===3?34:26,true)
-        R(d,side*25-5,-21,10,19)
-        R(c,side*25-4,-20,8,16)
-        R(light,side*25-2,-18,4,9)
-        R(light,side*25-4,-15,8,3)
-      }
-      R(ink,-11,-24,22,29)
-      R('#624336',-9,-21,18,25)
-      for(let x=-8;x<=8;x+=4) R('#422d2f',x,-20,1,24)
-      R('#e9b269',-10,-17,20,2)
-      R('#c47d39',-10,-6,20,2)
-      if(era===3) {
-        R('#ffe69d',-17,-50,34,3)
-        R('#c97234',-18,-47,36,2)
-        for(let i=-6;i<=6;i++) R('#ffdc72',-7+Math.abs(i),-34+i,14-2*Math.abs(i),1)
-        R('#fff7c4',-1,-38,3,8)
-      }
-    }
+
+  const city = facade(g, era, style, c, d, hi, legend)
+  if (k === 'capital') return city.palace()
+  if (k === 'citadel') return city.citadel()
+  if (k === 'tower' || k === 'bastion' || k === 'castle' || k === 'fort') return city.blockhouse(k)
+  if (k === 'foundry' || k === 'factory' || k === 'smith' || k === 'yard' || k === 'barracks' || k === 'training' || k === 'range')
+    return city.post(k)
+  if (era && (k === 'ashwick' || k === 'bramble' || k === 'outpost')) return city.post(k)
+  if (k === 'keep' || LANDMARKS.some(v=>v===k) || FINALS.some(v=>v===k) || TECHNIQUES.some(v=>v===k))
+    city.wings()
+  if (k === 'outpost') {
+    // A signal shelter marks the objective. The adjacent armed post only
+    // appears when the actual bastion is present in the snapshot.
+    hide(0, -4, 11)
+    stockade(-7, 3, 8)
+    R(ink, 14, -32, 3, 35)
+    R('#ddae60', 15, -31, 1, 32)
+    R(ink, 9, -31, 12, 12)
+    R(c, 10, -30, 10, 8)
+    R(hi, 12, -27, 6, 2)
     return
   }
-  if((k==='bastion'||k==='outpost'||k==='tower'||k==='fort') && era<2) {
-    if(k==='bastion'||k==='fort') stockade(-9,-4,era?22:13)
-    const high=k==='tower'?35:era?29:20
-    for(const x of [-9,6]) {
-      R(ink,x-1,-high,6,high+2)
-      R('#ac6a3c',x,-high+1,4,high)
-      R('#ecc174',x,-high+2,1,high-3)
-    }
-    for(let i=0;i<16;i++) R('#723e32',-9+i,-i-5,4,4)
-    R(ink,-14,-high-4,28,10)
-    R('#bf7241',-13,-high-3,26,8)
-    R(c,-6,-high-2,12,9)
-    R(hi,-4,-high,7,2)
-    if(era || k==='tower') cone(0,-high-7,14,13)
-    if(k==='tower') {
-      R(ink,-3,-high-11,7,8)
-      R('#ffda9a',-1,-high-9,5,4)
-      R(c,-3,-high-12,7,4)
-      R('#f5c770',6,-high-9,9,1)
-    }
-    if(k==='fort') stockade(12,2,14)
-    return
-  }
-  if (k === 'keep' || k === 'castle' || k === 'bastion' || k === 'fort') {
-    const tall = k === 'castle' || k === 'keep'
-    tower(0, -4, 16, tall ? 42 : 29, tall)
-    for (const dir of [-1, 1]) tower(dir * (tall ? 21 : 15), 0, 8, tall ? 27 : 20, k === 'castle')
+  if (k === 'keep') {
+    tower(0, -4, 16, 42, true)
+    for (const dir of [-1, 1]) tower(dir * 21, 0, 8, 27)
     R(ink, -6, -14, 13, 16)
     R('#684632', -5, -13, 11, 15)
     for (let i = 0; i < 4; i++) R(ink, -5 + i * 3, -13, 1, 15)
@@ -174,9 +192,9 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
     for (let i = -4; i <= 4; i++) {
       const y = i * 3
       R(ink, -5, y - 19, 11, 22)
-      R(era>=2?'#83818a':'#81533f', -4, y - 18, 9, 19)
-      R(era>=2?'#d9d3c7':'#c88b56', -3, y - 17, 6, 2)
-      R(era>=2?'#535368':'#5e332b', -4, y - 15, 9, 1)
+      R(c, -4, y - 18, 9, 19)
+      R(hi, -3, y - 17, 6, 2)
+      R(d, -4, y - 15, 9, 1)
       if(era===3) R(i%2?c:light,-4,y-11,9,2)
     }
     if (k === 'gate') {
@@ -184,8 +202,6 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
       R('#f4b865', -7, -22, 14, 4)
       R(c, -6, -17, 12, 5)
     }
-  } else if (k === 'tower' || k === 'outpost') {
-    tower(0, -2, 10, k === 'tower' ? 34 : 25, true)
   } else if (k === 'ferry') {
     for (let i = -5; i <= 5; i++) {
       R(ink, -23, i * 2 - 1, 46, 4)
@@ -196,52 +212,11 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
     R(ink, -13, -11, 31, 8)
     R('#dd9953', -11, -10, 27, 4)
   } else if (k === 'ashwick' || k === 'bramble') {
-    if(!era) { hide(-12,-3,10); hide(8,-6,13); hide(17,2,8); return }
-    if(era>=2) {
-      tower(-16,-4,8,era===3?30:22,era===3)
-      cottage(3,-6,15,19)
-      tower(17,0,7,18,true)
-      if(era===3) { R(light,-8,-24,21,3);window(5,-20) }
-    } else {
-    cottage(-16, -4, 10, 13)
-    cottage(4, -7, 14, 18)
-    cottage(16, 1, 9, 11)
-    }
-    for (const x of [-14, -10, -6]) R('#e9c178', x, 0, 3, 7)
-  } else if (k === 'yard' || k === 'barracks' || k === 'training' || k === 'range') {
-    if (k==='barracks'|| !era) {
-      hide(-13,-6,13)
-      hide(4,-7,14)
-      if(k==='barracks') hide(-1,2,10)
-    } else cottage(-5, -3, 18, k === 'yard' ? 17 : 21)
-    if(k==='training') {
-      for(const x of [7,21]) {
-        R(ink,x-1,-20,3,25)
-        R('#cb9155',x,-19,1,22)
-        R(ink,x-7,-13,15,4)
-        R('#f2c876',x-6,-12,13,2)
-        R(ink,x-4,-19,9,8)
-        R('#f8ce74',x-3,-18,7,6)
-        R(c,x-3,-9,7,6)
-      }
-    } else if (k === 'range') {
-      for (const i of [1, -1]) R(ink, 16 + 4 * i, -10, 3, 15)
-      for (const [r, color] of [
-        [10, ink],
-        [9, '#fff4ca'],
-        [6, c],
-        [4, '#fff4ca'],
-        [2, '#b73736'],
-      ] as const)
-        oval(g, color, 17, -12, r, r)
-    } else {
-      for (let i = -1; i < 2; i++) {
-        R(ink, 17 + i * 4, -21, 2, 23)
-        R('#c2d3d5', 17 + i * 4, -22, 1, 4)
-      }
-      R(ink, 12, -9, 16, 9)
-      R('#aa743e', 13, -8, 14, 7)
-      R(light, 13, -6, 14, 2)
+    if (!era) {
+      hide(-12, -3, 10)
+      hide(8, -6, 13)
+      hide(17, 2, 8)
+      return
     }
   } else if (k === 'mine' || k === 'den' || k === 'lair' || k === 'roost') {
     for (const [x, y, r] of [
@@ -275,14 +250,70 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
       for(const x of [-7,-2,4])R('#ffecbe',x,-13,3,7+Math.abs(x%4))
       R('#e08ffe',-6,-4,12,3)
     }
-  } else if (k === 'wagon') {
-    R(ink, -17, -18, 34, 17)
-    R('#c08245', -16, -17, 32, 15)
-    for (let i = -13; i <= 13; i += 5) R('#4c4554', i, -24, 3, 19)
-    R('#583c33', -16, -25, 33, 4)
-    for (const x of [-10, 10]) {
-      oval(g, ink, x, 0, 6, 6)
-      oval(g, '#d89858', x, 0, 4, 4)
+  } else if (k === 'wagon' || k === 'releasedWagon') {
+    // Keep the broken lock and open door after a transfer. Only the trim
+    // follows the flag. A second owner cannot rescue the family again.
+    const empty = k === 'releasedWagon'
+    R(ink, -19, -25, 39, 24)
+    R('#67483b', -17, -22, 34, 19)
+    for (let j = 0; j < 4; j++) R('#956042', -16, -20 + j * 4, 33, 3)
+    R(ink, -22, -7, 44, 7)
+    R('#964c33', -21, -6, 42, 5)
+    R('#f2b65c', -21, -6, 41, 2)
+    for (const x of [-13, 13]) {
+      oval(g, ink, x, 1, 7, 7)
+      oval(g, '#cf8446', x, 1, 5, 5)
+      oval(g, '#6b4335', x, 1, 4, 4)
+      R(light, x - 1, -4, 2, 10)
+      R(light, x - 5, 0, 10, 2)
+      R(ink, x - 1, 0, 3, 3)
+    }
+    if (!empty) {
+      for (const x of [-10, -1, 9]) {
+        R(ink, x - 3, -18, 7, 12)
+        R('#df9454', x - 2, -16, 5, 6)
+        R('#fde0a0', x - 1, -15, 4, 4)
+        R('#553532', x + 1, -14, 1, 1)
+        R(x === -1 ? '#d66f48' : '#568678', x - 2, -10, 5, 4)
+      }
+    } else {
+      R(ink, -7, -21, 15, 15)
+      R('#473a39', -5, -19, 11, 11)
+      // Hinged door, open on the right. The chain lies in two pieces.
+      for (let j = 0; j < 10; j++) {
+        const y = -22 + Math.floor(j / 2)
+        R(ink, 18 + j, y, 2, 18)
+        R('#b37f50', 18 + j, y + 1, 1, 15)
+        R(light, 18 + j, y + 3, 1, 2)
+      }
+      for (const x of [-5, -2, 7, 10, 13]) {
+        R(ink, x, 6 + (x % 2), 4, 3)
+        R('#cca875', x + 1, 6 + (x % 2), 2, 1)
+      }
+    }
+    for (const x of [-17, -13, -6, 3, 12, 16]) {
+      if (empty && x > -10 && x < 10) continue
+      R(ink, x, -23, 3, 17)
+      R('#7f7780', x, -22, 1, 15)
+    }
+    R(ink, -21, -28, 43, 7)
+    R('#a56743', -20, -27, 41, 5)
+    R('#e8b56f', -19, -27, 39, 2)
+    if (empty) {
+      R(c, -16, -24, 18, 3)
+      R(hi, -14, -24, 11, 1)
+    } else {
+      R(ink, -5, -14, 9, 10)
+      R('#f4a33c', -4, -13, 7, 8)
+      R('#ffefa1', -4, -13, 7, 2)
+      R(ink, -2, -11, 3, 3)
+      R(ink, -1, -9, 1, 3)
+      R(ink, -16, -42, 2, 17)
+      for (let j = 0; j < 6; j++) {
+        const w = 15 - Math.min(j, 5 - j) * 2
+        R('#803c30', -14, -41 + j, w + 1, 2)
+        R(j < 2 ? '#ffef9c' : '#ffa538', -14, -41 + j, w, 1)
+      }
     }
   } else if(k==='observatory'){
     for(const x of [-25,12]){
@@ -299,7 +330,7 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
     oval(g,'#84ffe3',0,-35,24,5)
     oval(g,c,0,-38,23,7)
     oval(g,ink,0,-42,13,12)
-    oval(g,'#2c708c',0,-43,12,10)
+    oval(g,d,0,-43,12,10)
     R('#91fff0',-6,-51,5,7)
     R('#dfffea',-8,-48,3,3)
     for(let i=0;i<5;i++)R(hi,-19+i*9,-33+i%2,5,3)
@@ -339,43 +370,76 @@ function house(g: Brush, k: House, c: string, d: string, hi: string, era: number
       R(ink, 10, -14, 13, 15)
       R('#fc9535', 12, -10, 9, 7)
       R('#fff67e', 14, -8, 5, 5)
-      if(k==='factory'){
-        for(const x of [-27,-4]){
-          R(ink,x,-49,9,50)
-          R('#64708a',x+1,-48,7,44)
-          for(let j=0;j<4;j++)R('#dfdecb',x+1,-47+j*6,7,2)
-        }
-        R(ink,-24,-18,33,19)
-        R('#52506b',-22,-16,30,16)
-        for(let i=0;i<6;i++)R(i%2?hi:'#ffb967',-21+i*5,-14,3,4)
-        R('#acc3cf',-21,-7,27,5)
-      }
+
     }
   }
 }
 
-function illustration(k: House, s: number, era = 0) {
-  const g = canvas(88, 98)
-  g.translate(44, 77)
+export function illustration(k: House, s: number, era = 0, style: Family | Path | null = null, legend?: Legend,
+  dye?: ReturnType<typeof playerColor>, shared = false, design?: FlagDesign) {
+  // Extra room for the palace wings with the same 77/98 vertical anchor.
+  const large = k === 'capital' && (era >= 2 || !!legend)
+  const g = large ? canvas(116, 126) : canvas(88, 98)
+  g.translate(large ? 58 : 44, large ? 99 : 77)
   const neutral = s < 0
-  house(g, k, neutral ? '#bd6541' : colors[s], neutral ? '#763c34' : darks[s], neutral ? '#ffc573' : lights[s],era)
+  const defense = k === 'wall' || k === 'gate'
+  const trim = defense && dye ? dye : buildingTrim(s, dye?.seat, shared)
+  const highlight = shared && defense ? playerColor(1).base : trim.light
+  // Skin only this sheet. Spell effects and the rest of the landscape
+  // continue to use the original materials for this legend.
+  const palette:Record<string,string> = {}
+  if (legend === 'storm' || legend === 'frost' || legend === 'phoenix') {
+    const material = materials[legend]
+    palette[material.d] = trim.dark
+    palette[material.m] = trim.base
+    palette[material.h] = highlight
+    if (legend === 'storm' && (s !== 0 || dye?.seat === 1)) palette[material.a] = '#fff4ce'
+  }
+  if (dye && !neutral) {
+    palette[colors[s]] = trim.base
+    palette[darks[s]] = trim.dark
+    palette[lights[s]] = highlight
+  }
+  g.palette = palette
+  if(legend && !neutral && k !== 'wall' && (k==='capital'||k==='citadel'||k==='keep'||k==='ashwick'||k==='bramble'||k==='outpost'||BUILDINGS.some(v=>v===k))){
+    const small = k==='tower'||k==='fort'||k==='bastion'
+    spires(g,legend,s===0?0:1,era,k==='capital',small)
+  }
+  house(
+    g, k,
+    neutral ? trim.base : colors[s],
+    neutral ? trim.dark : darks[s],
+    neutral ? trim.light : lights[s],
+    era, style, legend,
+  )
+  if(legend && !neutral && k==='capital')greatSeal(g,legend,s===0?0:1,era)
   if (!neutral && k !== 'wall' && k !== 'rubble' && k !== 'scaffold' && BUILDINGS.some((v) => v === k))
-    flag(g, 18, -14, s === 0 ? 0 : 1, 1, 24,era)
+    flag(g, s===0 ? 20 : -20, -14, s === 0 ? 0 : 1, 1, 24,era,dye,shared,design)
   return g.canvas
 }
 const samples=new Map<string,string>()
 // Give each button the exact silhouette it has in the world.
-export function thumbnail(k:House,s:number,era:number){
-  const key=k+'/'+s+'/'+era
+export function thumbnail(k:House,s:number,era:number,style:Family|Path|null=null,seat?:Side|'shared',design?:FlagDesign){
+  const key=k+'/'+s+'/'+era+'/'+style+'/'+seat+flagKey(design)
   let src=samples.get(key)
   if(!src){
-    src=illustration(k,s,era).toDataURL()
+    const owner=seat==='shared'?0:seat
+    const image=illustration(k,s,era,style,undefined,owner===undefined?undefined:playerColor(owner),seat==='shared',design)
+    if (k==='tower' && s>=0) {
+      const g=image.getContext('2d')!
+      const type=districtKind(era,style)
+      const family=type==='wood'||type==='stone'?null:type==='alien'?'industry':type
+      g.translate(0,-35)
+      crown(g,s===0?0:1,family,era,s===0?-.2:-Math.PI+.2,0,0,true,owner)
+    }
+    src=image.toDataURL()
     samples.set(key,src)
   }
   return `<img draggable="false" alt="" src="${src}">`
 }
-export function artFor(k: House, s: number, era=0){
-  const tex = Texture.from(illustration(k,s,era))
+export function artFor(k: House, s: number, era = 0, style: Family | Path | null = null, legend?: Legend,
+  dye?: ReturnType<typeof playerColor>, shared = false, design?: FlagDesign) {
+  const tex = Texture.from(illustration(k, s, era, style, legend, dye, shared, design))
   tex.source.scaleMode = 'nearest'
   return tex
 }

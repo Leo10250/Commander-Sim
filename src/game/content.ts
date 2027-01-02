@@ -1,5 +1,5 @@
 import type { Recruitment } from './economy'
-import type { Pair, Side, Vec } from './model'
+import type { Kingdoms, Pair, Side, Vec } from './model'
 
 // Identity and balanced choices shared by the worker and both renderers. The
 // short numeric index of a troop in this table is part of the wire protocol.
@@ -9,7 +9,7 @@ export const CLASSES = ['berserker', 'warlord', 'guardian', 'assassin', 'ranger'
 export const FAMILIES = ['industry', 'arcane', 'savage'] as const
 export const PATHS = ['modern', 'alien', 'magic', 'mythic', 'horde', 'monster'] as const
 export const ERAS = ['tribal', 'settlement', 'strongholds', 'powers'] as const
-export const MILESTONES = [0, 100, 162, 228]
+export const MILESTONES = [0, 85, 195, 335]
 export const LANDMARKS = ['foundry', 'sanctuary', 'lodge'] as const
 export const FINALS = ['factory', 'observatory', 'mageTower', 'roost', 'warCamp', 'lair'] as const
 export const TECHNIQUES = ['plating', 'enchant', 'ferocity'] as const
@@ -18,12 +18,13 @@ export type Armor = (typeof ARMORS)[number]
 export type Specialty = (typeof CLASSES)[number]
 export type Family = (typeof FAMILIES)[number]
 export type Path = (typeof PATHS)[number]
+export type Lineage = Family | Path | (typeof TECHNIQUES)[number]
 export type Loadout = { weapon: Weapon; armor: Armor; specialty: Specialty }
 export const PROJECTS = [...LANDMARKS, ...FINALS, ...TECHNIQUES] as const
 export type Project = (typeof PROJECTS)[number]
-export type ProjectOrder = { action: Project; target: number }
+export type ProjectOrder = { action: Project; target: number; raised?: number }
 export const isProject = (k: unknown): k is Project => PROJECTS.includes(k as Project)
-export type Scenario = { plans: Pair<Loadout>; seed: number; drill?: EventName; intro?: boolean }
+export type Scenario = { plans: Pair<Loadout>; look?: number; otherLook?: number; seed: number; borderlands?:true; drill?: EventName; crisis?: true; intro?: boolean; growth?: true; adventure?: true; opening?: true; staged?: true; expedition?: true; kingdoms?: Kingdoms }
 export const family = (path: Path) => FAMILIES[Math.floor(PATHS.indexOf(path) / 2)]
 export const defaultPlan = (): Loadout => ({
   weapon: 'sword',
@@ -43,12 +44,14 @@ export function migratePlan(raw: Partial<Loadout> | null | undefined) {
   return readPlan({ weapon: raw?.weapon, armor: raw?.armor, specialty: raw?.specialty }) ?? defaultPlan()
 }
 
-export const duration = (army: number) => (army ? 1200 : 600)
+export const ARMY_DURATION = 20 * 60
+export const duration = (army: number) => (army ? ARMY_DURATION : 600)
 export const archerShare = (range: boolean) => range ? 0.27 : 0.2
 export const SMITH_INTERVAL = 0.9
 export const BUILDER_RATE = 1.35
 export const RECOVERY_TIME = 6
 export const FERRY_TIME = 4
+export const FIELD_HEAL_WINDOW = 4
 export const COMMIT_TICKS = 90
 export const extraSlots = (n: number) => Math.floor(n / 5)
 export const MAJOR = ['tank', 'ufo', 'dragon', 'titan', 'wizard', 'troll'] as const
@@ -139,6 +142,10 @@ export const TYPES = {
   dragon: unit('raid', 181, 205, 42, 5.2, 1.27, 'dive', true, true),
   troll: unit('line', 220, 76, 35, 3.3, 0.86, 'slam', false, true),
   titan: unit('line', 250, 96, 52, 4.2, 0.69, 'slam', false, true),
+  sunwing: unit('support', 63, 202, 21, 3.2, 1.14, 'shell', true),
+  stormRay: unit('raid', 54, 189, 14, 1.4, 1.34, 'shot', true),
+  graveKnight: unit('line', 91, 46, 21, 1.18, 1.18),
+  frostColossus: unit('line', 128, 60, 27, 1.9, 0.88),
 }
 export type Kind = keyof typeof TYPES
 export const KINDS = Object.keys(TYPES) as Kind[]
@@ -175,11 +182,28 @@ export const SITE_NAMES = [
 ] as const
 export type SiteName = (typeof SITE_NAMES)[number]
 export const ECONOMY = ['barracks', 'range', 'tower', 'training', 'smith', 'gate'] as const
+export const WORKSHOPS = ['training', 'tower', 'barracks', 'smith'] as const
 export const DEFENSES = ['yard', 'bastion', 'fort', 'castle', 'wall'] as const
 export const BUILDINGS = [...DEFENSES, ...ECONOMY, ...LANDMARKS, ...FINALS, ...TECHNIQUES] as const
 export type Building = (typeof BUILDINGS)[number]
 export const PRIZES = ['salvage', 'egg', 'emitter', 'relic', 'survivors', 'device'] as const
 export type Prize = (typeof PRIZES)[number]
+export const LEGENDS = ['phoenix', 'storm', 'grave', 'frost'] as const
+export type Legend = (typeof LEGENDS)[number]
+export const isLegend = (id: string): id is Legend => (LEGENDS as readonly string[]).includes(id)
+export const LEGEND_TROOP: Record<Legend, Kind> = {
+  phoenix: 'sunwing',
+  storm: 'stormRay',
+  grave: 'graveKnight',
+  frost: 'frostColossus',
+}
+export const LEGEND_COOLDOWN = 20 * 60
+export type RelicOffer = {
+  choices: Pair<Legend>
+  since: number
+  source: 'ruins' | 'battle'
+}
+export type Legacy = Vec & { id: Legend; family?: Family; since: number; cast: number; ready: number }
 export const DISCOVERIES = ['taming','arsenal','warband','lostArts','earthbreak','bloodRite'] as const
 export type Find = typeof DISCOVERIES[number]
 export type Unearthed = Exclude<Find,'bloodRite'>
@@ -243,9 +267,12 @@ export const WARNINGS = [
 ] as const
 export type HazardKind = (typeof WARNINGS)[number]
 export const REWARDS = {
+  survey: 8,
+  watchfire: 6,
   capture: 15,
   defend: 10,
   build: 10,
+  develop: 12,
   commanderDown: 10,
   production: 15,
   bossSlain: 20,
@@ -257,6 +284,8 @@ export const NOTICES = [
   'contested',
   'queued',
   'changedSite',
+  'changedMission',
+  'unsafe', 'repairFirst', 'sweepQueued', 'nothingToRepair', 'workFirst', 'workPaused', 'workResumed', 'workRemoved', 'policyChanged', 'guardChanged', 'projectCanceled',
   'editing',
   'removed',
   'editEnded',
@@ -287,6 +316,7 @@ export const NOTICES = [
   'repelled',
   'siteReward',
   'rankUp',
+  'styleSet', 'styleLocked', 'styleCombat', 'styleBusy', 'styleLife',
   'needLand',
   'noSquad',
   'occupied',
@@ -295,11 +325,27 @@ export const NOTICES = [
   'noTarget',
 ] as const
 export type Notice = (typeof NOTICES)[number]
-export const ACTIONS = [...BUILDINGS, ...PRIZES, 'removePlot', 'sail', 'rally', 'mend', 'claim', 'cancelClaim'] as const
+export const ACTIONS = [...BUILDINGS, ...PRIZES, 'removePlot', 'sail', 'rally', 'mend', 'restart', 'claim', 'cancelClaim'] as const
 // The building center orders work by identity, never by client coordinates.
-export const WORKS=[...ECONOMY,'fort','castle','mend','rally','sail','removePlot'] as const
+export const GUARD_ORDERS = ['expedition', 'balanced', 'fortify'] as const
+export const POLICY = [...GUARD_ORDERS,'returnHome','sweep','pauseWork','resumeWork','cancelWork','repairOn','repairOff','upgradeOn','upgradeOff','cancelProject'] as const
+export const WORKS=[...ECONOMY,...POLICY,'fort','castle','mend','restart','rally','sail','removePlot','prioritize','skipWork'] as const
+export const QUEUES = ['pass','first','auto','skip'] as const
+export type Maintenance = {
+  available:boolean
+  auto:boolean
+  improve:boolean
+  paused:boolean
+  queue:Partial<Record<number,typeof QUEUES[number]>>
+  /** Unsafe, recently dismantled economy pads, indexed by site and type. */
+  blocked?:Partial<Record<number,number>>
+  /** Finds inside sealed hostile walls may have their own crew. Bits for pickup and study. */
+  recovery?:Partial<Record<number,number>>
+}
 export type WorksOrder={
   action:typeof WORKS[number]
+  /** A queue choice cannot follow a different job on the same structure. */
+  purpose?:'mend'|'fort'|'castle'
   site:number
   raised:number
   slot:number
@@ -307,16 +353,41 @@ export type WorksOrder={
 }
 export type ActionName = (typeof ACTIONS)[number]
 export type Owner = Side | -1
-export type Plot = Vec & { action: ActionName; target: number; replaces?: number; blocked?: 'full' | 'noCrew' | 'occupied' }
+export type Plot = Vec & { action: ActionName; target: number; replaces?: number; blocked?: 'full' | 'noCrew' | 'occupied' | 'unsafe' | 'repairFirst' }
 export const MISSIONS=['capture','guard','attack','raid','siege','return'] as const
 export const SQUAD_STATES=['march','combat','capturing','garrison','returning','regroup','short'] as const
-export const SQUAD_NEWS=['engaged','secured','lostSquad','raided','sacked','cleared','displaced','returned','overrun','ordered'] as const
+export const SQUAD_NEWS=['engaged','secured','lostSquad','raided','sacked','cleared','displaced','returned','overrun','ordered','roadOpen'] as const
 export const SHARES=[10,15,30,50] as const
 export type Share=typeof SHARES[number]
 export type Mission=typeof MISSIONS[number]
 export type Destination = Vec & {mission:Mission;site:number;post:number}
-export type Assignment = Vec & {slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
+export type GoalReview = Pick<Destination, 'mission' | 'site' | 'post'> & { raised: number; serial: number }
+export const PLAN_TICKS = 120
+export const RAID_RETURN = { after: 180, percent: 28 }
+export type MissionPlan = {
+  at: number
+  route: 'land' | 'walk' | 'ferry'
+  terrain: number
+  party: string
+  endpoint: number
+  posture: number
+  landing: number
+}
+export type Assignment = Vec & {scout?:true; review?:GoalReview; plan?:MissionPlan; slot?:number; share?:Share; stamp?:number; op?:'send'|'create'|'retarget'|'reinforce'|'recall'}
 export type Dispatch = Destination & {
+  /** A temporary guard order at an announced storm seal. */
+  seal?:number
+  convoy?:number
+  ironConvoy?:number
+  roadPatrol?:number
+  searching?:true
+  /** A temporary defense or recapture, distinct from a permanent map garrison. */
+  reliefTown?:number
+  reclaimTown?:number
+  /** A captain-led bridge watch has a rally point, but no storm magic. */
+  captain?: number
+  scout?: true
+  banner?: { planted?: number; strike?: { at: number; chain: Vec[] } }
   landingTarget?:number
   landingSerial?:number
   postSerial?:number
@@ -329,16 +400,56 @@ export const MAJOR_ACTIONS = [
   'windup', 'exposed', 'aid', 'control',
 ] as const
 export type MajorAction = typeof MAJOR_ACTIONS[number]
+// Times are host ticks. The renderer derives movement locally and cannot
+// add a resident to the combat roster or alter the result of an evacuation.
+export type Evacuation = { start: number; clear?: number }
+export type Rescue = {
+  side: Side
+  /** The original recipient when two independent kingdoms share side zero. */
+  captain?: Side
+  at: number
+  riders: number[]
+  nearby: number
+  veteran?: number
+  fought: boolean
+}
+export const BASH_STYLES = ['standard', 'sweep', 'thrust'] as const
+export type BashStyle = (typeof BASH_STYLES)[number]
+export const RENOWN_SOURCES = ['strike','parry','commander','rescue','wagon','discovery','boss','beast','sentry','escort'] as const
+export type DeedSource = 'quest' | 'battle' | 'cache' | 'roadRescue' | 'tradeRun' | 'stronghold' | 'hunt' | 'defense' | 'victory' | 'settlement' | 'kingdom'
+export type RenownSource = (typeof RENOWN_SOURCES)[number] | DeedSource
+export type Promotion = [at: number, gain: number, source: RenownSource]
+
 export type TeamView = {
+  policy?: number
+  gear?: number
+  alarmUntil?: number
+  returningAt?: number
+  returnReady?: number
+  explored?: string
+  surveyed?: number
+  fires?:number
+  sightedAt?: number
+  outlook?: import('./disruption').Outlook
+  raids?: import('./disruption').RaidReceipt[]
+  muster?: import('./muster').MusterView
+  evacuation?: Evacuation
+  household?: 'wagon' | 'market'
+  marketAt?: number
+  candidates?: Partial<Record<number, { ready: number; nearby: number; veteran?: number }>>
+  siteYields?: Partial<Record<number, import('./siteYield').SiteYield>>
   plan: Loadout
   era: number
   points: number
   primary: Family | null
   path: Path | null
   secondary: Family | null
-  /** Completed landmarks. An announced choice can still be under construction. */
+  /** Confirmed decisions in order: civilization, branch, borrowed technique. */
+  chosenAt?: number
   phase: number
   commitAt: number
+  pending?: ProjectOrder
+  maintenance: Maintenance
   supply: Recruitment
   aid:{post:number; wait:number; interrupt:number; restored:number}
   editing: number
@@ -347,14 +458,27 @@ export type TeamView = {
   available: boolean
   onlyHelper?: Kind
   advanceAt: number
-  completion: { at: number; kind: Building; repair: boolean } | null
+  completion: { at: number; kind: Building; repair: boolean; site?:number; span?:number } | null
+  aftermath?: EventReport
   mastery: number
+  /** In the Solo adventure, renown counts unique deeds. */
+  adventurer?: true
+  promotions?: Promotion[]
+  riposte?: number
+  rallyStrike?: number
+  bashStyle?: BashStyle
+  styleAt?: number
   rageUntil: number
   renown: number
   horn: number
   research: Research
+  crown?: import('./crown').Crown
+  relic?: RelicOffer
+  legend?: Legacy
   ward: number
   asset: Prize | null
+  /** Field pickups carried by this expedition captain, in Rush order. */
+  spoils?: Prize[]
   assetSlot: number
   major: number
   majorState:{mode:MajorAction;deployed:number;impact:number;openUntil:number;strike?:{from:Vec;to:Vec;radius:number}}
@@ -390,6 +514,9 @@ export type TeamView = {
   firstBow: number
 }
 export type Site = Vec & {
+  prosperity?: number
+  evacuation?: Evacuation
+  rescue?: Rescue
   name: SiteName
   owner: Owner
   raising: Owner
@@ -409,6 +536,10 @@ export type Structure = Vec & {
   owner: Side
   site: number
   work?: number
+  /** Remaining safety and automatic production locks in seconds. */
+  clear?: number
+  outage?: number
+  scar?: boolean
   hp: number
   max: number
   progress: number
@@ -420,6 +551,7 @@ export type Structure = Vec & {
   vacant?: boolean
 }
 export type Loot = Vec & {
+  personal?: true
   offer?:Opportunity
   kind: Prize
   owner: Owner
@@ -429,6 +561,9 @@ export type Loot = Vec & {
   expires: number
 }
 export type Zone = Vec & {
+  // Both human captains use owner 0. Keep the caster’s seat after launch.
+  captain?: Side
+  player?: boolean
   brake?: boolean
   trail?: Kind
   kind: HazardKind
@@ -448,18 +583,49 @@ export type Mob = Vec & {
   dir: number
   hit: number
   mark: number
+  openUntil?: number
+  jointUntil?: number
+  militia?: { town:number; slot:number; friendly:boolean }
+  cityGuard?: number
+  cityRaid?: Side
+  cityPatrol?: true
+  citySwing?: number
+  undead?: import('./afterlife').DeadMark
+  citadel?:'body'|'left'|'right'
+  hardware?:import('./harvesters').Hardware
+  divinity?:import('./forgotten').Divine
+  hybrid?:import('./diaspora').Hybrid
 }
-export type Bite = { side: Side; slot: number; by: number; left: number }
+export type Bite = { side: Side; slot: number; by: number; left: number; bell?:number }
+// The recorded interval is the active phase, excluding the warning. A
+// settlement can shelter from either army or a natural hazard in that time.
+export type EventReport = {
+  name: EventName
+  at: number
+  shelters: number
+  outages: number
+  saved: number
+  turned: number
+  giants?: number
+  cleared?: boolean
+}
 export type WorldEvent = {
   name: EventName
   serial: number
   stage: number
+  // The warning counts down. Road storms also count down their active
+  // phase. Other events keep their objectives until players resolve them.
+  storm?:import('./stormRules').StormRoad[]
+  startedAt?: number
+  remaining?: number
+  hold?: number[]
   left: number
   active: boolean
   route: number
   warning: number
   duration: number
   points: Vec[]
+  giantCredit?: number
 }
 export type BattleRecord = {
   losses: number
@@ -467,7 +633,25 @@ export type BattleRecord = {
   breach?: {at:number; posts:number; ground:number; attackers:number}
   setback?: {at:number; site:number; from:number; to:number}
 }
+export const RAID_STAGES = ['muster', 'march', 'battle', 'broken', 'repelled', 'sacked', 'recalled'] as const
+export type RaidReport = {
+  source: number
+  target: number
+  stage: (typeof RAID_STAGES)[number]
+  count: number
+  since: number
+}
+export type EmpireReport = { holds: number; towns: number; raid?: RaidReport }
 export type BasinView = {
+  gauntlet?: import('./gauntlet').Gauntlet
+  onslaught?: import('./onslaught').Onslaught
+  ford?: import('./fordRules').FordView
+  journey?: import('./journey').JourneyView
+  frontier?: import('./frontier').FrontierView
+  empire?: EmpireReport
+  worldSeed?: number
+  borderlands?: true
+  wilderness?: import('./wilderness').WildState[]
   record?:Pair<BattleRecord>
   teams: Pair<TeamView>
   sites: Site[]

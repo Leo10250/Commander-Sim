@@ -1,0 +1,78 @@
+/* The field stays live. On small screens the comparison can scroll while
+   the choices stay reachable and the captain stays in view. */
+#weapon-offer[hidden],#hud:is([data-planning],.directing,.conversing) #weapon-offer,
+#hud:has(#armory:not([hidden])) #weapon-offer {display:none}
+#weapon-offer {
+  position:absolute;z-index:6;right:var(--gap);top:calc(var(--gap) + 100px);
+  width:min(372px,100% - 2 * var(--gap));padding:10px 13px 13px;
+  background:var(--sheet);
+  font:550 14px/1.28 var(--ui);font-variant-numeric:tabular-nums;
+  pointer-events:none
+}
+#weapon-offer header {display:flex;justify-content:space-between;align-items:center;gap:8px}
+#weapon-offer header b {font-size:17px;color:#f2f6ff;font-weight:680}
+#weapon-offer header button {color:var(--active-ink);padding:6px 10px;min-height:34px;pointer-events:auto}
+#weapon-offer table {width:100%;border-spacing:0;table-layout:fixed;text-align:center;margin-top:6px}
+#weapon-offer :is(th,td) {padding:3px 2px;overflow-wrap:anywhere}
+#weapon-offer tr>:first-child {text-align:left;width:26%;font-weight:500;color:#b9cde3}
+#weapon-offer tr>:last-child {background:var(--tile)}
+#weapon-offer thead tr>:last-child {border-radius:var(--button-radius) var(--button-radius) 0 0}
+#weapon-offer tbody tr:last-child td:last-child {border-radius:0 0 var(--button-radius) var(--button-radius)}
+#weapon-offer thead th {color:#b9cde3;font-size:13px}
+#weapon-offer thead th:last-child,#weapon-offer .gear-names td:last-child {color:#ffdb8a}
+#weapon-offer .gear-names>* {border-bottom:1px solid var(--hairline)}
+#weapon-offer .gear-names img {display:block;width:38px;height:38px;margin:auto;image-rendering:pixelated}
+#weapon-offer small {display:block;font-size:12px;font-weight:500;color:#bdd3ea;margin:4px auto 2px}
+#weapon-offer .better {color:#8af2ce}
+#weapon-offer .worse {color:#ffaca0}
+#weapon-offer footer {display:grid;grid-template-columns:.85fr 1.1fr 1.15fr;gap:6px;margin-top:9px}
+#weapon-offer footer button {
+  min-height:42px;
+  font-weight:600;font-size:13px;padding:4px;pointer-events:auto
+}
+#weapon-offer footer button.primary:hover {background:#ffdc9f}
+#weapon-offer button:focus-visible {outline-offset:0}
+@media(max-width:700px),(max-height:600px) {
+  #weapon-offer {font-size:13px;padding:6px 9px 9px;width:min(322px,100% - 2 * var(--gap))}
+  #weapon-offer :is(th,td) {padding:2px}
+  #weapon-offer .gear-names img {width:28px;height:28px}
+  #weapon-offer footer {gap:4px;margin-top:6px}
+  #weapon-offer footer button {font-size:12px;min-height:40px}
+}
+@media(max-height:500px) {
+  #weapon-offer {top:calc(var(--gap) + 46px);width:min(304px,100% - 2 * var(--gap));font-size:12px}
+  #weapon-offer :is(th,td) {padding:1px}
+  #weapon-offer .gear-names img {display:none}
+  #weapon-offer header b {font-size:14px}
+  #weapon-offer header button {padding:4px}
+  #weapon-offer small {margin:1px auto}
+  #weapon-offer footer button {min-height:36px}
+}
+@media(max-width:850px) and (min-width:611px) {
+  #weapon-offer {width:min(340px,50% - 50px)}
+}
+@media(max-width:610px),(max-height:500px) {
+  #weapon-offer {
+    display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+    top:calc(var(--gap) + 46px);max-height:calc(100% - 2 * var(--gap) - 46px)
+  }
+  #weapon-offer .offer-stats {
+    overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+    scrollbar-color:#66819b var(--sheet);pointer-events:auto
+  }
+  #weapon-offer :is(th,td) {padding:1px}
+  #weapon-offer small {margin:1px auto}
+}
+@media(max-width:610px) and (min-height:510px) {
+  #weapon-offer {
+    left:50%;translate:-50% 0;right:auto;width:min(360px,100% - 2 * var(--gap));
+    max-height:calc(50% - 92px - var(--gap));font-size:12px;line-height:1.18
+  }
+  #weapon-offer .gear-names img {display:inline-block;width:20px;height:20px;vertical-align:middle;margin-right:3px}
+}
+@media(max-width:610px) and (min-height:510px) and (max-height:670px) {
+  #weapon-offer {top:var(--gap);max-height:calc(50% - 46px - var(--gap))}
+}
+@media(max-height:345px) {
+  #weapon-offer {top:var(--gap);max-height:calc(100% - 2 * var(--gap))}
+}

@@ -1,5 +1,9 @@
 // Icons share a sixteen-pixel grid with the soldier sprites.
 const glyphs = {
+  fling: 'M10 1h4v1h1v3h-1v1h-4V5H9V2h1zM3 3h2v2h2v1h2v2h2V7h3v2h-1v2h2v3h-3v-2H9v2H7v2H4v-3h2v-2H5V9h2V8H4V7H3zM0 8h3v2H0zm0 4h4v1H0z',
+  boulder: 'M9 1h4v1h2v2h1v5h-2v2H9V9H7V4h2zM9 4v2h2V4h2V3h-3v1zM1 9h1V8h1V7h1V6h2v2H5v1H4v1H3v1H1zm2 5h1v-1h1v-1h1v-1h2v2H7v1H6v1H3z',
+  stomp: 'M4 1h6v6h3v1h2v3H3V8h1zM1 12h6l-2 2H2v1H0v-2h1zm9 0h4v1h2v2h-4v-1h-2zM8 12h1v4H6z',
+  horn: 'M2 5h3v2h2V6h2V5h1V3h1V2h2v2h1v3h1v3h1v2h-3v-1h-3v-1H8v3H7v1H4v-1H3V9H1V6h1zM5 9v3h1V9z',
   create: 'M1 3h2v2h2V3h2v4h2V3h2v2h2V3h2v5h-1v5h1v2H9v-4H7v4H1v-2h1V8H1V3zm2 5v2h2V8zm8 0v2h2V8zM7 1h5v2H9v3H7z',
   join: 'M6 1h8v14H6v-2h6V3H6zM4 4h2v1h1v1h1v1h2v2H8v1H7v1H6v1H4v-2h1V9H0V7h5V6H4z',
   solo: 'M1 1h3v1h1v1h1v1h1v1h1v1h1v1h1V6h1V5h2v2h-1v1h-1v2h1v1h1v1h2v3h-3v-2h-1v-1h-1v-1H8v1H7v1H5v-2h1v-1h1V9H6V8H5V7H4V6H3V5H2V4H1zM15 1v3h-1v1h-1v1h-1V5h-2v1H9V4h1V3h1V2h1V1zM3 9h2v1H4v3H3v2H0v-3h2v-1h1z',

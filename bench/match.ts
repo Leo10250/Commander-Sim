@@ -1,3 +1,4 @@
+import { loadPhases } from './load-phases'
 import { remotePlots } from '../src/game/map'
 import { Battle } from '../src/game/battle'
 import { ARMIES, Button, facing, neutral, type Army } from '../src/game/model'
@@ -6,14 +7,16 @@ import { packSeats, unpack } from '../src/game/wire'
 
 // Run the worker at 60 simulation steps / 30 snapshots per second of game
 // time. Measure decoding separately. None of these timings are browser FPS.
-function measure(size: Army | 1000, seconds: number) {
-  const stress = size === 1000
+type Fixture = Army | 400 | 1000
+function measure(size: Fixture, seconds: number, growth?: true) {
+  const stress = size > 250
   function start(round: number) {
     // The stress fixture is deliberately outside the set of legal lobby sizes.
     // Keep the product's packet validator strict. Only measure encoding here.
     const match = new Battle(size as Army, round, {
       plans: [defaultPlan(), defaultPlan()],
       seed: 317 + round,
+      growth,
       drill: 'blood',
     })
     if (match.basin) {
@@ -27,11 +30,14 @@ function measure(size: Army | 1000, seconds: number) {
     return match
   }
   let battle = start(1)
+  const phases = process.env.BENCH_PHASES && battle.basin ? loadPhases(battle.basin) : undefined
   const total: number[] = [],
     simulation: number[] = [],
     packing: number[] = []
   const decode: number[] = []
+  const heap = [process.memoryUsage().heapUsed]
   let bytes = 0,
+    hostBytes = 0,
     peak = 0,
     shots = 0,
     creatures = 0
@@ -56,10 +62,12 @@ function measure(size: Army | 1000, seconds: number) {
       )
       if (p && !battle.basin.teams[0].commitAt) cmd.project = { action: p.action, target: p.target }
     }
+    phases?.begin()
     const before = performance.now()
     battle.input(0, cmd)
     battle.advance(true)
     const advanced = performance.now()
+    phases?.finish()
     const seats = battle.tick % 2 === 0 || battle.outcome !== null ? packSeats(battle) : null
     const end = performance.now()
     simulation.push(advanced - before)
@@ -67,6 +75,7 @@ function measure(size: Army | 1000, seconds: number) {
     // Both seats are projected by the worker, only the guest crosses the wire.
     const msg = seats?.[1]
     if (msg) {
+      hostBytes += seats[0].byteLength
       packing.push(end - advanced)
       bytes += msg.byteLength
       peak = Math.max(peak, msg.byteLength)
@@ -80,25 +89,44 @@ function measure(size: Army | 1000, seconds: number) {
         decode.push(performance.now() - begin)
       }
     }
+    if (step % 60 === 59) heap.push(process.memoryUsage().heapUsed)
   }
-  function p95(samples: number[]) {
-    if (!samples.length) return 'n/a'
+  function distribution(samples: number[]) {
+    if (!samples.length) return null
     samples.sort((a, b) => a - b)
-    return samples[Math.floor(0.95 * samples.length)].toFixed(3)
+    return [0.5, 0.95, 0.99, 1].map(
+      (p) => +samples[Math.min(samples.length - 1, Math.floor(p * samples.length))].toFixed(3),
+    )
   }
   return {
-    soldiers: size * 2,
-    'step p95 ms': p95(simulation),
-    'seats p95 ms': p95(packing),
-    'step + encode p95 ms': p95(total),
-    'decode p95 ms': p95(decode),
-    'largest packet B': peak,
-    'payload kbit/s': Math.round((bytes * 8) / seconds / 1000),
-    'peak effects': shots,
-    'peak creatures': creatures,
+    size: growth ? 'growth' : size,
+    stress,
+    seconds,
+    ticks: total.length,
+    phases: phases?.result(),
+    frames: packing.length,
+    step: distribution(simulation),
+    pair: distribution(packing),
+    total: distribution(total),
+    decode: distribution(decode),
+    overruns: total.filter((t) => t > 1000 / 60).length,
+    peakBytes: peak,
+    guestKbps: Math.round((bytes * 8) / seconds / 1000),
+    pairBufferMiB: +((hostBytes + bytes) / 2 ** 20).toFixed(2),
+    sampledHeapMiB: distribution(heap.map((n) => n / 2 ** 20)),
+    shots,
+    creatures,
   }
 }
 measure(100, 3)
-const sizes: (Army | 1000)[] = [...ARMIES]
-if (process.argv.includes('--stress')) sizes.push(1000)
-for (const size of sizes) console.table([measure(size, size === 1000 ? 30 : 60)])
+const sizes: Fixture[] = [...ARMIES]
+if (process.argv.includes('--stress')) sizes.push(400, 1000)
+console.log(
+  'Distribution = p50/p95/p99/max. Timings in ms. Pair buffers include host. Heap samples include harness.',
+)
+for (const size of sizes) {
+  if (process.env.BENCH_SIZE && size !== Number(process.env.BENCH_SIZE)) continue
+  console.log(JSON.stringify(measure(size, size > 250 ? 30 : 60)))
+}
+if (!process.env.BENCH_SIZE || process.env.BENCH_SIZE === 'growth')
+  console.log(JSON.stringify(measure(40, 60, true)))

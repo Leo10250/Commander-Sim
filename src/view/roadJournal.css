@@ -1,0 +1,36 @@
+#app #hud.roaming :is(.garrison,.era-panel,#build-launch,#advance,#local-updates,#supply-info),
+#app #hud.alone :is(.orders,#command-key,#squad-button), #app #hud.directing #road-note,
+#app #hud.oath #survey { display:none!important }
+#app #hud.alone #field-orders #realm-key {left:50%;transform:translateX(-50%)}
+#app #field-orders #realm-key.war-bell { background:#492632;color:#ffd0a7;border-color:#ffae65 }
+#app #field-orders #realm-key.war-bell small {color:#ffe49a}
+#road-note {
+ position:absolute;left:var(--gap);top:var(--gap);color:#ffdd91;background:var(--hud-bg);
+ display:flex;align-items:center;gap:10px;padding:9px 14px 10px 10px;border:1px solid var(--hairline);border-radius:var(--tile-radius);
+ box-shadow:var(--hud-shadow);font-family:var(--ui);line-height:1.25;font-weight:600;text-shadow:none;
+}
+#road-note div { display:grid;gap:4px }
+#road-note b {font-size:1.15em;font-weight:700}
+#road-note span {font-size:.94em;color:#d7edff}
+#app #hud.oath #road-note {border-color:#ffdc80}
+#app #hud.oath #road-note span { color:#ffdf85 }
+#app #hud #field-orders #road-note.raised {left:50%;transform:translateX(-50%);top:calc(var(--gap) + 57px);border-color:#ffde8a;box-shadow:var(--hud-shadow);padding-block:5px}
+#road-note .story-seal {width:32px;height:32px}
+#app #hud #field-orders #road-note.story {background:#392b34f5;border-color:#ffcd7566}
+#road-note.story .story-seal {filter:drop-shadow(0 0 7px #ffb43877)}
+#road-note.story span {color:#fff0d1}
+#app #hud #field-orders #road-note.watching {background:var(--active);border-color:var(--active-line)}
+#road-note.watching span {color:#e9fff4}
+#app #hud #field-orders #road-note.overrun {background:#462632f5;border-color:#ff9e8077}
+#app #field-orders #post-mara:not([hidden]) {position:absolute;inset:0;pointer-events:auto;cursor:pointer;border:none;box-shadow:none;background:transparent;width:100%;height:100%}
+#app #field-orders #post-mara:is(:hover,:focus-visible) {outline:2px solid #ffe995;background:#ffe28d16}
+#app #field-orders #post-mara[hidden] {display:none}
+#app #hud #field-orders #road-note[hidden] { display:none }
+#app #hud:has(#road-note.raised:not([hidden])) .score-stack {top:calc(var(--gap) + 139px)}
+@media(max-width:920px) {
+ #road-note {max-width:28vw;padding:6px 9px;font-size:12px}
+ #field-orders #road-note .banner-art {display:none}
+}
+@media(max-width:700px) {
+ #road-note {top:calc(46px + var(--gap));max-width:42vw}
+}

@@ -1,0 +1,139 @@
+#road-modal .town-desk .resident-page {container:residents / inline-size}
+#road-modal .town-desk .resident-preview {gap:.65em;font-weight:500;overflow-wrap:anywhere;flex:none}
+#road-modal .people-content {display:grid;gap:.55em;min-width:0}
+#road-modal .people-card {
+  display:grid;gap:.4em .9em;min-width:0;padding:.8em 1em;background:#0c1828;
+  border:1px solid var(--hairline);border-radius:var(--tile-radius);line-height:1.4;color:#d6e3f2;font-weight:500
+}
+#road-modal .people-card:has(>.court-portrait) {grid-template-columns:auto minmax(0,1fr)}
+#road-modal .people-card .court-portrait {
+  grid-row:1/span 2;align-self:center;width:96px;height:96px;image-rendering:pixelated
+}
+#road-modal .people-card .resident-portrait img {display:block;width:100%;height:100%;image-rendering:pixelated}
+#road-modal .family-heading {flex:none;gap:.4em}
+#road-modal .family-filter,#road-modal .family-place {display:flex;align-items:center;gap:.35em;max-width:100%}
+#field-orders #road-modal .town-desk .family-heading button {padding:.4em .8em;font-size:1em;gap:.5em}
+#field-orders #road-modal .town-desk .family-place button {width:2.7em;padding:0}
+#road-modal .family-place strong {min-width:6em;text-align:center}
+#road-modal .people-card .spouse-service {color:#ffdc8c;font-variant-numeric:tabular-nums}
+@container residents (max-width:539px) {
+  #road-modal .family-heading {justify-content:center}
+  #road-modal .family-filter {flex:1 0 auto}
+  #field-orders #road-modal .town-desk .family-filter button {flex:1 0 auto}
+}
+@media(max-width:760px),(pointer:coarse) {
+  #field-orders #road-modal .town-desk .family-heading button {min-height:44px}
+  #field-orders #road-modal .town-desk .family-place button {min-width:44px}
+}
+#road-modal .people-title {display:flex;gap:.3em 1em;flex-wrap:wrap;align-items:center;justify-content:space-between}
+#road-modal .people-title strong,.people-confirm strong {color:#ffdf99;font-weight:680;font-size:1.08em}
+#road-modal .people-title span {color:var(--active-ink);font-variant-numeric:tabular-nums}
+#road-modal .people-card small,#road-modal .people-help {display:block;margin-top:.3em;color:var(--soft);font-size:.94em}
+#road-modal .people-card .people-short {color:#ffbc8a;font-weight:650}
+#road-modal .marriage-benefit {margin-top:.38em;color:#a4efdc;font-weight:600}
+#road-modal .royal-gift {margin-top:.18em;color:#ffdc8c;font-variant-numeric:tabular-nums;font-weight:600}
+#road-modal .marriage-details {color:#c2d3e7;font-size:.95em;line-height:1.45}
+#road-modal .marriage-details summary {
+  cursor:pointer;touch-action:manipulation;width:fit-content;max-width:100%;
+  color:#bddbff;padding:.4em .25em .4em 0;font-weight:600
+}
+#road-modal .marriage-details summary:is(:hover,:focus-visible) {color:#fff}
+#road-modal .marriage-details summary:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+#road-modal .marriage-details>div+div {margin-top:.36em}
+#road-modal .marriage-details small:first-of-type {margin-top:.6em;border-top:1px solid var(--hairline);padding-top:.6em}
+#road-modal .people-card:has(.marriage-details[open]) .court-portrait {align-self:start}
+#road-modal .people-dialogue:has(.marriage-details[open]) {align-items:start}
+#field-orders #road-modal .town-desk .people-actions button[data-person-action="findSupply"]:not([data-link="0"]) {
+  color:var(--active-ink);border-color:var(--active-line)
+}
+#road-modal .people-card progress {display:block;width:100%;height:.46em;accent-color:#e28b99;margin:0 0 .5em}
+#road-modal .town-desk .people-actions {
+  display:flex;grid-column:1/-1;align-items:center;align-self:end;flex-wrap:wrap;gap:.5em;margin-top:.18em
+}
+#field-orders #road-modal .town-desk .people-actions button {
+  max-width:100%;overflow-wrap:anywhere;font-size:.97em;padding:.5em .85em;gap:.4em
+}
+#field-orders #road-modal .town-desk .people-actions button:is([data-link="0"],[data-desk=decision],[data-visit]) {
+  background:var(--warm);color:#1d232d;font-weight:700
+}
+#field-orders #road-modal .town-desk .people-actions button:is([data-link="0"],[data-desk=decision],[data-visit]):hover {background:#ffda96}
+#field-orders #road-modal .town-desk .people-actions button:is([data-link="0"],[data-desk=decision],[data-visit]) kbd {color:#172333;background:#1a263215}
+#field-orders #road-modal .town-desk .people-actions button:disabled {opacity:.65;cursor:default}
+#road-modal .town-desk .resident-speech {background:var(--tile);padding:.56em .8em;color:#d6e3f2}
+
+/* The roster shares the article's scroll area. Collapse empty seats for a
+   smaller household, and wrap additional residents into the next row. */
+#field-orders #road-modal .town-desk .resident-page .town-plans {
+  --seats:6;--seat-gap:.45em;--figure:72px;
+  display:grid;gap:var(--seat-gap);overflow:visible;
+  grid-template-columns:repeat(auto-fit,minmax(calc(100% / var(--seats) - var(--seat-gap)),1fr))
+}
+#field-orders #road-modal .town-desk .resident-page [data-plan] {
+  min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  gap:.16em;font-size:1em;padding:.32em .25em .55em
+}
+#field-orders #road-modal .town-desk .resident-page [data-plan] img {
+  width:var(--figure);height:var(--figure);max-width:100%;image-rendering:pixelated
+}
+#field-orders #road-modal .town-desk .resident-page [data-plan] span {
+  display:flex;flex-direction:column;flex:1;gap:.18em;width:100%;text-align:center;font-weight:670
+}
+#field-orders #road-modal .town-desk .resident-page [data-plan] :is(small,em) {
+  font-size:.87em;line-height:1.25;text-wrap:balance
+}
+#field-orders #road-modal .town-desk .resident-page [data-plan] em {margin-top:auto}
+#field-orders #road-modal .town-desk .resident-page [data-plan] kbd {
+  top:.35em;right:.35em;min-width:1.45em;height:1.5em;padding:0 .24em;font-size:.78em
+}
+#road-modal .town-desk .family-page .people-help {margin:0 .35em;line-height:1.4}
+@container residents (min-width:540px){
+  #road-modal .family-page .people-card .court-portrait {grid-row:1/span 3}
+  #road-modal .family-page .people-card .court-portrait~.people-actions {grid-column:2}
+  #road-modal .people-dialogue {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #road-modal .people-dialogue .people-card {padding:.7em .8em}
+  #road-modal .people-dialogue .people-card:nth-child(3) {grid-column:1/-1}
+}
+@container residents (min-width:650px){
+  #road-modal .family-page .people-card .court-portrait {width:144px;height:144px}
+  /* A local partner can appear alongside the six visiting delegates. */
+  #field-orders #road-modal .town-desk .family-page .town-plans:has([data-plan="6"]:last-child) {
+    --seats:7;--figure:54px
+  }
+}
+@container residents (max-width:649px){
+  #field-orders #road-modal .town-desk .resident-page .town-plans {--figure:54px}
+  #road-modal .people-dialogue .people-card .court-portrait {width:72px;height:72px}
+}
+@container residents (max-width:539px){
+  #field-orders #road-modal .town-desk .resident-page .town-plans {--seats:3;--figure:48px}
+  #field-orders #road-modal .town-desk .family-page .town-plans:has([data-plan="3"]:last-child) {--seats:4}
+}
+@container residents (max-width:339px){
+  #field-orders #road-modal .town-desk .family-page .town-plans:has([data-plan="3"]:last-child) {--seats:2}
+}
+@container residents (max-width:420px){
+  #road-modal .people-card .court-portrait {grid-row:1;width:72px;height:72px}
+  #road-modal .people-card .people-title+div {grid-column:1/-1}
+  #road-modal .people-card .people-title {align-content:center}
+}
+@media(max-height:540px){
+  #field-orders #road-modal .town-desk .resident-page .town-plans {--figure:36px}
+  #field-orders #road-modal .town-desk .resident-page [data-plan] {padding-block:.2em .35em;gap:0}
+  #road-modal .family-page .people-card .court-portrait {width:96px;height:96px}
+}
+@media(max-width:760px){
+  #road-modal .people-card {padding:.66em .8em}
+  #field-orders #road-modal .town-desk .people-actions button {min-height:42px}
+  #field-orders #road-modal .town-desk:has(.resident-page) footer {display:none}
+}
+@media(max-width:760px),(pointer:coarse){
+  #road-modal .marriage-details summary {min-height:44px;padding-block:.8em}
+}
+
+#road-modal .resident-page {scroll-padding-block:8px}
+#road-modal .resident-page :is([data-visit],.marriage-details>div,.people-actions) {scroll-margin-block:6px}
+@media(max-width:480px) {
+  #field-orders #road-modal .town-desk .family-page [data-plan] {padding-block:.18em .3em}
+  #field-orders #road-modal .town-desk .family-page [data-plan] span {gap:.07em}
+  #field-orders #road-modal .town-desk .family-page .people-card {padding:.6em .7em;gap:.38em}
+}

@@ -1,0 +1,12 @@
+#app #hud.basin-hud .interactions.choosing #breach:not([hidden]) { display:none }
+#app #hud.basin-hud #breach:not([hidden]) {
+  --edge:#ffc375;
+  position:relative; display:flex; gap:.75em; align-items:center;
+  padding:.45em .85em .72em; background:#201f30f5; border:1px solid var(--edge);
+  text-align:left; color:var(--edge); line-height:1.12; font-size:1em;
+}
+#app #hud.basin-hud #breach[data-open=true] { --edge:#88efd8; background:#103336f5 }
+#hud #breach kbd { position:static; background:var(--edge); color:#162034; font-size:1.2em }
+#hud #breach span { display:grid; gap:.2em }
+#hud #breach small { color:#fff1d9; font-size:.95em }
+#hud #breach i { position:absolute; bottom:0; left:0; height:4px; width:100%; transform-origin:left; background:var(--edge) }

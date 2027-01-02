@@ -1,6 +1,6 @@
 import { type Find, type FindOrder, type Creature, RECOVERY_TIME } from '../game/content'
 import { MID, type Side, type Frame, dist2 } from '../game/model'
-import { offers, recruits, salvageRole, techniques, type Offer } from '../game/discoveries'
+import { offers, recruits, recoveryCrew, techniques, type Offer } from '../game/discoveries'
 import { detail, t } from '../i18n'
 import { miniFigure } from './basinArt'
 import { join, say } from './insight'
@@ -167,7 +167,7 @@ export class Finds {
       team = v.teams[s]
     const list = (this.list = offers(v, s, f.tick))
     if (!list.length) {
-      this.button.hidden = true
+      this.button.toggleAttribute('hidden', true)
       this.close()
       return
     }
@@ -209,7 +209,7 @@ export class Finds {
             ? ''
             : team.asset || v.loot.some((a) => a.owner === s)
               ? say('Loot slot occupied', '战利品名额已用')
-              : !team.available || (team.onlyHelper && item && team.onlyHelper===salvageRole(item,true))
+              : !item || !recoveryCrew(team,item,true)
                 ? t('noCrew')
                 : ''
     const left = Math.ceil((until - f.tick) / 60) + t('sec')

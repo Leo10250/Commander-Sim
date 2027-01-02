@@ -1,0 +1,99 @@
+#field-orders #road-use.veteran {
+  background:var(--hud-bg);
+  padding:.35em .75em .35em .45em;gap:.66em;text-shadow:none;line-height:1.12
+}
+#field-orders #road-use.veteran:hover {background:var(--hover-tile)}
+#road-use.veteran img {width:2.6em;height:2.6em;object-fit:contain;image-rendering:pixelated}
+#road-use.veteran svg {width:1.65em;height:2em;flex:none}
+#road-use.veteran kbd {flex:none;text-shadow:none}
+#road-use.veteran>*,#road-vigil>* {pointer-events:none}
+#app #hud.adventuring:has(#road-use.veteran,#road-vigil:not([hidden])) .score-stack .mission,
+#app #hud.adventuring:has(#road-vigil.verdict) #road-note:not(.urgent) {display:none!important}
+
+/* Reuse the objective space while the watch is out, reserving the
+   upper center for the verdict and for urgent combat warnings. */
+#field-orders #road-vigil {
+  --accent:var(--warm);--base-color:var(--hud-bg);
+  position:absolute;left:var(--gap);top:calc(var(--gap) + clamp(152px,11.3vw,180px));
+  display:grid;align-content:center;justify-content:stretch;gap:.36em;width:min(28vw,326px);
+  background:var(--base-color);color:#eff6ff;
+  box-shadow:var(--hud-shadow);border:1px solid var(--hairline);border-radius:var(--tile-radius);
+  padding:.54em .8em .65em;text-align:left;text-shadow:none;
+  font-size:clamp(14px,1.09vw,18px);line-height:1.28;white-space:normal
+}
+#field-orders #road-vigil:is(:hover,:focus-visible) {border-color:var(--accent)}
+#field-orders #road-vigil:is([data-phase=battle],[data-phase=lost]) {--accent:#ffab81;--base-color:#492236f5}
+#field-orders #road-vigil[data-phase=held] {--accent:var(--active-ink);--base-color:var(--active)}
+#field-orders #road-vigil .vigil-head {
+  display:flex;align-items:center;gap:.45em;color:var(--accent);font-size:.91em;
+  letter-spacing:.04em;text-transform:uppercase
+}
+#road-vigil .vigil-head svg {flex:none;width:1.42em;height:1.71em}
+#road-vigil .vigil-head b {margin-left:auto;font-size:1.16em;white-space:nowrap;letter-spacing:normal}
+#road-vigil strong {font-size:1.17em;font-weight:650}
+#field-orders #road-vigil small {font-size:.98em;color:#dbf0ff}
+#field-orders #road-vigil small b {color:#ffb294}
+#hud.adventuring:not(.invasion-live) #road-goal.invasion:not([hidden])~#road-vigil {
+  top:calc(var(--gap) + clamp(262px,21vw,330px))
+}
+#hud.adventuring:has(:is(#skill-info,#supply-info):not([hidden])) #road-vigil:not(.verdict),
+#app:has(#pass-screen:not([hidden]) .veteran-council) #hud {visibility:hidden}
+#app #hud.adventuring #road-vigil.verdict {
+  width:max-content;max-width:54vw;left:50%;top:var(--notice-y);transform:translateX(-50%);
+  grid-template-columns:auto 1fr;column-gap:.85em;row-gap:.22em;font-size:clamp(15px,1.24vw,20px);
+  border:1px solid var(--hairline);padding:.68em 1em;box-shadow:var(--hud-shadow)
+}
+#road-vigil.verdict .vigil-head {grid-area:1/2}
+#road-vigil.verdict .vigil-head svg {position:absolute;left:1em;width:2.8em;height:3.36em;top:50%;transform:translateY(-50%)}
+#road-vigil.verdict :is(strong,small) {grid-column:2}
+#road-vigil.verdict strong {font-size:1.35em}
+#road-vigil.verdict::before {content:'';grid-area:1/1/4/2;width:2.6em}
+@media(prefers-reduced-motion:no-preference){
+  #app:not(.reduced) :is(#road-vigil.verdict,#road-use.veteran) {animation:war-alert .45s ease-out}
+}
+@media(max-width:1080px),(max-height:660px){
+  #field-orders #road-vigil {top:calc(var(--gap) + 128px);font-size:13px;width:clamp(200px,28vw,270px)}
+  #field-orders #road-use.veteran {font-size:14px;max-width:60vw}
+  #road-use.veteran svg {display:none}
+}
+
+#pass-screen .pass-card .veteran-council {width:min(665px,94vw);font:500 clamp(15px,1.15vw,18px)/1.42 var(--ui)}
+.veteran-council header {display:grid;grid-template-columns:35% 1fr;align-items:center;gap:1.1em}
+.veteran-council header img {width:100%;height:auto;border-radius:var(--tile-radius);image-rendering:pixelated}
+#pass-screen .veteran-council h2 {font-size:clamp(23px,2vw,30px);margin-block:.17em}
+#pass-screen .veteran-council header small {color:var(--soft)}
+.veteran-council header p {margin:.5em 0 0;color:#e5effa;font-size:1em}
+.veteran-council .vigil-threat {
+  display:flex;align-items:center;gap:.65em;background:#3a2235;color:#ffd2af;
+  padding:.7em .9em;border-radius:var(--tile-radius)
+}
+.veteran-council svg {flex:none;width:1.42em;height:1.7em}
+.veteran-council .pass-options small {display:block;line-height:1.28;margin-top:.16em}
+#pass-screen .veteran-council button:disabled {
+  color:var(--soft);background:#15253a;border-color:transparent;cursor:default;opacity:1
+}
+#pass-screen .veteran-council button:disabled small {color:#ffb28e}
+#pass-screen .veteran-council button:disabled kbd {color:var(--soft);background:#101d2c80}
+.veteran-council footer small {text-align:right}
+@media(max-width:620px),(max-height:570px) {
+  #pass-screen .pass-card .veteran-council {padding:12px 14px;max-height:100%;font-size:14px}
+  .veteran-council header {grid-template-columns:29% 1fr;gap:12px}
+  #pass-screen .veteran-council h2 {font-size:20px}
+  #pass-screen .veteran-council small {font-size:13px}
+  #pass-screen .veteran-council button {padding:6px 9px;gap:9px;min-height:44px}
+  .veteran-council .pass-options {gap:5px}
+  .veteran-council button b {font-size:16px}
+  .veteran-council footer {margin:8px 0 0}
+}
+@media(min-width:526px) and (max-height:450px) {
+  #pass-screen .pass-card .veteran-council {
+    width:min(850px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);
+    gap:8px 12px;align-items:center;padding:10px 12px
+  }
+  .veteran-council header {margin:0;grid-template-columns:30% 1fr;gap:8px}
+  .veteran-council header p {font-size:13px;line-height:1.32}
+  .veteran-council .vigil-threat {margin:0;font-size:13px;padding:.48em .6em}
+  .veteran-council .pass-options {grid-column:2;grid-row:1/4}
+  #pass-screen .pass-card .veteran-council footer {flex-wrap:nowrap;margin:0}
+  .veteran-council .pass-options button {justify-content:flex-start}
+}

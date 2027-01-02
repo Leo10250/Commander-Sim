@@ -2,78 +2,94 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { field } from './fixture'
 import {
-  FAMILIES,
-  FINALS,
-  LANDMARKS,
+  MILESTONES,
   PATHS,
   TYPES,
   family,
   machine,
+  majorFor,
   type Kind,
   type Path,
 } from '../src/game/content'
 import { census, doctrine, formations, generation, seniority } from '../src/game/doctrine'
+import { online } from '../src/game/map'
+import { CAMPS } from '../src/game/model'
 import { attend, contactPower, followThrough, guardPulse, prey } from '../src/game/specialists'
 import { pack, unpack } from '../src/game/wire'
 
-function advanced(path: Path = 'modern') {
+function trainingCamp() {
   const f = field(40, {}, 'merchant', 127)
-  const { b, blue } = f
-  b.creatures = []
-  const fam = family(path)
-  const primary = b.land.add(0, -1, LANDMARKS[FAMILIES.indexOf(fam)], { x: 113, y: 602 }, true)
-  const final = b.land.add(0, -1, FINALS[PATHS.indexOf(path)], { x: 210, y: 602 }, true)
-  Object.assign(blue, { primary: fam, path, phase: 2, era: 3, points: 228 })
-  return { ...f, primary, final, count: () => census(unpack(pack(f.game)), 0) }
+  f.b.creatures = []
+  // Keep the same post when automatic upgrades turn it into a fort or castle.
+  const post = f.b.buildings.find(p => p.owner === 0 && p.site === -1 && p.kind === 'bastion')
+  assert(post)
+  return { ...f, post, count: () => census(unpack(pack(f.game)), 0) }
+}
+
+function advanced(path: Path = 'modern') {
+  const f = trainingCamp()
+  Object.assign(f.blue, { primary: family(path), path, phase: 2, era: 3, points: MILESTONES[3] })
+  return f
 }
 
 for (const path of PATHS)
-  test('three generations, gradual retraining, no replacement major · ' + path, () => {
-    const { game, blue, b, left, right, primary, final, count, tick } = advanced(path)
-    primary.down = 99
+  test('three generations, immediate retraining, no replacement major · ' + path, () => {
+    const { game, blue, b, left, right, input, tick, count, post } = trainingCamp()
+    blue.points = MILESTONES[3]
     tick(120)
+    assert.equal(blue.era, 3)
     assert(!count().armed)
     assert.equal(blue.major, -1)
-    primary.down = 0
-    final.down = 99
+    input({ lineage: family(path) })
     tick(600)
     assert.equal(count().armed, 14)
     assert.equal(count().branch, 0)
     assert.equal(blue.major, -1)
-    final.down = 0
-    tick(70)
-    assert(count().branch >= 1 && count().branch < 5)
+    input({ lineage: path })
+    tick(2)
+    assert(count().branch >= 1)
     tick(1020)
     const result = count()
-    assert.deepEqual([result.total, result.armed, result.branch], [39, 33, 25])
+    // The major leaves the census after the instant refit. Existing soldiers
+    // keep earned equipment even if the new target is one lower.
+    assert.deepEqual([result.total, result.branch], [39, 25])
+    assert(result.armed === 33 || result.armed === 34)
     assert(result.counts.size >= 8)
     for (const [k] of formations[path]) assert(result.counts.has(k), k + ' is missing')
     const major = left[blue.major]
     assert(TYPES[major.kind].major)
+    assert.equal(major.kind, majorFor(path))
     b.fight.hurt(major, 1e5, right[0])
     tick(60)
     assert.equal(blue.major, -1)
     assert(blue.native)
-    assert.deepEqual([count().total, count().armed, count().branch], [39, 33, 25])
-    final.down = 90
+    assert.deepEqual([count().total, count().armed, count().branch], [39, result.armed, 25])
+    assert(online(post))
+    b.land.disable(post, 90)
     tick(450)
+    assert(post.down > 0)
     assert.equal(count().branch, 25)
-    assert.equal(count().stage, 1)
+    assert.equal(count().stage, 3)
     assert.equal(unpack(pack(game)).basin!.teams[0].major, -1)
   })
 
-test('branch equipment never appears from an era alone, or before a completed landmark', () => {
-  const { b, blue, left, tick } = field()
+test('branch equipment requires a compatible civilization and branch, regardless of era', () => {
+  const { b, blue, left, tick, input } = field()
   b.creatures = []
-  blue.points = 228
+  blue.points = MILESTONES[3]
   tick(800)
   assert.equal(blue.era, 3)
   assert(!left.some((u) => generation(u.kind)))
-  const first = b.land.add(0, -1, 'foundry', { x: 113, y: 602 })
-  blue.primary = 'industry'
-  tick(120)
-  assert(first.progress < 1)
+  input({ lineage: 'modern' })
+  tick(2)
+  assert.equal(blue.phase, 0)
   assert(!left.some((u) => generation(u.kind)))
+  input({ lineage: 'industry' })
+  tick(2)
+  input({ lineage: 'magic' })
+  tick(2)
+  assert.equal(blue.phase, 1)
+  assert(!left.some(u => generation(u.kind) === 2))
 })
 test('mixes apportion exactly, a range shifts training without changing branch mass', () => {
   for (const path of PATHS) {
@@ -251,47 +267,79 @@ test('last defense credits an actual attack even while the last soldier is posse
   assert.equal(right[0].stands, 0)
 })
 
-test('a paid wave cannot borrow a ruined branch and veterans serving through the outage keep their equipment', () => {
-  const { tick, left, right, b, blue, final, count } = advanced('monster')
+test('a paid wave and its veterans retain their branch during a building outage', () => {
+  const { game, tick, left, right, b, blue, count, post } = advanced('monster')
   tick(1200)
-  const vet = left.find((u) => generation(u.kind) === 2)!
-  const career = vet.serial,
-    kind = vet.kind
+  const vet = left.find((u) => u.hp && generation(u.kind) === 2)
+  assert(vet)
+  const career = vet.serial
   vet.merit = 6
-  const losses = left.filter((u) => u !== vet && generation(u.kind) === 2).slice(0, 5)
-  for (const v of [...losses, left[blue.major]]) b.fight.hurt(v, 1000, right[0])
-  b.land.disable(final, 39)
-  tick(34 * 60)
+  const losses = left.filter((u) => u.hp && u !== vet && generation(u.kind) === 2).slice(0, 5)
+  const fallen = [...losses, left[blue.major]]
+  assert.equal(fallen.length, 6)
+  const reserves = game.army.reserves[0]
+  for (const v of fallen) b.fight.hurt(v, 1000, right[0])
+  assert(fallen.every(u => !u.hp))
   assert.equal(count().branch, 20)
-  assert(losses.some((u) => u.hp))
-  for (const v of losses) if (v.hp) assert(generation(v.kind) < 2)
-  assert.equal(vet.kind, kind)
+  assert(online(post))
+  b.land.disable(post, 39)
+  tick(34 * 60)
+  assert(post.down > 0)
+  assert.equal(game.army.reserves[0], reserves - fallen.length)
+  assert.equal(count().branch, 25)
+  assert(fallen.every(u => u.hp))
+  assert(losses.some(u => generation(u.kind) === 2))
+  assert(vet.hp)
+  assert.equal(generation(vet.kind), 2)
+  assert(formations.monster.some(([kind]) => kind === vet.kind))
   assert.equal(vet.serial, career)
   assert.equal(seniority(vet), 1)
   tick(27 * 60)
+  assert(online(post))
   assert.equal(count().armed, 34)
   assert.equal(count().branch, 25)
   assert.equal(blue.major, -1)
+  assert(!left.some(u => u.hp && TYPES[u.kind].major))
 })
 test('a pinned archer keeps firing as an archer through deployment and the entire squad keeps its jobs', () => {
-  const { tick, left, b, blue, input, game } = field(40, {}, 'merchant', 127)
-  b.creatures = []
-  blue.points = 100
+  const { game, tick, left, right, b, blue, input, count } = trainingCamp()
+  blue.points = MILESTONES[1]
   tick(1200)
   input({ pin: true })
   tick(12)
-  input({ dispatch: { x: 210, y: 930, op: 'create', slot: 1, share: 30 } })
+  assert(blue.pin)
+  input({ dispatch: { ...CAMPS[0], op: 'create', slot: 1, share: 30 } })
   tick(12)
-  const roles = left.filter((u) => u.group || u.kind === 'archer').map((u) => [u, u.kind] as const)
+  const roles = left.filter(u => u.group || u.kind === 'archer').map(u => [u, u.kind, u.group] as const)
   assert(roles.length > 12)
-  b.land.add(0, -1, 'foundry', { x: 113, y: 602 }, true)
-  b.land.add(0, -1, 'factory', { x: 210, y: 602 }, true)
-  Object.assign(blue, { primary: 'industry', path: 'modern', phase: 2, era: 3, points: 228 })
+  blue.points = MILESTONES[3]
+  tick(4)
+  input({ lineage: 'industry' })
+  tick(2)
+  input({ lineage: 'modern' })
   tick(1500)
-  for (const [u, k] of roles) assert.equal(u.kind, k)
-  const snapshot = () => census(unpack(pack(game)), 0)
-  assert(snapshot().armed < 33)
+  assert.equal(blue.squads[0]?.state, 'garrison')
+  for (const [u, k, group] of roles) {
+    assert(u.hp)
+    assert.equal(u.group, group)
+    assert.equal(u.kind, k)
+  }
+  const deployed = count()
+  assert.equal(deployed.total, 39)
+  assert.equal(deployed.goal, 33)
+  assert(deployed.armed < deployed.goal)
+
+  // Bring a target into bow range while support is still pinned.
+  const before = game.tick
+  const pinned = left.filter(u => u.hp && u.kind === 'archer' && !u.guard && !u.group && !u.duty)
+  Object.assign(right[0], { x: blue.pin.x, y: blue.pin.y - 140, stun: 1 })
+  tick(6)
+  assert(pinned.some(u => (u.actionAt ?? 0) > before))
+  assert(b.zones.some(z => z.owner === 0 && z.kind === 'arrow' && z.trail === 'archer'))
+
   input({ order: 'follow', recallAll: true })
   tick(1500)
-  assert.equal(snapshot().armed, 33)
+  assert.equal(blue.pin, null)
+  assert.equal(blue.squads[0], null)
+  assert.equal(count().armed, 33)
 })

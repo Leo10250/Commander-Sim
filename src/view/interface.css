@@ -1,0 +1,565 @@
+:root {
+  --safe-t:env(safe-area-inset-top, 0px);--safe-r:env(safe-area-inset-right, 0px);
+  --safe-b:env(safe-area-inset-bottom, 0px);--safe-l:env(safe-area-inset-left, 0px);
+  --active:#214849;--active-ink:#a8f4df;--active-line:#72ceb7;
+  --ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --sheet:#101d30;--tile:#20324a;--warm:#ffcd75;--soft:#b7c8dd;
+  --sheet-radius:18px;--tile-radius:12px;--button-radius:10px;--key-radius:5px;
+  --sheet-shadow:0 22px 76px #03091880;--hairline:#ffffff20;
+  --hud-bg:#102033ea;--hud-shadow:0 2px 8px #04102330;--hover-tile:#30455e;
+}
+/* Shared surfaces. Layout, density and data bindings belong to the caller. */
+.ui-sheet,.ui-card,.ui-button,.ui-key,.ui-group {
+  font-family:var(--ui);letter-spacing:normal;text-shadow:none;clip-path:none;
+}
+.ui-sheet,.ui-card {
+  color:#f1f6ff;border:1px solid var(--hairline);background:var(--sheet);
+  border-radius:var(--sheet-radius);box-shadow:var(--sheet-shadow)
+}
+.ui-card {border-radius:var(--tile-radius);background:var(--hud-bg);box-shadow:var(--hud-shadow)}
+.ui-group {display:flex;align-items:stretch;gap:5px}
+.ui-button {
+  background:var(--tile);color:#f0f5ff;border:1px solid transparent;
+  box-shadow:none;border-radius:var(--button-radius);font-weight:600
+}
+.ui-button:is(:hover,:focus-visible):not(:disabled) {background:var(--hover-tile);filter:none}
+.ui-button:focus-visible {outline:2px solid var(--active-ink);outline-offset:-2px}
+.ui-button:is([aria-pressed=true],[aria-current=true]) {
+  background:var(--active);color:var(--active-ink);border-color:var(--active-line)
+}
+.ui-button.primary {color:#192336;background:var(--warm);font-weight:700}
+.ui-key {font:600 .83em var(--ui);background:#101d2c80;border:0;box-shadow:none;border-radius:var(--key-radius);color:#c5d3e5}
+.ui-button.primary .ui-key {color:#533600;background:#44290915}
+#title,#tools,#veil :is(.lobby,.head,.btn,.utility),#hud.adventuring #field-orders {font-family:var(--ui)}
+#landscape::before {background:linear-gradient(90deg,#031329de,#03132985 30%,#081b3c0a 63%)}
+#title {padding:0 0 0 clamp(24px,9vw,220px)}
+#title .title-wrap {width:clamp(300px,26vw,420px);min-width:min-content;align-items:stretch;text-align:left;padding:1.5rem 0}
+#title .game-title {
+  color:#fff9ea;font-size:clamp(36px,3.38vw,56px);line-height:1.12;
+  letter-spacing:-.04em;font-weight:750;margin-bottom:clamp(24px,5vh,58px);white-space:nowrap
+}
+#title .game-title:lang(zh) {font-size:clamp(42px,min(4.3vw,8vh),74px);letter-spacing:.065em}
+#title .entries {width:100%;min-width:0;gap:clamp(8px,1.25vh,14px)}
+#app :is(.btn,.utility,.segments button,.campaign-continue) {
+  clip-path:none;background:var(--tile);border:0;border-radius:11px;box-shadow:none;
+  text-shadow:none;font-weight:600;letter-spacing:0;color:#f4f7ff
+}
+#app :is(.btn,.utility,.segments button,.campaign-continue)::before,#app .panel::before,#app .panel::after {content:none}
+#app .btn span,#app .panel .head h2 {text-shadow:none;letter-spacing:0}
+#app .btn.gold {background:var(--warm);color:#1e2532}
+#app :is(.btn,.utility,.segments button,.campaign-continue):focus-visible {outline:3px solid #a0f7e7;outline-offset:2px}
+#app .utility {background:#0b1c33dc;min-height:38px;border-radius:12px;gap:9px;color:#f1f6fc}
+#app .utility.language {font-size:14px;padding:0 15px}
+#app .utility.language .ico {color:inherit}
+#title .entries .entry {
+  align-items:center;height:clamp(48px,6.8vh,66px);min-height:0;padding:0 1.12em;
+  font-size:clamp(16px,min(1.3vw,2.5vh),21px);grid-template-columns:1.35em 1fr auto;gap:.85em;
+  background:#1a2f48eb;text-align:left;transition:background .14s ease
+}
+#title .entries .entry .ico {filter:none;color:inherit;width:1.07em;height:1.07em}
+#title .entries .entry .arrow {width:.75em;opacity:.68}
+#title .entries .entry:is(:hover,:focus-visible) {background:#304868;transform:none}
+#title .entries:not(:has(.campaign-continue)) .gold {background:var(--warm);color:#202834}
+#title .entries:has(.campaign-continue) .gold {color:#f4f7ff}
+#app .campaign-continue {background:#1d504f;color:#f3fffd;padding:.78em}
+#title .help-links {justify-content:flex-start;gap:clamp(10px,1.5vw,22px);margin:1.1em 0 0}
+#title .help {text-shadow:none;color:#deebfa;font-weight:520;font-size:clamp(14px,1.09vw,17px);min-height:44px;margin:0;padding-inline:.55em;gap:.55em}
+#title .help .ico {color:inherit}
+#app #veil {background:#030d1e94}
+#veil .panel {background:var(--sheet);border:1px solid var(--hairline);border-radius:var(--sheet-radius);box-shadow:var(--sheet-shadow)}
+#veil .panel .head {background:transparent;justify-content:flex-start;border-bottom:1px solid #ffffff15;padding:0 66px 0 1.5rem}
+#veil .panel .head h2 {color:#f2f6fc;font-weight:700;font-size:clamp(19px,1.55vw,26px)}
+#veil .lobby .content :is(.armory,.brief,.plan-note) {border:0;box-shadow:none;border-radius:12px;background:#1a2c42}
+#veil .lobby :is(.brief,.profile,.kit-stats,.setup-size,.armory-options,.toggle,.drill) {font-weight:500}
+#veil .lobby :is(.brief b,.profile h3,.kit-stats strong) {color:#f3f7ff;font-weight:650}
+#veil .lobby :is(small,.brief p,.growth-rule,.relic-hint) {font-weight:480;color:var(--soft);line-height:1.42}
+#veil .lobby :is(.pick span,legend,.toggle b) {font-weight:600;color:#e4edf9}
+#veil .lobby select,#veil input {background:#1d3048;border:1px solid #ffffff24;border-radius:8px;box-shadow:none;color:#f0f5ff}
+#veil .lobby .loadout,#veil .lobby .armory-options>div {border-color:#ffffff1c}
+#veil .lobby .armory-options .sigil {background:none;box-shadow:none;border:none}
+#veil .lobby .segments button {border-radius:8px;font-weight:600;padding-block:0}
+@media(max-width:700px) {
+  #title {padding:0 max(22px,7vw);justify-content:center}
+  #title .title-wrap {width:min(100%,360px);margin:auto}
+  #title .game-title {font-size:clamp(28px,10vw,42px)}
+  #landscape::before {background:linear-gradient(#06122438,#08172dba 65%)}
+  #title .entries .entry {font-size:16px}
+}
+@media(max-height:580px){
+  #title .title-wrap {padding-block:14px;margin-block:auto}
+  #title .game-title,#title .game-title:lang(zh) {font-size:32px;margin:6px 0 14px}
+  #title .entries .entry {height:42px}
+  #title .help-links {margin-top:.4em}
+  #title .entries {gap:7px}
+}
+
+/* Reserve a row for the language, sound and screen controls. */
+#app #tools {top:calc(var(--safe-t) + 14px);right:calc(var(--safe-r) + 18px)}
+#title {align-items:safe center}
+#title .entries:has(.campaign-continue) {width:100%;max-width:100%}
+#title .campaign-record strong {text-shadow:none}
+#veil .panel .head .utility,#veil .library header button {
+  height:40px;width:40px;border-radius:10px;border:0;background:var(--tile);color:#dfedff
+}
+#app #veil :is(input,select,button):focus-visible,
+#app #title button:focus-visible {outline:3px solid #a0f7e7;outline-offset:2px}
+#app #veil .btn {padding-bottom:0}
+#app #veil :is(.segments,.manual-choices,.book-nav,.book-grid) button[aria-pressed=true] {
+  background:var(--active);box-shadow:inset 0 0 0 1.5px var(--active-line);color:var(--active-ink)
+}
+#app #veil :is(.segments,.manual-choices,.book-nav,.book-grid) button {border-radius:9px;border:0}
+#app #veil :is(.manual-choices,.book-nav,.book-grid) button:not([aria-pressed=true]) {background:var(--tile)}
+#app #veil :is(.manual-choices,.book-nav,.book-grid) button:not(:disabled):hover {filter:brightness(1.22)}
+#app #veil :is(.roomcode,.campaign-save,.stats,.page-copy,.manual-examples li) {
+  border-radius:12px;box-shadow:none;background:#0b1729
+}
+#app #veil :is(#code,.roomcode strong) {font:650 22px/1.24 ui-monospace,monospace;letter-spacing:.1em}
+#app #veil .roomcode strong {font-size:19px;color:var(--warm)}
+#app #veil .toggle i {border-radius:20px;box-shadow:none;border:1px solid #ffffff35}
+#app #veil .toggle i::after {border-radius:50%;width:20px;box-shadow:none;background:#a3b6cc}
+#app #veil .toggle[aria-checked=true] i {background:#278775;border-color:#78d6bb}
+#app #veil .toggle[aria-checked=true] i::after {background:#fff}
+#app #veil .panel:has([data-act=resume]) .content {gap:10px;font-family:var(--ui)}
+#app #veil .panel:has([data-act=resume]) .toggle small {font-weight:450;color:var(--soft)}
+#app #veil .panel:has([data-act=resume]) :is(.btn,.toggle b) {font-size:16px}
+#app #veil .panel:has([data-act=resume]) .btn.gold {font-size:18px}
+#app #veil .panel:has([data-act=resume]) .link {min-height:36px;text-decoration:none;border-radius:8px}
+#app #veil .panel:has([data-act=resume]) .link:hover {text-decoration:underline}
+#app #veil [data-act=leave].link {color:#ffb5a7}
+#app #veil :is(.guide,.library) {font-weight:500}
+#app #veil .guide :is(.manual-choices button,h3),#app #veil .library :is(.book-nav button,.book-grid button) {font-weight:600}
+#app #veil .guide kbd {background:#20354e;color:#e1eeff;border:0;border-radius:5px}
+#app #veil .reading {
+  background:var(--sheet);border:1px solid #ffffff21;border-radius:18px;box-shadow:0 22px 76px #03091880
+}
+#app #veil .library header button {font:500 23px/1 var(--ui)}
+#app #veil .library header h2 {color:#f2f6fc;letter-spacing:0;text-shadow:none;font-weight:700}
+#app #veil .library :is(header,footer) {border-color:#ffffff1c}
+#app #veil .library .book-grid {padding:4px;scroll-padding:4px}
+#app #veil .library .book-grid button:focus-visible {outline-offset:-3px}
+#app #veil .library .book-grid button i {flex:none}
+#app #veil .library .book-grid button span {min-height:1.1em}
+
+@media(min-width:861px) {
+  #app #veil .guide {width:min(100%,1040px)}
+  #app #veil .guide dl>div {grid-template-columns:clamp(116px,28%,136px) 1fr}
+}
+@media(max-width:860px),(max-height:719px) {
+  #app #tools {top:calc(var(--safe-t) + 8px);right:calc(var(--safe-r) + 12px)}
+  #app #tools .utility {height:42px}
+  #app #veil {
+    padding:calc(var(--safe-t) + 58px) calc(var(--safe-r) + 10px) calc(var(--safe-b) + 10px) calc(var(--safe-l) + 10px)
+  }
+  #app #veil :is(.panel,.reading) {
+    max-height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+    scroll-padding-block:58px 12px
+  }
+  #app #veil .head,#app #veil .reading header {
+    position:sticky;top:0;background:var(--sheet);z-index:3;min-height:48px;box-shadow:0 -10px var(--sheet)
+  }
+  #app #veil .panel .head {padding-left:14px}
+  #app #veil .head .utility {right:8px}
+  #app #veil .guide {display:flex;flex-direction:column}
+  #app #veil .guide .content {gap:10px;padding:10px;min-height:0}
+  #app #veil .guide .manual-body {min-height:80px;height:65dvh;scrollbar-width:thin}
+  #app #veil .guide dl>div {grid-template-columns:minmax(max-content,36%) 1fr}
+  #app #veil .guide .manual-choices button {padding:6px 4px;gap:5px;min-height:42px}
+  #app #veil .guide .manual-choices img {height:30px;width:32px}
+  #app #veil .reading {padding:10px}
+  #app #veil .reading .book-nav button {padding:.48em .25em}
+  #app #veil .reading .book-nav small {font-size:13px;font-weight:500}
+  #app #veil .panel:has([data-act=resume]) .link {min-height:42px}
+}
+@media(max-width:700px) {
+  #app #title {
+    padding:calc(var(--safe-t) + 54px) calc(var(--safe-r) + 6vw) calc(var(--safe-b) + 16px) calc(var(--safe-l) + 6vw)
+  }
+  #title .title-wrap {min-width:0}
+  #title .game-title {text-shadow:0 2px 12px #04173299}
+  #title .entries .entry {padding-inline:.88em;gap:.6em}
+  #title .entries .entry span {white-space:normal}
+  #app #veil .reading .book-nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #app #veil .reading .book-nav button {font-size:clamp(12px,3.55vw,15px);overflow-wrap:anywhere}
+  #app #veil .reading .book-grid {height:clamp(130px,24dvh,240px);grid-template-columns:repeat(3,minmax(0,1fr))}
+  #app #veil .reading .book-grid button {min-height:5.2em}
+  #app #veil .reading .book-heading i {width:4em;height:4em}
+  #app #veil .reading article {padding:.9em}
+}
+@media(max-width:500px) {
+  #app #veil .guide .manual-choices {grid-template-columns:1fr 1fr}
+  #app #veil .guide .manual-choices button {flex-direction:row;font-size:14px}
+  #app #veil .guide .tips {padding:0}
+}
+@media(max-height:530px) {
+  #app #veil .guide .manual-choices button {flex-direction:row}
+  #app #veil .guide .manual-choices img {display:none}
+  #app #title {padding-left:calc(var(--safe-l) + 5vw);justify-content:flex-start}
+  #title .title-wrap {max-width:51vw}
+  #title .help-links {margin-top:6px}
+  #title .help {padding-inline:4px}
+}
+
+/* Live combat has one neutral surface. Keep the original warnings, skill
+   colours and hit indicators, including their reduced-motion variants. */
+#app #hud.adventuring {
+  --panel:var(--hud-bg);--button:var(--tile);--edge:var(--hairline);
+  --raised:var(--hud-shadow);--steel:var(--button);--fire:var(--warm)
+}
+#app #hud.adventuring #field-orders {--raised:var(--hud-shadow)}
+#app #hud.adventuring :is(.era-panel,.world-time,.orders,.mini,.fighter,#road-log),
+#app #hud.adventuring #field-orders :is(#command-key,#realm-key,#paths-key,#road-note:not(.urgent),#road-goal:not(.invasion,.urgent)) {
+  border:1px solid var(--edge);background:var(--panel);box-shadow:var(--raised);border-radius:var(--tile-radius);
+  text-shadow:none
+}
+#app #hud.adventuring :is(.mini canvas,.fighter .meter,.progress-meter) {border-radius:5px;box-shadow:none}
+#app #hud.adventuring .fighter .meter i {box-shadow:none}
+#app.quiet-field #hud.adventuring .fighter:not(:hover,:focus-within) .idle-perk {display:none}
+#app #hud.adventuring .fighter .skill-name {text-shadow:none;font-weight:600}
+#app #hud.adventuring .world-time .timer {font:650 1.22em var(--ui);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+#app #hud.adventuring :is(.development,.fighter,.mini,.orders,.world-panel,#road-log) button {border-radius:8px}
+#app #hud.adventuring :is(.orders,.fighter,.mini) button:not([aria-pressed=true],.forgeheart,[data-state=boost],[data-state=loaded],.danger,:hover,:focus-visible,[data-ready=true]) {
+  background:var(--button);box-shadow:none;border-color:transparent
+}
+#app #hud.adventuring .orders button[aria-pressed=true],
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order][aria-pressed=true] {
+  background:var(--active);border-color:var(--active-line);color:var(--active-ink);box-shadow:none
+}
+#app #hud.adventuring .orders button[aria-pressed=true] kbd {background:var(--active-ink);color:#142538}
+#app #hud.adventuring .fighter .skill[data-skill].forgeheart {outline:none;box-shadow:inset 0 0 0 1px #ffc772;background:#403735}
+#app #hud.adventuring .development :is([data-office=open],#book-key) {background:var(--panel);border:1px solid var(--edge);box-shadow:var(--raised)}
+#app #hud.adventuring .development [data-office=open] {color:var(--warm)}
+#app #hud.adventuring #field-orders #road-goal:not(.urgent,.invasion) {font-weight:550;gap:.28em}
+#app #hud.adventuring #field-orders #road-goal strong {font-weight:650;line-height:1.25}
+#app #hud.adventuring #field-orders #road-goal small {font-weight:500;line-height:1.32}
+#app #hud.adventuring :is(#command-key,#realm-key,#road-note:not(.urgent),#paths-key) {font-weight:600;line-height:1.23}
+#app #hud.adventuring :is(#command-key,#realm-key) small {font-weight:500}
+#app #hud.adventuring #field-orders #road-use {
+  border-radius:13px;border:1px solid #ffda8e66;background:#101d30f5;color:#ffdb98;
+  box-shadow:0 6px 20px #050d2538;font-weight:650;line-height:1.22;text-shadow:none
+}
+#app #hud.adventuring #road-use b {border-radius:6px;background:#374863}
+#app #hud.adventuring #road-use small {font-weight:500}
+#app #hud.adventuring :is(.orders,.development,.fighter,.mini,#command-key,#realm-key,#paths-key,#road-use) kbd {
+  border:0;box-shadow:none;border-radius:5px;text-shadow:none
+}
+#app #hud.adventuring #field-orders :is(#realm-key,#command-key,#paths-key,#road-use):hover {background:#2a425a}
+/* Combat actions stay identifiable even when the pointer is on the map.
+   Allow longer names to use a second line inside the same hit target. */
+#app #hud .fighter .hotbar :is(.skill[data-skill],#legend-skill,[data-act=inspect]) {
+  grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;
+  align-items:center;justify-items:center;gap:1px;padding-inline:1px
+}
+#app #hud .fighter :is(.skill-name,.legend-name,.inspect-name) {
+  font-size:clamp(11px,.96vw,15px);min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+  text-wrap:balance;line-height:1.1;text-align:center
+}
+#app #hud.adventuring .fighter .hotbar:not(:has(.wing-controls:not([hidden]))) [data-act=inspect] {
+  display:grid;padding-block:2px 1px
+}
+#app #hud.adventuring .fighter .hotbar [data-act=inspect] kbd {order:1}
+#app #hud.adventuring .fighter .hotbar .inspect-name {font-size:clamp(11px,.85vw,13px)}
+#app #hud .fighter .skill-art {overflow:hidden}
+#app #hud .fighter .skill[data-skill] b {font-size:clamp(12px,1.12vw,17px);top:5%}
+#hud:not(.adventuring) .inspect-name {display:none}
+@media(pointer:fine) and (max-width:1100px), (pointer:fine) and (max-height:745px) {
+  #app #hud.adventuring {--skill-height:60px}
+}
+@media(hover:hover) and (pointer:fine) {
+  #app.quiet-field #hud.adventuring .fighter .hotbar :is(.skill[data-skill],#legend-skill,[data-act=inspect]) kbd {
+    background:transparent;color:#c9d9eb;font-size:12px;height:14px;padding:0
+  }
+  #app.quiet-field #hud.adventuring #field-orders :is(#command-key,#realm-key):not(:hover,:focus-visible) small {display:none}
+}
+#app #hud.adventuring #field-orders #road-receipt:not(.alarm) {
+  background:#102033f5;border:1px solid #ffffff24;border-radius:12px;box-shadow:var(--raised);text-shadow:none
+}
+#app #hud.adventuring #field-orders #road-receipt:not(.alarm)>i {border:0;background:transparent}
+
+/* The early objective opens the journal. Mark it unread in place, with a
+   separate shortcut only for reports that have a special action. */
+#app #hud.adventuring.roaming #field-orders:has(#road-goal:not([hidden]) .journal-key) #paths-key:not(.story-ready),
+#app #hud.adventuring #field-orders:has(#paths-key.story-ready) #road-goal .journal-key {display:none}
+#field-orders:has(#paths-key.unread) #road-goal .journal-key {position:relative}
+#field-orders:has(#paths-key.unread) #road-goal .journal-key::after {
+  content:"";position:absolute;right:-5px;top:-3px;width:8px;height:8px;
+  border-radius:50%;background:#ffdc78;box-shadow:0 0 0 2px #0e1e33
+}
+#app #hud.adventuring #road-goal:has(.journal-key) {grid-template-columns:1fr auto}
+#app #hud.adventuring #road-goal:has(.journal-key) :is(.road-steps,small) {grid-column:1/-1}
+#app #hud.adventuring #road-goal .journal-key {display:flex;align-items:center;gap:5px;padding-left:.7em;color:#d3e2f2}
+#app #hud.adventuring #road-goal .journal-key .ico {width:1em;height:1em}
+#app #hud.adventuring #field-orders :is(#command-key,#realm-key:not(.war-bell),#paths-key:not(.story-ready),.journal-key) kbd {
+  background:#354c67;color:#f2f7ff;border:0;box-shadow:none;border-radius:5px;font-size:13px
+}
+#app #hud.adventuring #field-orders :is(#command-key,#realm-key:not(.war-bell),#paths-key:not(.story-ready)) {
+  color:#eef5ff;outline-offset:2px
+}
+#app #hud.adventuring #field-orders :is(#command-key,#realm-key,#paths-key,#road-goal):focus-visible {
+  outline:2px solid #a0f7e7
+}
+#app #hud.adventuring #field-orders #command-key::before {display:none}
+#app #hud.adventuring.alone .mini {grid-template-columns:repeat(2,minmax(0,1fr))}
+
+/* A key cap alone gives touch players no indication of its action. */
+@media(max-width:760px) {
+  #app #hud.adventuring #field-orders :is(#realm-key,#command-key) span {display:grid}
+  #app #hud.adventuring #field-orders :is(#realm-key,#command-key) {min-height:40px;font-size:12px}
+  #app #hud.adventuring .world-panel {right:calc(46px + var(--gap))}
+}
+@media(max-width:620px) {
+  #app #hud.adventuring {
+    --gap:7px;--cmd:clamp(98px,27vw,116px);--realm:clamp(75px,22vw,95px)
+  }
+  #app #hud.adventuring #field-orders :is(#realm-key,#command-key) {transform:none;gap:4px;padding-inline:3px}
+  #app #hud.adventuring #field-orders #command-key {left:var(--gap);width:var(--cmd)}
+  #app #hud.adventuring:is(.alone,.campaign) #field-orders #realm-key {
+    left:calc(var(--gap) + var(--cmd) + 5px);width:var(--realm);transform:none
+  }
+  #app #hud.adventuring #field-orders :is(#realm-key,#command-key) kbd {padding-inline:4px;font-size:11px}
+  #app #hud.adventuring .world-panel {
+    top:var(--gap);width:calc(100% - 2 * var(--gap) - var(--realm) - var(--cmd) - 56px)
+  }
+  #app #hud.adventuring .world-time {
+    height:40px;margin:0;gap:1px;display:flex;flex-flow:column nowrap;justify-content:center;font-size:11px;white-space:nowrap
+  }
+  #app #hud.adventuring .world-time .timer {margin:0;width:auto;font-size:13px}
+  #app #hud.adventuring #field-orders #road-goal:not(.invasion) {
+    top:calc(var(--gap) + 46px);max-width:calc(100% - 2 * var(--gap));min-width:0;
+    font-size:12px;padding:8px 10px
+  }
+  #app #hud.adventuring #field-orders:has(:where(#paths-key.story-ready)) #road-goal:not(.invasion),
+  #app #hud.adventuring:not(.roaming) #field-orders #road-goal:not(.invasion) {
+    max-width:calc(100% - 2 * var(--gap) - 108px)
+  }
+  #app #hud.adventuring:is(.roaming,.campaign) #field-orders #paths-key {
+    top:calc(var(--gap) + 46px);left:auto;right:var(--gap);gap:4px;min-height:40px;padding:5px 7px
+  }
+  #app #hud.adventuring #field-orders #road-goal .road-steps {flex-wrap:wrap}
+  #app #hud.adventuring .fighter {left:50%;padding:5px}
+  #app #hud.adventuring .fighter .hotbar {gap:4px}
+  #app #hud.adventuring .fighter .skill[data-skill] {width:clamp(35px,11vw,48px)}
+  #app #hud.adventuring .fighter .skill[data-skill=attack] {width:clamp(45px,13vw,56px)}
+  #app #hud.adventuring .fighter .hotbar [data-act=inspect] {min-width:clamp(32px,10vw,44px)}
+}
+
+/* Keep the movement stick out of the attack bar and the army controls. */
+@media(pointer:coarse) {
+  #app #hud.basin-hud {
+    top:var(--safe-t);bottom:var(--safe-b);left:var(--safe-l);right:var(--safe-r)
+  }
+  #app #hud.basin-hud .stick {left:var(--gap);bottom:var(--gap);width:92px;height:92px}
+  #app #hud.basin-hud .orders {bottom:calc(var(--gap) + 102px)}
+}
+@media(pointer:coarse) and (max-width:620px) {
+  #app #hud.basin-hud .stick {bottom:var(--strip)}
+  #app #hud.basin-hud .orders {
+    left:auto;right:var(--gap);bottom:var(--strip);width:min(230px,calc(100% - 116px))
+  }
+  #app #hud.adventuring:not(.alone) #field-orders {
+    /* Reserve the army row as well as the skills below the action prompt. */
+    --strip:calc(var(--gap) + var(--skill-height) + 3.54 * var(--combat-text) + 196px)
+  }
+}
+@media(pointer:coarse) and (min-width:621px) and (max-width:1000px) and (max-height:560px) {
+  #app #hud.basin-hud .orders {left:calc(var(--gap) + 98px);bottom:var(--gap);width:170px}
+  #app #hud.adventuring:not(.alone) .fighter {left:calc(50% + 49px)}
+}
+@media(pointer:coarse) and (min-width:621px) and (max-width:739px) {
+  #app #hud.basin-hud:not(.alone) .fighter {left:auto;right:var(--gap);translate:none}
+}
+
+/* Shared space above combat controls. The measured heights include wrapped
+   lines and promotions. The fighter's viewport offset already includes the
+   bottom safe area, while the field itself sits inside that area. */
+#app {
+  --action-floor:max(calc(var(--fighter-top,140px) + 12px), min(18dvh,180px));
+}
+#app #hud.adventuring #field-orders #road-use {bottom:var(--action-floor)}
+#app #hud.adventuring .score-stack .mission {display:none!important}
+#app #hud.adventuring .fighter .hero-badge button.talent-key:not(:hover) {background:transparent;box-shadow:none}
+#app #hud.adventuring .fighter .skill[data-state=cooling] b {
+  font-variant-numeric:tabular-nums;color:#fff;border-radius:5px;padding:1px 4px;background:#08182dea
+}
+#app #hud.adventuring .fighter .skill[data-skill] .shade {border-radius:inherit}
+#app #hud.adventuring:has(#skill-info:not([hidden])) #road-goal {visibility:hidden}
+#skill-info .skill-browse {display:none}
+/* A pinned skill replaces the era summary. Keep the garrison below it usable. */
+#app #hud.basin-hud .development:has(#skill-info[data-pinned]) .era-panel {display:none}
+
+@media(pointer:coarse) {
+  #app #hud.adventuring #field-orders #road-use {bottom:calc(var(--action-floor) - var(--safe-b))}
+  /* Icons with names stay legible without a third row of keycaps. */
+  #app #hud.adventuring .fighter .hotbar :is(.skill,[data-act=inspect]) kbd,
+  #app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order] kbd,
+  #app #hud.adventuring .orders #force-live kbd,
+  #app #hud.adventuring #field-orders :is(#command-key,#realm-key,#paths-key,#town-key,#road-use,.journal-key) kbd,
+  #app #hud.adventuring .mini :is(button.auto,#open-map,#squad-button) kbd,
+  #app #hud.adventuring #kit-key kbd {display:none}
+  #app #hud.adventuring .fighter .skill[data-skill] {
+    height:46px;
+    padding:2px 0 3px;aspect-ratio:auto;font-size:11px
+  }
+  #app #hud.adventuring .fighter :is(.skill-name,.legend-name,.inspect-name) {font-size:10.5px;letter-spacing:-.02em}
+  #app #hud.adventuring .fighter {grid-template-columns:minmax(0,1fr)}
+  #app #hud.adventuring .fighter .hotbar {min-width:0}
+  #app #hud.adventuring .fighter .hotbar #legend-skill {
+    height:46px;font-size:11px;min-width:33px
+  }
+  #app #hud.adventuring .fighter .hotbar #legend-skill kbd {display:none}
+  #app #hud.adventuring .fighter .hotbar [data-act=inspect] {min-width:38px}
+  #app #hud.adventuring .fighter .hotbar [data-skill=dash] {width:48px}
+  #app #hud.adventuring .fighter .hotbar [data-skill=horn] {width:44px}
+  #app #hud.adventuring .fighter .hotbar :is(#legend-skill,[data-skill=rush]) {width:47px}
+  #app #hud.adventuring .fighter .skill[data-skill] i {font-size:10px;right:-2px;padding:1px 2px}
+  #app #hud.adventuring .fighter .hotbar>button:not([hidden]) {flex-grow:1}
+  #app #hud.adventuring .orders #force-live [data-force=all] {min-width:39px;justify-content:center}
+  #app #hud.adventuring .fighter .hotbar [data-act=inspect] .ico {width:20px;height:20px}
+  #app #hud.adventuring .fighter .idle-perk {display:none}
+  #app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order] {
+    min-height:40px;padding:3px 1px;font-size:12px;line-height:1.2
+  }
+  #app #hud.adventuring .orders :is(#army-link,#force-live button) {min-height:36px}
+  #app #hud.adventuring #field-orders #road-use {min-height:44px;padding:6px 12px}
+  #app #hud.adventuring #field-orders :is(#command-key,#realm-key,#paths-key) {min-height:40px}
+  #app #hud.adventuring #field-orders #road-goal .journal-key {padding-left:.22em}
+  #app #hud.adventuring #field-orders #road-goal .journal-key .ico {width:1.3em;height:1.3em}
+  #app #hud.adventuring .development:has(#skill-info[data-pinned]) {
+    display:block;top:var(--gap);left:var(--gap);z-index:10;width:min(392px,calc(100% - 2 * var(--gap)));
+    max-width:none;max-height:none
+  }
+  #app #hud.adventuring .development:has(#skill-info[data-pinned])>:not(#skill-info),
+  #app #hud.adventuring .development #skill-info[data-pinned] :is(footer,header kbd) {display:none}
+  #app #hud.adventuring .development #skill-info[data-pinned] {
+    max-height:calc(100dvh - var(--safe-t) - var(--fighter-top,140px) - 22px);
+    position:static;translate:none;overflow-y:auto;overscroll-behavior:contain;
+    font:500 14px/1.35 var(--ui);border-radius:12px;pointer-events:auto;width:100%
+  }
+  #app #hud.adventuring #skill-info[data-pinned] header {position:static}
+  #skill-info[data-pinned] .skill-browse {
+    display:flex;justify-content:space-between;gap:6px;position:sticky;top:-.8em;
+    z-index:2;background:#102439;padding-block:5px;margin-bottom:6px
+  }
+  #skill-info .skill-browse button {
+    flex:1;min-height:40px;font-size:16px;background:#243d55;color:#ffdf98
+  }
+  #skill-info .skill-browse button:not([data-browse=Escape]) {font-size:25px}
+}
+
+@media(max-width:1000px),(max-height:540px) {
+  /* Keep ordinary news in the journal when space is tight. Immediate losses,
+     defence alerts, story choices and interactive reports take priority. */
+  #app.quiet-field #hud.adventuring #field-orders #road-log:not(.losses),
+  #app.quiet-field #hud.adventuring #field-orders #road-note:not(.urgent,.watching,.story) {display:none}
+  #app #hud.adventuring #field-orders #road-receipt {padding:6px 9px;gap:6px}
+  #app #hud.adventuring #field-orders #road-receipt i {display:none}
+}
+@media(pointer:coarse) and (max-width:620px) and (orientation:portrait) {
+  #app {--action-floor:calc(var(--fighter-top,120px) + max(92px,var(--orders-height,0px)) + 16px)}
+  #app #hud.adventuring {--cmd:clamp(85px,25vw,108px);--realm:clamp(72px,22vw,100px)}
+  #app #hud.adventuring .fighter {width:min(406px,calc(100% - 2 * var(--gap)))}
+  #app #hud.adventuring :is(.orders,.stick) {bottom:calc(var(--fighter-top,120px) - var(--safe-b) + 8px)}
+  #app #hud.adventuring:is(.mobilizing,.roaming) .orders {
+    left:auto;right:var(--gap);width:min(236px,calc(100% - 114px));gap:3px
+  }
+  #app #hud.adventuring #field-orders #road-use {width:max-content;max-width:calc(100% - 2 * var(--gap))}
+  #app #hud.adventuring #field-orders #road-goal:not(.invasion) {
+    width:max-content;max-width:calc(100% - 2 * var(--gap) - 86px);min-width:0;top:calc(var(--gap) + 46px)
+  }
+  #app #hud.adventuring #field-orders #paths-key {font-size:12px;max-width:82px}
+  #app #hud.adventuring #field-orders #paths-key i {display:none}
+  #app #hud.adventuring #kit-key {
+    right:var(--gap);top:calc(var(--gap) + 93px);min-height:40px;font-size:12px;border-radius:10px
+  }
+  #app #hud.adventuring #kit-key i {display:none}
+  #app #hud.adventuring #field-orders :is(#road-receipt,#road-note.raised,#road-note.urgent,#road-log.losses) {
+    left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 2 * var(--gap));
+    top:calc(var(--gap) + 53px + var(--road-goal-height,0px));font-size:13px
+  }
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {
+    top:calc(var(--gap) + 46px);left:var(--gap);transform:none;max-width:calc(100% - 2 * var(--gap) - 81px);
+    font-size:12px;grid-template-columns:1fr;justify-items:start
+  }
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion .war-status {display:none}
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion .invasion-head {grid-area:1/1}
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion strong {grid-area:2/1}
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion .invasion-counts {
+    grid-area:3/1
+  }
+}
+
+@media(pointer:coarse) and (orientation:landscape) and (max-height:540px) {
+  #app {--action-floor:calc(var(--fighter-top,112px) + 8px)}
+  #app #hud.adventuring {--gap:6px}
+  #app #hud.adventuring .fighter .hotbar {gap:3px}
+  #app #hud.adventuring .fighter .skill[data-skill] {width:clamp(37px,5vw,44px)}
+  #app #hud.adventuring .fighter .skill[data-skill=attack] {width:46px}
+  #app #hud.adventuring .fighter .skill[data-skill=dash] {width:48px}
+  #app #hud.adventuring .fighter .hotbar [data-act=inspect] {min-width:36px}
+  #app #hud.adventuring .mini {width:144px}
+  #app #hud.adventuring .mini :is(#squad-button,#open-map,.auto) {font-size:12px;min-height:38px}
+  #app #hud.adventuring .development #build-launch #book-key span {display:block}
+  #app #hud.adventuring .development #build-launch kbd {display:none}
+  #app #hud.adventuring #field-orders #road-goal:not(.invasion) {
+    left:var(--gap);min-width:0;width:max-content;max-width:min(26%,205px);padding:7px 9px;font-size:12px
+  }
+  #app #hud.adventuring:not(.roaming) #field-orders #road-goal:not(.invasion) {top:calc(var(--gap) + 90px)}
+  #app #hud.adventuring #field-orders #road-use {max-width:min(38%,335px);width:max-content}
+  #app #hud.adventuring:is(.roaming,.mobilizing) .orders {
+    left:calc(var(--gap) + 97px);right:auto;bottom:var(--gap);width:170px;gap:3px
+  }
+  #app #hud.adventuring:not(.alone) .fighter {left:278px;translate:none;width:min(350px,calc(100% - 433px))}
+  #app #hud.adventuring:not(.alone) #field-orders #road-use {left:56%;max-width:38%}
+  #app #hud.adventuring #field-orders #road-receipt,
+  #app #hud.adventuring #field-orders #road-receipt.alarm,
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {
+    top:calc(var(--gap) + 48px);max-width:42%;font-size:12px;left:52%;padding:6px 8px
+  }
+  #app #hud.adventuring #field-orders #road-log.losses {top:calc(var(--gap) + 53px);left:50%;transform:translateX(-50%)}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:540px) and (max-width:739px) {
+  #app #hud.adventuring #field-orders :is(#command-key,#realm-key) {
+    top:var(--gap);width:auto;left:50%;transform:translateX(calc(-100% - 3px));padding-inline:8px
+  }
+  #app #hud.adventuring:is(.alone,.campaign) #field-orders #realm-key {left:calc(50% + 3px);transform:none;width:auto}
+  #app #hud.adventuring .world-panel {width:19%;right:calc(var(--gap) + 45px)}
+  #app #hud.adventuring .world-time {display:flex;flex-flow:column nowrap;gap:1px;height:40px;font-size:11px}
+  #app #hud.adventuring .world-time .timer {font-size:13px;width:auto}
+  #app #hud.adventuring #field-orders:has(#paths-key) #road-goal:not(.invasion),
+  #app #hud.adventuring:not(.roaming) #field-orders #road-goal:not(.invasion) {
+    top:var(--gap);max-width:29%;padding:5px 7px;min-width:0
+  }
+  #app #hud.adventuring .stick {left:var(--gap);bottom:var(--gap);width:82px;height:82px}
+  #app #hud.adventuring:not(.alone) .fighter {left:auto;right:var(--gap);translate:none;width:min(66%,348px)}
+  #app #hud.adventuring.alone .fighter {left:calc(50% + 32px)}
+  #app #hud.adventuring:not(.alone) #field-orders #road-use {left:65%;max-width:56%}
+  #app #hud.adventuring:is(.roaming,.mobilizing) .orders {
+    left:var(--gap);bottom:104px;min-width:145px;width:29%;gap:2px;padding:3px
+  }
+  #app #hud.adventuring .orders :is(#army-link,#force-live button) {min-height:32px}
+  #app #hud.adventuring .orders #army-link span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #app #hud.adventuring .orders #force-options {max-height:calc(100% + 45px)}
+  #app #hud.adventuring #field-orders #road-receipt,
+  #app #hud.adventuring #field-orders #road-receipt.alarm,
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {
+    left:55%;max-width:45%;font-size:12px
+  }
+  #app #hud.adventuring #field-orders #paths-key i {display:none}
+  #app #hud.adventuring #field-orders #paths-key {font-size:12px}
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {
+    grid-template-columns:1fr;justify-items:start;gap:3px;padding:5px 7px
+  }
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion .war-status {display:none}
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion .invasion-head {grid-area:1/1}
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion strong {grid-area:2/1;font-size:14px}
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion .invasion-counts {grid-area:3/1}
+  #app #hud.adventuring #field-orders:has(#town-key) #paths-key {left:auto;right:var(--gap);top:calc(var(--gap) + 46px)}
+}
+
+@media(pointer:coarse) and (min-width:375px) {
+  #app #hud.adventuring .fighter .hotbar :is(#legend-skill,[data-skill=rush]) {flex-shrink:.25}
+}
+@media(pointer:coarse) and (max-width:365px), (pointer:coarse) and (orientation:landscape) and (max-height:540px) {
+  #app #hud.adventuring .fighter .skill[data-skill] {min-width:31px}
+  #app #hud.adventuring .fighter .hotbar {gap:2px}
+  #app #hud.adventuring .fighter .hotbar [data-act=inspect] {min-width:33px}
+}

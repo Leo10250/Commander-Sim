@@ -1,0 +1,109 @@
+#veil .ford-brief {
+  --space:clamp(10px,1.9vh,21px);
+  width:min(100%,clamp(660px,106vh,990px));
+  background:var(--sheet);
+  font-size:clamp(15px,2.2vh,20px);
+}
+.ford-brief .head {
+  min-height:clamp(52px,8.7vh,81px);
+  border-bottom:1px solid var(--hairline);
+}
+.ford-brief h2 {font-size:clamp(25px,4.6vh,42px);line-height:1.15;letter-spacing:.01em}
+.ford-panorama {display:block;width:100%;height:auto;image-rendering:pixelated;border-radius:var(--tile-radius)}
+.ford-match {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  position:relative;
+  align-items:center;
+  font-weight:600;
+  font-size:1.14em;
+  gap:6px;
+  margin:calc(var(--space)*.7) 1em 0;
+}
+.ford-match>div {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  background:#203d61;
+  border-radius:var(--tile-radius);
+  padding:.46em 2.2em .46em 1.3em;
+  color:#d7f5ff;
+}
+.ford-match>div:last-child {
+  flex-direction:row-reverse;
+  padding-inline:2.2em 1.3em;
+  background:#512c39;
+  color:#ffdfcc;
+}
+.ford-match b {color:#f9faff;font:700 1.13em/1.25 var(--ui);font-variant-numeric:tabular-nums}
+.ford-match>.ico {
+  position:absolute;
+  left:50%;
+  translate:-50%;
+  width:2.15em;
+  height:2.15em;
+  padding:.42em;
+  background:var(--sheet);
+  color:var(--warm);
+  border-radius:50%;
+}
+.ford-orders {display:grid;gap:calc(var(--space)*.45);padding:var(--space) 1.2em}
+.ford-orders h3 {font-size:1.18em;font-weight:650;color:#f3f7ff;margin:0;line-height:1.28;text-wrap:balance}
+.ford-orders p {font-size:1em;color:var(--soft);text-wrap:balance}
+.ford-bindings,.ford-record {
+  background:#0b1729;
+  border-radius:var(--tile-radius);
+  margin-block:calc(var(--space)*.45);
+  padding:.72em .35em;
+  display:grid;
+  gap:.44em;
+}
+.ford-bindings>div {display:flex;flex-wrap:wrap;justify-content:center;gap:.45em 1.1em}
+.ford-bindings span {display:flex;align-items:center;gap:.36em;color:#e2ebfe;font-weight:500}
+.ford-bindings .ui-key {
+  font:600 .92em/1.25 var(--ui);
+  min-width:1.58em;
+  padding:.08em .4em;
+  display:inline-block;
+  background:var(--tile);
+  color:#f1faff;
+}
+.ford-bindings>div+div kbd {color:var(--active-ink)}
+.ford-orders .btn {min-height:clamp(50px,7.6vh,68px);font-size:1.23em}
+.ford-orders>.btn {justify-self:center;max-width:22em}
+.ford-orders>.btn .ico {position:absolute;right:1em;font-size:.85em}
+.ford-record {grid-template-columns:repeat(3,minmax(0,1fr))}
+.ford-record>div {display:grid;gap:.17em;align-content:start}
+.ford-record>div+div {border-left:1px solid var(--hairline)}
+.ford-record b {color:var(--warm);font-size:1.45em}
+.ford-record span {color:var(--soft)}
+.ford-replay {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-height:650px) {
+  #veil:has(.ford-brief) {padding-block:61px 9px}
+  #veil .ford-brief {--space:9px;width:min(100%,100vh,700px);font-size:15px}
+  .ford-brief .head {min-height:50px}
+  .ford-bindings,.ford-record {padding-block:.55em}
+  .ford-bindings>div {column-gap:.82em}
+  .ford-orders {padding-inline:.6em}
+  .ford-orders .btn {min-height:47px}
+}
+@media (max-width:590px) {
+  .ford-brief .head {padding:8px 50px}
+  .ford-brief .head .utility {right:5px}
+  .ford-brief h2 {font-size:22px}
+  .ford-orders {padding-inline:9px}
+  #veil .ford-brief {font-size:15px}
+  .ford-match {font-size:.92em;margin-inline:9px}
+  .ford-match>div {flex-direction:column-reverse;padding:.35em 1.8em .35em .4em}
+  .ford-match>div:last-child {flex-direction:column-reverse;padding-inline:1.8em .4em}
+  .ford-replay {grid-template-columns:1fr}
+}
+@media (min-width:591px) and (max-height:540px) {
+  #veil:has(.ford-brief) {padding-block:52px 6px}
+  #veil .ford-brief {width:min(100%,664px);--space:5px}
+  .ford-brief .head {min-height:43px}
+  .ford-panorama {max-height:21vh;object-fit:cover;object-position:center 69%}
+  .ford-match {font-size:1em}
+  .ford-match>div {padding-block:.31em}
+  .ford-bindings,.ford-record {padding-block:.35em}
+}

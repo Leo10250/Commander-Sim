@@ -1,6 +1,6 @@
 {
   "name": "commander-sim",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,9 +8,13 @@
   },
   "scripts": {
     "dev": "vite",
+    "kingdom": "vite build --mode war --outDir dist/kingdom && vite preview --mode war --outDir dist/kingdom --host 127.0.0.1 --port 5319 --strictPort",
+    "local": "node tests/serve.mjs 4210",
+    "lan": "node scripts/lan.mjs",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && vite build && node scripts/notices.mjs",
-    "deploy": "npm run build && gh-pages -d dist/client --dest progression-v1 --add --nojekyll",
+    "build": "npm run typecheck && npm run build:client",
+    "build:client": "vite build && node scripts/notices.mjs",
+    "deploy": "node scripts/publish-pages.mjs retry",
     "start": "vite preview",
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
@@ -26,7 +30,6 @@
   "devDependencies": {
     "@playwright/test": "^1.56.0",
     "@types/node": "^22.18.0",
-    "gh-pages": "^6.3.0",
     "peer": "^1.0.2",
     "tsx": "^4.20.0",
     "typescript": "~5.9.3",

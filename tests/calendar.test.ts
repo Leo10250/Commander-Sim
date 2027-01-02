@@ -1,8 +1,39 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Calendar, catastrophe, localEncounter, quiet } from '../src/game/calendar'
-import { EVENTS, type EventName } from '../src/game/content'
+import { ARMY_DURATION, EVENTS, type EventName } from '../src/game/content'
+import { neutral } from '../src/game/model'
+import { cleanInput, pack, unpack, unpackSolo } from '../src/game/wire'
+import { battleClock } from '../src/view/insight'
 import { field } from './fixture'
+
+test('solo expansion keeps encounters and orders running past the room deadline until a camp falls', () => {
+  const { game, hero, b } = field(40, {}, undefined, 351, true)
+  game.tick = ARMY_DURATION * 60 - 1
+  game.advance(true)
+  game.advance(true)
+  assert.equal(game.outcome, null)
+  assert(b.event)
+  const frame = pack(game)
+  assert.equal(battleClock(unpackSolo(frame)), '20:00')
+  assert.throws(() => unpack(frame))
+
+  const cmd = { ...neutral(), order: 'hold' as const }
+  const packet = { cmd, round: game.round, tick: game.tick, life: hero.life, sample: 1, id: 1 }
+  assert(game.receive(0, packet, cleanInput(cmd, true)))
+  game.advance(true)
+  assert.equal(hero.order, 'hold')
+  game.camps[1] = 0
+  game.advance(true)
+  assert.equal(unpackSolo(pack(game)).outcome, 0)
+
+  for (const solo of [true, false]) {
+    const { game: timed } = field(40, {}, undefined, 351, solo ? undefined : true)
+    timed.tick = ARMY_DURATION * 60 - 1
+    timed.advance(solo)
+    assert.equal(timed.outcome, 'draw')
+  }
+})
 
 test('2,048 full calendars preserve both quiet periods and late encounters', () => {
   const early = new Set<EventName>(),

@@ -1,12 +1,13 @@
 import type { Structure } from './content'
-import { FIELD, MID, dist2, clamp, type Side, type Vec } from './model'
+import { atlas } from './atlas'
+import { CAMPS, FIELD, MID, dist2, clamp, type Side, type Vec } from './model'
 
 export const WALL_BODY = 15
 export const WALL_FACE = 9
 export const GATE_BUILD = 12
 export const RAMPART_STRENGTH = [0.68, 1, 1.25, 1.42] as const
 export const segmentHP = (gate: boolean, tier: number) =>
-  Math.round((gate ? 850 : 1120) * RAMPART_STRENGTH[tier])
+  Math.round((gate ? 2550 : 3360) * RAMPART_STRENGTH[tier])
 
 // The first edge is the construction gate. Additional green crossings charge
 // no extra slot. The order follows the visible boundary, including its corners.
@@ -101,6 +102,34 @@ const outpost: Corner[] = [
   [1275, 925],
   [1404, 952],
 ]
+// Adventure towns need room for workshops, local trades and the ruler's
+// projects. Keep all eleven span IDs (including both gates) and stay in
+// the 390-unit clearing. Each gate sits on the first straight waypoint
+// outside the old gate. The established trade routes don't have to move.
+export const gateApproach = 112
+export const roadBend = .36
+function outerTown(inner: Circuit) {
+  const { center, site, gates } = inner
+  const dir = center.x > MID.x ? -1 : 1
+  const outward = gateApproach * (1-roadBend)
+  const [front, rear] = gates
+  const right = dir*(front.x-center.x) + outward
+  const left = dir*(rear.x-center.x) - outward
+  const y = front.y-center.y
+  // The outpost's rear gate has always been span 6, the village's 5.
+  const points: Corner[] = rear.index === 6 ? [
+    [right,-76,'gate'], [right,76],
+    [238,255], [115,345], [-115,345], [-238,255],
+    [left,76,'gate'], [left,-76],
+    [-180,-315], [0,-365], [180,-315],
+  ] : [
+    [right,y-76,'gate'], [right,y+76],
+    [180,315], [0,365], [-180,315],
+    [left,76,'gate'], [left,-76],
+    [-238,-255], [-115,-345], [115,-345], [238,-255],
+  ]
+  return circuit(site, center, points.map(([x,y,role]):Corner => [center.x+dir*x,center.y+y,role]))
+}
 // The keep sits on a bridge. Its two banks must be reachable from the road.
 // Do not put a work point in the river or obstruct the flanking fords.
 const keep: Corner[] = [
@@ -113,23 +142,42 @@ const keep: Corner[] = [
   [1753, 202],
   [1567, 202],
 ]
-const homelands = [false, true].map((m) => circuit(-1, { x: m ? FIELD.width - 300 : 300, y: MID.y }, camp, m))
-const towns = [
-  circuit(0, { x: 905, y: 780 }, village),
-  circuit(1, { x: FIELD.width - 905, y: 780 }, village, true),
-  circuit(2, { x: MID.x, y: 285 }, keep),
-  null,
-  circuit(4, { x: 1200, y: 1150 }, outpost),
-  circuit(5, { x: FIELD.width - 1200, y: 1150 }, outpost, true),
-]
-export function layout(site: number, s: Side) {
+// Each village keeps the same authored footprint in its local coordinates.
+// Build its actual world-space collider once, sharing it across renderer,
+// movement, shots and construction. Ownership changes do not mirror a town.
+let surveyed = -1
+const homelands: Circuit[] = []
+const towns: (Circuit | null)[] = []
+const outer: Circuit[] = []
+function survey() {
+  surveyed = atlas.key
+  const build = (id: number, anchor: Vec, shape: Corner[], x0: number, y0: number) => {
+    const sign = anchor.x > MID.x ? -1 : 1
+    const points = shape.map(([x, y, role]): Corner => [anchor.x + sign*(x-x0), anchor.y+y-y0, role])
+    const center = id < 0 ? { x: anchor.x + sign*90, y: anchor.y } : { x: anchor.x, y: anchor.y }
+    return circuit(id, center, points)
+  }
+  for (const s of [0,1] as const) {
+    homelands[s] = build(-1, CAMPS[s], camp, 210, 930)
+    towns[s] = build(s, atlas.sites[s], village, 905, 780)
+    towns[4+s] = build(4+s, atlas.sites[4+s], outpost, 1200, 1150)
+    outer[s] = outerTown(towns[s]!)
+    outer[4+s] = outerTown(towns[4+s]!)
+  }
+  towns[2] = build(2, atlas.sites[2], keep, 1660, 285)
+  towns[3] = null
+}
+survey()
+export const MAX_HALF_SPAN =
+  1 + Math.ceil(Math.max(...[...homelands, ...towns, ...outer].flatMap((c) => c?.edges.map((e) => e.len / 2) ?? [])))
+export function layout(site: number, s: Side, expanded = atlas.expandedTowns) {
+  if (surveyed !== atlas.key) survey()
+  if (expanded && outer[site]) return outer[site]
   return site === -1 ? homelands[s] : (towns[site] ?? null)
 }
 export function entrance(p: Vec, home: boolean, s: Side) {
-  const ring = layout(
-    home ? -1 : p.x === MID.x ? 2 : p.y === 780 ? (p.x < MID.x ? 0 : 1) : p.x < MID.x ? 4 : 5,
-    s,
-  )!
+  const index = home ? -1 : atlas.sites.findIndex(site => site.x === p.x && site.y === p.y)
+  const ring = layout(index,s)!
   return { x: ring.edges[0].x, y: ring.edges[0].y }
 }
 export const attachment = (p: Structure) => p.span !== undefined && p.span > 0

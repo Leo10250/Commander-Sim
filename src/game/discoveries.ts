@@ -35,6 +35,11 @@ export function salvageRole(l: Loot, study: boolean = !!l.offer?.studying): Kind
   if (l.kind === 'salvage') return 'tank'
   if (l.kind === 'egg') return 'dragon'
 }
+export function recoveryCrew(t:TeamView,l:Loot,study=false){
+  const flags=t.maintenance.recovery?.[l.id]
+  if(flags!==undefined)return !!(flags&(study?2:1))
+  return t.available&&(!t.onlyHelper||t.onlyHelper!==salvageRole(l,study))
+}
 export const champions: Partial<Record<Creature, Unearthed>> = {
   drake: 'taming',
   saucer: 'arsenal',

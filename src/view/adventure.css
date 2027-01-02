@@ -1,0 +1,446 @@
+#road-hud[hidden], #road-hud [hidden], #road-members[hidden], #road-nav[hidden],
+#hud:not(.directing) #war-orders, #war-orders[hidden],
+#hud:not(.directing) #road-nav, #hud.directing #road-hud, #app #hud.adventuring.roaming #road-note:not(.urgent),
+#app #hud.adventuring:has(#road-receipt:not([hidden])) :is(#road-note,#news):not(.urgent),
+#app #hud.conversing > :not(#field-orders), #app #hud.conversing #field-orders > :not(#road-hud),
+#app #hud.conversing #road-hud > :not(#road-modal) {display:none!important}
+
+#app #hud.adventuring.alone:not(.directing) #command-key {display:flex!important}
+#app #hud.adventuring:not(.directing):has(#road-use:not([hidden])) .interactions :is(.context,#survey) {display:none}
+#app #hud.adventuring.roaming .score-stack .mission {display:none!important}
+#app #hud.adventuring #field-orders #road-note.urgent {
+  top:calc(76px + var(--gap));left:50%;transform:translateX(-50%);max-width:38vw;
+  color:#ffd3c7;background:#431e2ff5;box-shadow:var(--hud-shadow)
+}
+#app #hud.adventuring.alone #field-orders #realm-key {left:calc(50% + 4px);transform:none}
+#app #hud.adventuring.roaming #field-orders #paths-key {top:calc(100px + var(--gap));padding:6px 10px;min-height:34px}
+#app #hud.adventuring.roaming #paths-key small {display:none}
+#app #hud.adventuring.roaming #field-orders #paths-key .ico {width:18px;height:18px}
+/* Keep the journal shortcut clear of event notices after the crown. */
+#app #hud.adventuring:not(.roaming) #field-orders #paths-key {
+  top:calc(var(--gap) + 46px);min-height:34px;padding:5px 9px;font-size:14px
+}
+#app #hud.adventuring:not(.roaming) .world-panel .world-time {margin-bottom:50px}
+#field-orders #road-goal {
+  position:absolute;left:var(--gap);top:var(--gap);display:grid;justify-items:start;justify-content:start;gap:6px;
+  text-align:left;min-width:clamp(236px,21vw,325px);max-width:30vw;color:#fff4ce;
+  background:var(--hud-bg);padding:10px 14px;border:1px solid var(--hairline);
+  border-radius:var(--tile-radius);box-shadow:var(--hud-shadow);text-shadow:none;
+}
+#field-orders #road-goal:hover {border-color:#fbd483}
+#field-orders #road-goal strong {font-size:1.22em;font-weight:700}
+#field-orders #road-goal small {font-size:.95em;color:#d5eafa}
+#field-orders #road-goal .road-steps {display:flex;align-items:center;gap:.4em;color:#9cb5ce}
+.road-steps i {font-style:normal;font-size:.8em;letter-spacing:.07em;text-transform:uppercase}
+.road-steps .now {color:#ffda86}
+.road-steps .done {color:#82efcd}
+#road-goal .road-steps .ico {width:12px;height:12px;color:#668ba1}
+#field-orders #road-use {
+  display:flex;position:absolute;bottom:max(calc(var(--strip) + 8px), min(18vh,180px));left:50%;transform:translateX(-50%);
+  border:1px solid var(--hairline);border-radius:var(--button-radius);background:var(--hud-bg);box-shadow:var(--hud-shadow);
+  padding:6px 12px 7px 7px;color:#ffdf92;font-size:1.14em;gap:.65em;max-width:52vw;
+}
+#field-orders #road-use kbd {background:var(--warm);color:#1c2131;border:0;border-radius:var(--key-radius);min-width:1.85em;height:1.85em}
+#field-orders #road-use b {background:var(--tile);border-radius:var(--key-radius);padding:4px;font-size:.82em;white-space:nowrap}
+#field-orders #road-use:hover {background:var(--hover-tile)}
+#field-orders #road-goal.urgent {border-color:#ff845d}
+/* The development controls return at coronation. Give the campaign its
+   own space below them, leaving the centre free for combat warnings. */
+#app #hud.adventuring:not(.roaming) #field-orders #road-goal {
+  top:calc(var(--gap) + clamp(152px,11.3vw,180px));max-width:min(29vw,335px);
+  min-width:min(250px,25vw);padding:.65em .85em;gap:.32em;font-size:clamp(13px,1.03vw,17px)
+}
+#road-goal .war-status {
+  border-top:1px solid #415873;color:#80dfc7;padding-top:.38em;margin-top:.18em;width:100%
+}
+#field-orders #road-goal .war-status.alarm {color:#ffb08c}
+#field-orders #road-goal.invasion {
+  --alarm:#ffad87;--shade:#582337;
+  background:linear-gradient(115deg,var(--shade),#111c32 89%);border-color:var(--alarm);
+  justify-content:stretch;font-variant-numeric:tabular-nums
+}
+#field-orders #road-goal.invasion.held {--alarm:#8ef5ce;--shade:#1c4c48}
+#field-orders #road-goal.invasion:hover {border-color:#ffdd87}
+#road-goal .invasion-head {
+  display:flex;align-items:center;gap:.4em;width:100%;color:var(--alarm);
+  font-size:.88em;font-weight:700;letter-spacing:.04em;text-transform:uppercase
+}
+#field-orders #road-goal .invasion-head .ico {width:1.12em;height:1.12em}
+#road-goal .invasion-head b {margin-left:auto;letter-spacing:0;color:#ffedc2;text-transform:none}
+#road-goal .invasion-counts b {color:var(--alarm)}
+#road-goal .invasion-counts b+b {color:#82edff}
+#field-orders #road-goal.invasion .war-status {color:#ffe5a3}
+#field-orders #road-goal.invasion kbd {display:inline-flex;position:static;margin:0;font-size:.95em}
+#field-orders #paths [data-story=front] small, #field-orders #paths [data-story=kingdom] small {white-space:pre-line}
+#app #hud.adventuring:not(.roaming) #road-log {top:calc(var(--gap) + clamp(282px,21vw,344px))}
+#app #hud.adventuring:not(.roaming) #local-updates {display:none}
+#app #hud.adventuring:not(.roaming):has(:is(#skill-info,#supply-info):not([hidden])) :is(#road-goal,#road-log) {visibility:hidden}
+#app #hud.adventuring:has(.deployed) #field-orders :is(#road-note.urgent,#road-note.raised,#road-receipt) {top:calc(var(--gap) + 119px)}
+#app #hud.adventuring.notice-open .score-stack,
+#app #hud.adventuring.invasion-live #road-note:not(.urgent),
+#app #hud.adventuring.invasion-live .score-stack :is(.mission,.announcements),
+#app #hud.adventuring #news.urgent {display:none}
+#app #hud.directing #war-orders:not([hidden]) {display:grid;gap:5px;border-block:1px solid var(--hairline);padding:.5em 0;margin-bottom:.3em}
+#war-orders>b {font-size:.94em;color:#adcde2}
+#app #hud.directing #field-orders #war-orders button {--color:#73e8c6;color:var(--color);text-align:left;border-radius:var(--button-radius)}
+#app #hud.directing #field-orders #war-orders .defend {--color:#ffb286;background:#482637}
+#app #hud.directing #field-orders #war-orders button span {overflow-wrap:anywhere;white-space:normal}
+#app #hud.directing #field-orders #war-orders button small {white-space:normal;font-size:.85em}
+#app #hud.directing #field-orders #war-orders button:disabled {opacity:.66}
+#app #hud.directing #field-orders #war-orders button:hover:not(:disabled) {border-color:var(--color);background:var(--hover-tile)}
+#app #hud.directing #command-view .command-sites button.under-attack {
+  --color:#ffb189!important;background:#552032;border:1px solid var(--color);border-radius:var(--button-radius)
+}
+#app #hud.directing #command-view .command-sites button.under-attack small {display:block;color:#ffdcc1}
+@media(max-width:1080px),(max-height:660px){
+  #app #hud.adventuring:not(.roaming) #field-orders #road-goal {top:calc(var(--gap) + 128px);font-size:12px}
+  #app #hud.adventuring:not(.roaming) #road-log {top:calc(var(--gap) + 248px)}
+}
+#field-orders #road-use span {white-space:normal;line-height:1.2}
+#field-orders #road-use small {font-size:.86em;color:#cbe0ef}
+#road-log {
+  position:absolute;left:var(--gap);top:calc(152px + var(--gap));max-width:min(28vw,340px);display:grid;gap:5px;
+  pointer-events:none
+}
+#road-log > small {
+  background:var(--hud-bg);box-shadow:var(--hud-shadow);color:#cef3f4;padding:6px 9px;
+  border-radius:var(--button-radius);font-weight:550;line-height:1.3
+}
+#road-log .dispatch {
+  --ink:#7af2db;display:flex;align-items:center;gap:9px;padding:9px 12px 9px 8px;
+  background:var(--hud-bg);border-radius:var(--tile-radius);box-shadow:var(--hud-shadow);
+  font-size:clamp(13px,1vw,16px);line-height:1.23
+}
+#road-log .dispatch[data-tone=gold] {--ink:#ffdb81}
+#road-log .dispatch[data-tone=danger] {--ink:#ffad85;background:#311e32f5}
+#road-log .dispatch img {width:2.45em;height:2.45em;object-fit:contain;image-rendering:pixelated}
+#road-log .dispatch span {display:grid;gap:3px}
+#road-log .dispatch b {color:var(--ink);font-weight:700}
+#road-log .dispatch small {color:#ebf6ff;font-size:.9em;font-weight:700}
+#road-receipt {
+  --accent:#71ebce;--shade:#174143;
+  position:absolute;top:calc(77px + var(--gap));left:50%;transform:translateX(-50%);max-width:min(38vw,520px);
+  z-index:2;pointer-events:none;background:var(--hud-bg);
+  border:1px solid var(--hairline);border-radius:var(--tile-radius);box-shadow:var(--hud-shadow);
+  display:flex;align-items:center;gap:13px;padding:10px 18px 11px 13px;color:var(--accent)
+}
+#road-receipt[data-tone=gold] {--accent:#ffdc87;--shade:#4a3525}
+#road-receipt[data-tone=danger] {--accent:#ffae89;--shade:#562533}
+#road-receipt i {width:2.6em;height:2.6em;display:grid;place-items:center;flex:none;background:var(--shade);border-radius:var(--button-radius)}
+#field-orders #road-receipt .ico {height:1.5em;width:1.5em}
+#road-receipt img {height:100%;width:100%;object-fit:contain;image-rendering:pixelated}
+#road-receipt .story-seal {width:85%;height:85%}
+#road-receipt span {display:grid;gap:4px}
+#road-receipt b {font-weight:700;font-size:1.2em;line-height:1.18;text-shadow:none}
+#road-receipt small {font-size:.92em;font-weight:500;color:#e7f5ff;line-height:1.23;white-space:pre-line}
+#road-receipt small+small {font-size:.86em;color:#b9d3e6}
+#app #hud.adventuring #field-orders #road-receipt.alarm:has([data-track-alarm]) {
+  padding:0;width:max-content;max-width:min(44vw,570px);border-radius:var(--tile-radius);border:1px solid #ffcc973d;box-shadow:var(--hud-shadow)
+}
+#app #hud.adventuring #field-orders #road-receipt button[data-track-alarm] {
+  display:flex;align-items:center;gap:.7em;pointer-events:auto;padding:.56em .76em;cursor:pointer;margin:0;width:100%;
+  color:inherit;font:inherit;text-align:left;background:transparent;border:0;border-radius:inherit
+}
+#road-receipt [data-track-alarm] i {color:#ffb787}
+#road-receipt [data-track-alarm] em {margin-left:auto}
+#app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {anchor-name:--army-alert}
+#app #hud.adventuring.invasion-live #field-orders #road-receipt:has([data-track-alarm]) {
+  position-anchor:--army-alert;top:calc(var(--notice-y) + 112px);top:calc(anchor(bottom) + 5px)
+}
+#app #hud.adventuring.invasion-live #field-orders #road-receipt [data-track-alarm] :is(i,small) {display:none}
+#app #hud.adventuring.invasion-live #field-orders #road-receipt [data-track-alarm] b {font-size:1em}
+#app #hud.adventuring.invasion-live #field-orders #road-receipt button[data-track-alarm] {padding:.27em .58em}
+#road-receipt [data-track-alarm] em {
+  white-space:nowrap;background:#ffffff1c;border-radius:var(--button-radius);font-size:.86em;font-weight:600;
+  padding:.42em .54em;color:#ffdfb0;font-style:normal
+}
+#road-receipt [data-track-alarm][aria-pressed=true] em {background:#234e50;color:#94ffe4}
+#road-receipt [data-track-alarm]:is(:hover,:focus-visible) {outline:2px solid #ffcf96}
+#road-objective {
+  position:absolute;left:var(--gap);top:calc(var(--gap) + clamp(152px,11.3vw,180px));max-width:26vw;padding:8px 12px;
+  background:var(--hud-bg);border:1px solid var(--hairline);border-radius:var(--tile-radius);
+  display:grid;gap:3px;text-align:left;color:#fff6e5;box-shadow:var(--hud-shadow)
+}
+#road-objective i {font-size:.8em;color:#ffda86;font-style:normal}
+#road-objective small {color:#d5eafa}
+#hud.adventuring:not(.invasion-live) #road-goal.invasion:not([hidden]) ~ #road-objective {
+  position-anchor:--side-alarm;top:calc(var(--gap) + 310px);top:calc(anchor(bottom) + 5px)
+}
+#hud.adventuring:not(.invasion-live) #road-goal.invasion {anchor-name:--side-alarm}
+@media(prefers-reduced-motion:no-preference) {
+  #road-receipt:not([hidden]) span {animation:road-arrive .22s ease-out both}
+}
+@keyframes road-arrive {from {opacity:.3;transform:translateY(-6px)} to {opacity:1;transform:translateY(0)}}
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders {grid-template-columns:repeat(3,minmax(0,1fr));width:clamp(224px,21vw,310px);gap:5px}
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order] {
+  display:flex;flex-direction:column;grid-column:auto;justify-content:center;align-items:center;gap:4px;
+  padding:6px 2px;min-width:0;font-size:clamp(13px,1vw,16px);background:var(--tile);border:1px solid transparent;border-radius:var(--button-radius);color:#def1ff
+}
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order][aria-pressed=true] {color:var(--active-ink);border-color:var(--active-line);background:var(--active)}
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order] kbd {display:inline-flex;position:static;margin:0;width:1.5em;height:1.5em;font-size:.9em}
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order] .ico {display:none}
+#app #hud.adventuring:is(.roaming,.mobilizing) .orders>button[data-order] small {display:none}
+#road-members {grid-column:1/-1;display:flex;gap:6px;padding:2px}
+#road-members span {flex:auto;display:grid;grid-template-columns:35px 1fr;gap:2px;align-items:center;min-width:0}
+#road-members img {grid-row:1/3;height:36px;width:36px;object-fit:contain;image-rendering:pixelated}
+#road-members b {overflow:hidden;font-size:13px;color:#ffe6b0;white-space:nowrap}
+#road-members b strong {color:#83efd7;font-size:11px}
+#road-members small {font-size:11px;color:#ffb899}
+#road-members i {background:#402533;border-radius:var(--key-radius);overflow:hidden}
+#road-members em {display:block;height:5px;background:#57e9a9}
+#road-modal {
+  position:absolute;inset:0;z-index:5;display:grid;place-items:center;pointer-events:auto;
+  color:#edf4ff;background:#040d1d96;padding:12px;font-family:var(--ui)
+}
+#road-modal section {
+  padding:20px 22px;display:grid;gap:9px;max-height:90vh;overflow:auto;width:min(94vw,550px);
+  background:var(--sheet);box-shadow:var(--sheet-shadow);border:1px solid var(--hairline);
+  border-radius:var(--sheet-radius);text-shadow:none
+}
+#road-modal header {display:flex;align-items:center;justify-content:space-between;gap:10px}
+#road-modal h2 {font:700 1.42em/1.25 var(--ui);color:#f1f6ff;margin:0;text-shadow:none;letter-spacing:0}
+#road-modal p {white-space:pre-line;margin:2px 0 9px;font-weight:500;color:#dbe7f5;line-height:1.45;font-size:1em}
+#road-modal header button {padding:.4em .6em;font-size:.93em}
+#road-modal img {image-rendering:pixelated;width:64px;height:62px;object-fit:contain}
+#road-modal footer {display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--soft);font-size:.94em;font-weight:500}
+
+/* Choices scroll separately so a long list never pushes the consequence
+   or the two ways out of the player's reach. */
+#road-modal .road-dialog {
+  grid-template:minmax(0,auto) minmax(0,1fr) auto / minmax(0,1fr);
+  width:min(100%,590px);max-height:100%;min-height:0;overflow:hidden;
+  gap:.9em;padding:1.18em 1.28em 1.05em;overflow-wrap:anywhere;
+  font:500 clamp(15px,1.13vw,18px)/1.45 var(--ui)
+}
+#road-modal .road-dialog header button {flex:none}
+#road-modal .road-options {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:.56em;align-content:start;
+  min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding-block:.3em;
+  scrollbar-width:thin;scrollbar-color:#61768d transparent
+}
+#road-modal .road-options>p {margin:0 .1em .22em}
+#road-modal .road-portraits {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13em,100%),1fr));gap:.55em
+}
+#road-modal .road-portraits>div {
+  display:flex;align-items:center;gap:.62em;background:var(--tile);padding:.45em .7em;
+  border:0;box-shadow:none;line-height:1.35
+}
+#road-modal .road-portraits b {display:block;color:var(--active-ink);font-weight:650}
+#road-modal .road-portraits small {font-size:.91em;color:#dbe7f5}
+#road-modal .road-portraits img {flex:none;height:3.75em;width:3.75em}
+#road-modal .road-summary {
+  display:flex;gap:.75em;align-items:center;padding:.77em 1em;border-radius:var(--tile-radius);
+  background:var(--tile);color:#e4f0ff;line-height:1.45;font-weight:550
+}
+#field-orders #road-modal .road-dialog button {
+  font-family:var(--ui);min-height:42px;gap:.55em;line-height:1.32;font-weight:600;
+  background:var(--tile);color:#eef6ff;white-space:normal;box-shadow:none;
+  border:1px solid transparent;border-radius:var(--button-radius);text-shadow:none
+}
+#field-orders #road-modal .road-dialog button:enabled:hover {background:var(--hover-tile);filter:none}
+#field-orders #road-modal .road-dialog button:focus-visible {outline:2px solid var(--active-line);outline-offset:-2px}
+#field-orders #road-modal .road-dialog kbd {
+  flex:none;min-width:1.68em;height:1.68em;padding:.15em .34em;
+  border:0;border-radius:var(--key-radius);box-shadow:none;background:#101d2c80;color:#cedeee;
+  font:600 .82em var(--ui);text-shadow:none
+}
+#field-orders #road-modal .road-dialog [data-option] {
+  width:100%;justify-content:flex-start;text-align:left;min-width:0;
+  gap:.8em;padding:.75em .9em;font-size:1.06em;border-radius:var(--tile-radius)
+}
+#field-orders #road-modal .road-dialog [data-option] span {flex:1;min-width:0;gap:.26em;white-space:normal}
+#field-orders #road-modal .road-dialog [data-option] small {line-height:1.4;color:#c3d5e9;font-weight:500;font-size:.89em}
+#field-orders #road-modal .road-dialog button[data-option][aria-pressed=true] {
+  border-color:var(--active-line);color:var(--active-ink);background:var(--active)
+}
+#field-orders #road-modal .road-dialog [aria-pressed=true] small {color:#def1ed}
+#field-orders #road-modal .road-dialog [aria-pressed=true] kbd {color:var(--active-ink);background:#0c252b99}
+#field-orders #road-modal [data-option] img {width:3.2em;height:3em;flex:none}
+#road-modal .road-decision {display:grid;gap:.8em;min-width:0}
+#road-modal p.road-context {
+  overflow:auto;overscroll-behavior:contain;max-height:min(9em,25dvh);scrollbar-width:thin;
+  font-size:.96em;margin:0;line-height:1.46;padding:.72em .86em;
+  border-radius:var(--tile-radius);background:#0b1728;color:#d9e8f8
+}
+#road-modal .road-context.danger,#road-modal.road-warning p {color:#ffc3a4}
+#road-modal .road-dialog footer {gap:.8em}
+#field-orders #road-modal [data-road=confirm],
+#field-orders #road-modal .road-dialog [data-road=confirm]:enabled {
+  background:var(--warm);border:1px solid transparent;color:#1d232d;font-size:1.08em;font-weight:700;
+  padding:.61em 1.08em;min-height:44px;border-radius:var(--button-radius)
+}
+#field-orders #road-modal .road-dialog [data-road=confirm]:enabled:hover {background:#ffda96}
+#field-orders #road-modal .road-dialog [data-road=confirm] kbd {color:#533600;background:#44290915}
+#app #hud.directing #road-nav button[data-road=towns] {color:var(--active-ink);background:var(--active)}
+#app #hud.directing #road-nav button[data-road=towns] kbd {display:inline-flex}
+@media(max-height:620px),(max-width:570px) {
+  #road-modal {padding:8px}
+  #road-modal .road-dialog {font-size:14px;padding:.9em;gap:.72em}
+  #field-orders #road-modal .road-dialog [data-option] {padding:.65em .76em;gap:.6em}
+  #road-modal .road-dialog h2 {font-size:1.26em}
+  #road-modal .road-portraits img {height:2.8em;width:2.8em}
+  #road-modal .road-decision {gap:.6em}
+  #road-modal p.road-context {padding:.55em .7em}
+}
+@media(pointer:coarse),(max-width:480px) {
+  #field-orders #road-modal .road-dialog button {min-height:44px}
+  #field-orders #road-modal .road-dialog :is(kbd,.road-keys) {display:none}
+  #field-orders #road-modal .road-dialog [data-road=confirm] {max-width:78%}
+}
+@media(max-height:430px) {
+  #road-modal .road-dialog {padding:.48em .86em;gap:.4em}
+  #road-modal .road-decision {display:flex;align-items:center;gap:.6em}
+  #road-modal .road-decision footer {flex:auto}
+  #road-modal .road-decision:has(.road-context:not([hidden])) footer {flex:0 0 auto;max-width:40%}
+  #road-modal .road-decision:has(.road-context:not([hidden])) footer>span {display:none}
+  #field-orders #road-modal .road-decision [data-road=confirm] {max-width:100%;padding:.55em .85em}
+  #road-modal p.road-context {flex:1}
+}
+@media(max-height:365px) {
+  #road-modal .road-dialog {gap:.28em;padding-block:.36em}
+  #field-orders #road-modal .road-dialog [data-option] {padding-block:.4em}
+  #road-modal .road-dialog .road-event {gap:.4em}
+  #road-modal .road-dialog .road-event>p {font-size:.94em;margin-bottom:0}
+}
+@media(max-width:620px) and (orientation:portrait) {
+  /* The build shortcut moves with the objective. Both the first receipt
+     and any queued weapon results should start below that second row. */
+  #app #hud.adventuring.roaming #field-orders #road-receipt:not(.alarm) {
+    top:calc(var(--gap) + max(142px,100px + var(--road-goal-height,0px)));
+    width:max-content;max-width:calc(100% - 2 * var(--gap));font-size:13px
+  }
+}
+#road-nav {display:grid;gap:5px;margin-top:7px}
+#road-nav strong {color:#ffe3a8;padding:0 6px}
+#road-nav .first-party {display:grid;gap:.35em;background:var(--tile);border-radius:var(--tile-radius);padding:.6em .35em}
+#road-nav .first-party b {color:#8cf2dd;padding:0 6px}
+#app #hud.directing #road-nav .first-party small:last-child:not(:only-of-type) {color:#ffdf96}
+#app #hud.adventuring.alone.directing :is(.command-strip,[data-direct=home],#command-roster h3) {display:none}
+#app #hud.directing #road-nav small {color:#a4e9de;line-height:1.4;padding:2px 6px;white-space:normal;max-width:none}
+#app #hud.directing #road-nav button {color:#e5f2ff;justify-content:space-between;background:var(--tile);border:1px solid transparent;border-radius:var(--button-radius)}
+@media (max-width:1000px) {
+  #field-orders #road-goal {min-width:0;max-width:31vw;padding:8px 10px;font-size:13px}
+  #app #hud.adventuring #field-orders :is(#realm-key,#command-key) {min-height:37px;padding:5px 7px;gap:5px}
+  #app #hud.adventuring #field-orders :is(#realm-key,#command-key) small,
+  #app #hud.adventuring #command-key::before {display:none}
+  #app #hud.adventuring:is(.roaming,.mobilizing) .orders {width:23vw;min-width:170px}
+  #road-members span {grid-template-columns:1fr}
+  #road-members img {display:none}
+}
+@media (max-width:760px) {
+  #app #hud.adventuring #field-orders :is(#realm-key,#command-key) span {display:none}
+  #field-orders #road-goal {font-size:11px;max-width:36vw;gap:4px}
+  #field-orders #road-goal .road-steps {gap:2px}
+  #app #hud.adventuring.roaming #field-orders #paths-key {top:calc(86px + var(--gap))}
+  #field-orders #road-use {bottom:calc(var(--strip) + 4px)}
+  #road-receipt {top:calc(66px + var(--gap));font-size:12px;padding:7px 9px;gap:7px}
+  #road-receipt i {display:none}
+  #road-log {font-size:12px;top:calc(132px + var(--gap))}
+  #road-modal section {padding:12px}
+}
+
+/* Use one upper-center position for field alerts. If the commander must
+   dodge, keep the strategic report in the objective column until safe. */
+#hud.adventuring {--notice-y:calc(68px + var(--gap));--rail:clamp(355px,40vw,558px)}
+#hud.adventuring:has(.deployed) {--notice-y:calc(119px + var(--gap))}
+#road-goal .war-crest {display:none}
+#field-orders #road-goal.invasion .war-status span {display:inline-flex;align-items:center;gap:4px;margin-right:6px}
+#road-goal .capture-bar {position:absolute;bottom:0;left:0;height:4px;background:#ffc557;box-shadow:0 -2px 6px #f4622d7a}
+#app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {
+  top:var(--notice-y);left:50%;transform:translateX(-50%);z-index:3;
+  width:var(--rail);min-width:0;max-width:60vw;
+  padding:.63em .87em .72em .65em;gap:.22em .8em;
+  display:grid;grid-template-columns:3.1em 1fr auto;align-items:center;
+  font-size:clamp(14px,1.22vw,19px);line-height:1.15;
+  --alarm:#ffad77;--shade:#702539;
+  background:linear-gradient(112deg,var(--shade),#291c32 58%,#171d34);
+  border:1px solid var(--hairline);border-radius:var(--tile-radius);overflow:hidden;
+  box-shadow:var(--hud-shadow)
+}
+#app #hud.adventuring.invasion-live #field-orders #road-goal.invasion.held {
+  --alarm:#87f2c5;--shade:#1c544a;background:linear-gradient(110deg,var(--shade),#142b39)
+}
+#app #hud.adventuring.invasion-live #field-orders #road-goal.invasion.falling {
+  --alarm:#ffdc85;--shade:#aa3036;background:linear-gradient(115deg,var(--shade),#44182a)
+}
+#app #hud.adventuring.invasion-live #field-orders #road-goal.invasion:hover {border-color:#ffedbd;filter:brightness(1.1)}
+#hud.invasion-live #road-goal .war-crest {
+  grid-area:1/1/4/2;display:grid;place-items:center;align-self:stretch;width:100%;min-height:3em;
+  color:#fff2c9;background:linear-gradient(95deg,#090e207a 50%,#1b0c1f60 50%);
+  border-top:3px solid var(--alarm);clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%)
+}
+#hud.invasion-live #field-orders #road-goal .war-crest .ico {width:2em;height:2em;margin-bottom:.28em}
+#hud.invasion-live #road-goal .marshal-crest {
+  clip-path:none;border:1px solid var(--hairline);border-radius:var(--button-radius);
+  background:linear-gradient(150deg,#9a3444,#371a34 70%)
+}
+#road-goal .marshal-crest svg {width:100%;height:auto}
+#road-goal :is(.marshal-cue,.marshal-order) {display:none}
+#hud.invasion-live:not(.invasion-small) #field-orders #road-goal .marshal-cue {
+  grid-area:4/1/5/-1;justify-self:stretch;display:grid;gap:.22em;
+  margin-top:.24em;padding-top:.46em;border-top:1px solid #ffdaaf54;
+  color:#fff1da;font-size:.96em;line-height:1.22;white-space:normal
+}
+#hud.invasion-live #field-orders #road-goal .marshal-cue small {color:#d2e6fe;font-size:.95em}
+#road-goal .marshal-cue b {color:#ffdc85}
+#hud.invasion-small #road-goal .marshal-order {display:inline}
+#hud.invasion-small #road-goal .marshal-phase {display:none}
+#hud.invasion-live #road-goal .invasion-head {grid-area:1/2;gap:.6em;display:flex;font-size:.79em}
+#hud.invasion-live #road-goal .invasion-head b {margin-left:0;padding-left:.65em;border-left:1px solid #ffffff55;white-space:nowrap}
+#hud.invasion-live #field-orders #road-goal strong {grid-area:2/2;font-size:1.45em;line-height:1.05}
+#hud.invasion-live #field-orders #road-goal .invasion-counts {grid-area:3/2;font-size:.94em;color:#fff5e0;font-weight:700}
+#hud.invasion-live #field-orders #road-goal .war-status {
+  grid-area:1/3/4/4;justify-self:end;width:auto;display:grid;justify-items:center;align-content:center;
+  margin:0;border:0;border-left:1px solid #ffdaaf4f;align-self:stretch;font-weight:800;font-size:.89em;
+  padding:0 0 0 .88em;gap:.38em;max-width:7.3em;text-align:center
+}
+#hud.invasion-live #field-orders #road-goal .war-status span {margin:0}
+#hud.invasion-live #field-orders #road-goal.invasion kbd {
+  background:var(--warm);border:0;border-radius:var(--key-radius);color:#161d31;font-weight:700;font-size:1.06em;text-shadow:none
+}
+/* Once read, keep the totals and orders in view. The narrow strip leaves
+   the space directly below it available to an interrupted reward. */
+#app #hud.adventuring.invasion-small #field-orders #road-goal.invasion {
+  padding:.43em .7em .52em;grid-template-columns:1fr auto;gap:.29em .6em;font-size:clamp(13px,1.1vw,16px)
+}
+#hud.invasion-small #road-goal .war-crest {display:none}
+#hud.invasion-small #road-goal .invasion-head {grid-area:1/2;font-size:0;justify-content:end}
+#hud.invasion-small #road-goal .invasion-head b {font-size:clamp(12px,1.05vw,16px);border:none;padding:0;color:var(--alarm)}
+#hud.invasion-small #field-orders #road-goal strong {grid-area:1/1;font-size:1.18em}
+#hud.invasion-small #field-orders #road-goal .invasion-counts {grid-area:2/1}
+#hud.invasion-small #field-orders #road-goal .war-status {
+  grid-area:2/2;display:flex;align-items:center;gap:.42em;border:0;padding:0;max-width:none;font-size:.91em
+}
+#app #hud.adventuring.invasion-small #field-orders #road-receipt,
+#app #hud.adventuring.invasion-small.campaign .score-stack {top:calc(var(--notice-y) + clamp(68px,5.8vw,86px))}
+#app #hud.invasion-live #road-log {top:calc(158px + var(--gap))}
+#road-log.losses > small:first-of-type {color:#ffe0b3;border-color:#ff9973;background:#492236f5}
+#app #hud.adventuring #field-orders #road-receipt.alarm,
+#app #hud.adventuring #field-orders #road-note.urgent {
+  top:var(--notice-y);width:var(--rail);max-width:57vw;border:1px solid var(--hairline);
+  border-radius:var(--tile-radius);background:#472635f5;box-shadow:var(--hud-shadow);font-size:clamp(14px,1.16vw,18px)
+}
+#app #hud.adventuring #field-orders #road-receipt.alarm b {font-size:1.35em;color:#fff0cb}
+#app #hud.adventuring #field-orders #road-receipt.alarm button[data-office] {
+  pointer-events:auto;margin-left:auto;padding:.4em .65em;font-weight:700;
+  color:#23182a;background:var(--warm);border:0;border-radius:var(--button-radius)
+}
+#app #hud.adventuring #field-orders #road-receipt.alarm button[data-office]:hover {background:#fff3c2}
+@media(max-width:1000px),(max-height:660px){
+  #hud.adventuring {--rail:clamp(365px,41vw,430px)}
+  #app #hud.adventuring.invasion-live #field-orders #road-goal.invasion {
+    grid-template-columns:1fr auto;gap:.24em .53em;font-size:13px
+  }
+  #hud.invasion-live #road-goal .war-crest {display:none}
+  #hud.invasion-live:not(.invasion-small) #road-goal .invasion-head {grid-area:1/1;font-size:.92em}
+  #hud.invasion-live:not(.invasion-small) #field-orders #road-goal strong {grid-area:2/1}
+  #hud.invasion-live:not(.invasion-small) #field-orders #road-goal .invasion-counts {grid-area:3/1}
+  #hud.invasion-live:not(.invasion-small) #field-orders #road-goal .war-status {grid-area:1/2/4/3}
+}
+@media(prefers-reduced-motion:no-preference){
+  #app:not(.reduced) #hud.invasion-live:not(.invasion-small) #road-goal.invasion {animation:war-alert .46s ease-out}
+  #app:not(.reduced) #hud.invasion-live #road-goal.invasion.falling {animation:flag-danger .7s ease-out 2}
+}
+@keyframes war-alert {from{margin-top:-9px;filter:brightness(1.65)}to{margin-top:0;filter:none}}
+@keyframes flag-danger {50%{filter:brightness(1.35)}}

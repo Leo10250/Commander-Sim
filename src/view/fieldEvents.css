@@ -1,0 +1,22 @@
+/* Rituals may share the list with towns and people. Let their title and
+   introduction group the actions without another frame around the cards. */
+#road-modal .road-event {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:.56em;min-width:0
+}
+#road-modal .road-event:not(:first-child) {
+  margin-top:.34em;padding-top:.9em;border-top:1px solid var(--hairline)
+}
+#road-modal .road-event>strong {font-size:1.1em;color:var(--active-ink);font-weight:650}
+#road-modal .road-event>p {line-height:1.45;margin:0 .1em .24em;color:#cfdef0}
+#field-orders #road-modal .road-event [data-option] :is(.ico,.story-seal) {
+  flex:none;height:2.08em;width:2.08em
+}
+#field-orders #road-modal .road-event [data-option] .heart {
+  color:#ffab9b;padding:.23em
+}
+#field-orders #road-modal .road-dialog [data-road=confirm]:disabled {
+  color:var(--soft);background:var(--tile);cursor:default;opacity:1;filter:none
+}
+@media(max-height:430px),(max-width:380px) {
+  #field-orders #road-modal .road-event [data-option] :is(.ico,.story-seal) {height:1.55em;width:1.55em}
+}
