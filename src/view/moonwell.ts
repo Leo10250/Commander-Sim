@@ -2,7 +2,7 @@ import { Container, Sprite, Texture } from 'pixi.js'
 import { type StarAge } from '../game/starAge'
 import { buildSeconds } from '../game/buildCosts'
 import { bridge, field, flag, homes, lamps, plot, stall } from '../game/streetMap'
-import { streetUnits, toStreet } from '../game/starStreet'
+import { farmSite, hasSite, streetUnits, toStreet } from '../game/starStreet'
 import { TILT, type Vec } from '../game/model'
 import { canvas, oval, rect, type Brush, type Pose } from './art'
 import { growthFX, growthKey, growthLand } from './streetGrowth'
@@ -11,6 +11,7 @@ import { streetPerson, type StreetRole } from './streetPeople'
 import { post, tower } from './streetTower'
 import { streetHome } from './streetHomes'
 import { behindCover, revealBehind, streetDepth } from './streetDepth'
+import { clearLot, crewSite, gateGauge, WorkArt, workFX, workShadows } from './starWorkArt'
 
 import { crop, farmLayers, loadMoonwell, scaffold } from './moonArt'
 export { loadMoonwell } from './moonArt'
@@ -97,10 +98,17 @@ const routes:[StreetRole,number,number,number,number,number][]=[
   ['farmer',688,361,883,361,15],['worker',284,378,418,393,12],
   ['mage',533,350,858,350,21],['farmer',530,449,552,400,7],
 ]
+const newcomers:typeof routes=[
+  ['farmer',222,486,313,486,9],['worker',325,339,561,337,15],
+  ['farmer',326,416,321,381,8],['mage',369,241,591,240,14],
+  ['worker',289,375,515,363,16],['farmer',565,431,693,432,10],
+]
 export class Moonwell {
   readonly floor=new Container()
   private ground=new Sprite()
   private crops=new Sprite()
+  private orchard=new Sprite()
+  private construction=new WorkArt()
   private water=new Sprite()
   private terrain?:ReturnType<typeof growthLand>
   private landKey=''
@@ -111,16 +119,18 @@ export class Moonwell {
   private rows=0
   private flag=canvas(48,90)
   private lamp=canvas(28,42)
-  private effects=canvas(650,364)
+  private effects=canvas(650,424)
+  private gate=canvas(312,102)
+  private gateKey=''
   private last=-1
   private cutouts=new Map<string,{brush:Brush; source?:HTMLCanvasElement; positions?:string}>()
   private state=''
   constructor(){
     loadMoonwell()
-    this.floor.addChild(this.ground,this.crops,this.water)
+    this.floor.addChild(this.ground,this.crops,this.orchard,this.water)
   }
 
-  draw(next:Draw,v:StarAge,actors:readonly Sprite[],ox:number,oy:number,z:number,tick:number,quiet:boolean,width:number,height:number){
+  draw(next:Draw,v:StarAge,actors:readonly Sprite[],ox:number,oy:number,z:number,tick:number,quiet:boolean,width:number,height:number,giant=0){
     const k=streetUnits*z, baseX=ox+v.x*z-518*k,baseY=oy+v.y*TILT*z-334*k
     this.floor.visible=!(baseX+975*k<0||baseY+650*k<0||baseX+60*k>width||baseY+35*k>height)
     if(!this.floor.visible)return
@@ -198,7 +208,7 @@ export class Moonwell {
     ]
     const towerArt=crop('watch',step===4?1:0)
     const drawTick=quiet?Math.floor(tick/15):Math.floor(tick/4)
-    const state=key+step+':'+built+':'+finished+':'+!!towerArt
+    const state=key+step+':'+built+':'+finished+':'+!!towerArt+':'+v.works?.current?.kind+':'+v.works?.done.length
     if(this.last!==drawTick||state!==this.state){
       this.state=state
       this.last=drawTick
@@ -212,6 +222,7 @@ export class Moonwell {
       update(this.stream,g=>{
         stream(g,t)
         growthFX(g,v,quiet?0:tick)
+        if(v.works)workShadows(g,v)
         for(const p of plots){
           oval(g,'#1f273c4c',p.x+4,p.y-5,p.width*.51,9)
           oval(g,'#28193252',p.x,p.y-3,p.width*.46,5)
@@ -234,7 +245,9 @@ export class Moonwell {
       update(this.effects,g=>{
         g.translate(-194,-132)
         if(!quiet){
+          if(v.works)workFX(g,v,tick)
           for(const [x,y] of [[368,266],[575,226],[309,491]]){
+            if(clearLot(v,{x,y}))continue
             for(let j=0;j<7;j++){
               const d=(t*.2+j/7)%1
               const u=x+sin(j*9)*24+d*20+sin(d*9)*7,a=y-41+d*54
@@ -282,14 +295,22 @@ export class Moonwell {
       const sprite=put(actor.texture,x,y,actor.texture.width*actor.scale,.75)
       if(sprite)register(sprite)
     }
-    for(const [i,[role,x,y,u,a,period]] of routes.entries()){
-      if(i>=3+step)break
+    const walk=(i:number,[role,x,y,u,a,period]:typeof routes[number])=>{
       const phase=(t/period+i*.34)%2
       const f=min(1,(1-abs(phase-1))*1.14)
       const px=x+(u-x)*f,py=y+(a-y)*f
       const face=abs(x-u)>abs(y-a)?phase<1?'right':'left':phase<1?'up':'down'
       const actor=resident(role,face,f===1?'idle':'walk',Math.floor(t*10+i),level)
       local(actor,px,py)
+    }
+    for(let i=0;i<min(routes.length,3+step);i++)walk(i,routes[i])
+    if(v.works){
+      for(let i=0;i<min(newcomers.length,v.works.population/2);i++)walk(i+routes.length,newcomers[i])
+      const site=crewSite(v)
+      if(site)for(const side of [-1,1]){
+        const worker=resident('worker',side===1?'left':'right','hammer',Math.floor(t*11+side),level)
+        local(worker,site.x+side*site.offset,site.y)
+      }
     }
     if(built&&!finished)for(const side of [-1,1]){
       const d=max(0,1-elapsed/80)
@@ -298,8 +319,10 @@ export class Moonwell {
     }
     for(const p of this.terrain.props){
       if(p.y<100||p.y>558||p.x<164||p.x>921)continue
+      if(clearLot(v,p))continue
       cover(p.x+':'+p.y,p.art,p.x,p.y,p.art.width,p.art.height-p.oy)
     }
+    if(v.works)this.construction.draw(v,tick,cover)
     for(const p of plots){
       let art=crop(p.sheet,p.index)
       if(!art){
@@ -337,13 +360,21 @@ export class Moonwell {
       else put(this.watch.canvas,plot.x,plot.y+17,100,1,plot.y-22,true)
     }
     const nearRail=crop('river',6+this.terrain.span)
-    if(nearRail)put(nearRail,bridge.x,bridge.y+29,136,1,bridge.y+bridge.halfWidth,true)
-    const farm=farmLayers(this.terrain.crop)
-    this.crops.visible=!!farm
-    if(farm){
-      const seam=field.y-farm.rail.height*farm.width/farm.rail.width
-      put(farm.bed,field.x,seam,farm.width,1,0,true,false,this.crops)
-      put(farm.rail,field.x,seam,farm.width,0,field.y,true)
+    if(nearRail)cover('bridge-rail',nearRail,bridge.x,bridge.y+bridge.halfWidth,136,55,true)
+    const bed=(layer:Sprite,site:Vec,stage:number,w:number)=>{
+      const farm=farmLayers(stage)
+      layer.visible=!!farm
+      if(!farm)return
+      const seam=site.y-farm.rail.height*w/farm.rail.width
+      put(farm.bed,site.x,seam,w,1,0,true,false,layer)
+      put(farm.rail,site.x,seam,w,0,site.y,true)
+    }
+    bed(this.crops,field,this.terrain.crop,141)
+    this.orchard.visible=false
+    if(hasSite(v,'farm')){
+      const job=v.works!.current
+      const stage=job?.kind==='farm'?Number(tick>(job.start+job.end)/2):2
+      bed(this.orchard,farmSite,stage,farmSite.width)
     }
     const standard=crop('paving',4)
     if(standard)cover('standard',standard,flag.x,flag.y,33,0,true)
@@ -351,10 +382,21 @@ export class Moonwell {
     if(v.tech.includes('ember')||step>=2){
       const lamp=crop('paving',5)
       for(const [x,y] of lamps){
+        if(v.wallProgress&&x===712)continue
         if(lamp)cover('lamp'+x,lamp,x,y,13,0,true)
         else cover('lamp'+x,this.lamp.canvas,x,y,28,4)
       }
     }
-    put(this.effects.canvas,519,496,650,1,700)
+    put(this.effects.canvas,519,556,650,1,700)
+    const w=v.works
+    if(w&&(w.sieger!==undefined||w.repairAt!==undefined)){
+      const key=[w.gateHp,giant,w.repairAt===undefined?'':Math.ceil((w.repairAt-tick)/60)].join('/')
+      if(this.gateKey!==key){
+        gateGauge(this.gate,w,giant,tick)
+        Texture.from(this.gate.canvas).source.update()
+        this.gateKey=key
+      }
+      put(this.gate.canvas,bridge.x-3,bridge.y-78,104,1,710,true)
+    }
   }
 }

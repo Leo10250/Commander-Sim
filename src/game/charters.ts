@@ -110,7 +110,7 @@ export class Charters {
     const w=this.courier!,goal=this.f.towns[w.to]
     if(stormStops(this.b.event,w.from,w.to))return
     if(dist2(w,goal)>15**2){
-      advanceWagon(w,15,this.j.walking.breaches)
+      advanceWagon(w,15,this.j.walking.breaches,this.b.starAge)
       u.x=w.x;u.y=w.y;u.dir=w.dir
       return
     }

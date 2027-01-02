@@ -295,7 +295,7 @@ function skirtTerrain(pos: Vec) {
   }
 }
 export function contain(pos: Vec, world: Battlefield, side: number) {
-  const street = world.starAge?.street && !airborne(pos) && containStreet(world.starAge, pos)
+  const street = world.starAge?.street && !airborne(pos) && containStreet(world.starAge, pos, side !== 0)
   if(!street && world.journey && !airborne(pos))skirtTerrain(pos)
   if (!street && isWater(pos, world.freeze) && !onFootbridge(pos,world.journey?.road)) pos.x = MID.x + (pos.x < MID.x ? -BANK : BANK)
   // A short-lived break stops ground traffic at the lip of a timber bridge.

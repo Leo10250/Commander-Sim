@@ -6,12 +6,13 @@ import { healHero } from './vitals'
 import { STORE_LIMIT, stock } from './wealth'
 import { makeStarQuest, questStep, type StarQuest } from './starQuest'
 import { guardStreet } from './starStreet'
+import { advanceWorks, createWorks, worksOrder, type StarWorks, type WorkOrder } from './starWorks'
 
 // One local chapter, with separate permissions to run projects and ratify a new age.
 export const runes=['leaf','bell','wind','ember','flow','seal'] as const
 export type Rune=typeof runes[number]
 type Course='garden'|'watch'
-export type StarOrder='lead'|'realm'|'ratify'|'hold'|'ascend'|'dismiss'|'cast'|'tower'|Course|Rune
+export type StarOrder='lead'|'realm'|'ratify'|'hold'|'ascend'|'dismiss'|'cast'|'tower'|Course|Rune|WorkOrder
 export type StarAge=Vec & {
   era:1|2; phase:'mentor'|'core'|'craft'|'trial'|'ready'|'festival'|'reign'
   tech:Rune[]; plan?:Course; live:boolean; quest:StarQuest
@@ -21,12 +22,14 @@ export type StarAge=Vec & {
   mentorBy?:'group'|'hero'; coreBy?:'group'|'hero'; captain?:string
   nectar:number
   street:boolean; towerAt?:number; towerReady?:true; bolt?:Vec & {tick:number}
+  works?:StarWorks; wallProgress?:number
 }
 
 export const runeTime=360
 export const channelTime=420
 export const recharge=(v:StarAge)=>v.era===2?90:180
-export const starDamage=(v:StarAge)=>v.era===2?500:v.tech.includes('ember')?195:105
+export const academyBonus=(v:StarAge)=>v.works?.done.includes('academy')?100:0
+export const starDamage=(v:StarAge)=>(v.era===2?500:v.tech.includes('ember')?195:105)+academyBonus(v)
 export const reach=(v:StarAge)=>v.era===2?280:v.tech.includes('wind')?200:140
 export const outlet=(v:StarAge)=>v.plan==='watch'?{x:v.x+259,y:v.y+66}:{x:v.x-177,y:v.y+155}
 export const researching=(v:StarAge)=>v.priority??runes.find(k=>!v.tech.includes(k)&&canStudy(v,k))
@@ -36,8 +39,9 @@ export function canStudy(v:StarAge,k:Rune){
   return true
 }
 
-export type StarStart=Pick<StarAge,'auto'|'consent'|'street'>
-export function startStarAge(b:Basin,{auto,consent,street}:StarStart={auto:false,consent:false,street:false}){
+export type StarStart=Pick<StarAge,'auto'|'consent'|'street'> & {construction?:boolean}
+const isRune=(order:StarOrder):order is Rune=>runes.some(k=>k===order)
+export function startStarAge(b:Basin,{auto,consent,street,construction}:StarStart={auto:false,consent:false,street:false}){
   const j=b.journey!
   j.found(kindIndex.healer,{shape:2,pattern:3,emblem:2})
   if(!j.founded||b.game.partner)return
@@ -48,6 +52,7 @@ export function startStarAge(b:Basin,{auto,consent,street}:StarStart={auto:false
   const v:StarAge={x,y,street,era:1,phase:'mentor',tech:[],live:false,quest:makeStarQuest(b),
     auto,consent,since:b.game.tick,study:0,charge:0,pulses:0,harvest:0,repelled:0,
     healing:0,castAt:-600,healedAt:-600,nectar:0}
+  if(street&&construction)v.works=createWorks(b.game.tick)
   b.starAge=v
   b.survey[0].refresh(b,0)
   return ()=>advance(b,v)
@@ -99,6 +104,7 @@ export function starOrder(b:Basin,order:StarOrder){
   if(!v||b.game.outcome!==null)return
   switch(order){
     case 'tower':
+      if(v.works)return worksOrder(b,v,'build:tower')
       if(v.street)v.towerAt??=b.game.tick
       return
     case 'cast':return cast(b,v)
@@ -119,7 +125,8 @@ export function starOrder(b:Basin,order:StarOrder){
       }
       return
     default:
-      if(runes.includes(order)&&canStudy(v,order)&&!v.tech.includes(order))v.priority=order
+      if(!isRune(order))return worksOrder(b,v,order)
+      if(canStudy(v,order)&&!v.tech.includes(order))v.priority=order
   }
 }
 
@@ -146,8 +153,10 @@ function pulse(b:Basin,v:StarAge){
 function advance(b:Basin,v:StarAge){
   const j=b.journey!,now=b.game.tick,h=b.game.heroes[0]
   if(b.game.outcome!==null||j.pass?.expedition)return
+  if(v.works)advanceWorks(b,v)
   const rune=researching(v)
-  if(rune&&++v.study>=runeTime){
+  if(rune)v.study+=academyBonus(v)?2:1
+  if(rune&&v.study>=runeTime){
     v.tech.push(rune)
     v.priority=undefined
     v.study=0

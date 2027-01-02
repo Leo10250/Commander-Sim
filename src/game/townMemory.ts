@@ -175,7 +175,7 @@ export class TownLife {
       const attack=b.game.army.closest(1,cart,116)||b.creatures.find(m=>m.hp&&dist2(m,cart)<116**2&&b.frontier!.horde?.destination(m)!==undefined)
       if(attack)cart.hp-=b.game.army.closest(0,cart,154)?3:16
     }
-    if(cart.hp<=0 || !this.held(t) || !advanceWagon(cart,6.5,this.j.walking?.breaches)){
+    if(cart.hp<=0 || !this.held(t) || !advanceWagon(cart,6.5,this.j.walking?.breaches,b.starAge)){
       this.tell('lost',{to:t.id})
       delete v.cart
       return

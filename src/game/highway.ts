@@ -143,7 +143,7 @@ function witness(b:Basin,w:Merchant,r:Raid){
     if(!free(b,runner)||r.elapsed!<108)return
     const towns=b.frontier!.towns,back=towns[r.town].owner===0
     const town=towns[back?r.from:r.town],from=back?r.town:r.from
-    move(b,runner,roadAhead(runner,town,b.journey!.walking.breaches,from)??town,108)
+    move(b,runner,roadAhead(runner,town,b.journey!.walking.breaches,from,b.starAge)??town,108)
     if(near(w,runner,340)&&(town.owner===0||!near(runner,town,58)))return
     news(b,r,'escaped')
     r.spotted=true

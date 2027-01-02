@@ -616,7 +616,7 @@ export class Princes {
       if(w.stopped||w.storm)continue
       // The basin moves every other battle tick. Even a guild
       // caravan stays slower than a running escort.
-      advanceWagon(w,(111+w.tier*12)/30,b.journey!.walking.breaches)
+      advanceWagon(w,(111+w.tier*12)/30,b.journey!.walking.breaches,b.starAge)
       if(t.crossed===undefined&&Math.abs(w.x-MID.x)<6)
         t.crossed=Math.abs(w.y-road.bridge)<67?road.bridge:road.alternate
       if(dist2(w,this.towns[w.to])<3**2)this.settle(w,t)

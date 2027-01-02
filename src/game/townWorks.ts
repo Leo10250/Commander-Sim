@@ -177,6 +177,9 @@ export class TownWorks {
   }
 
   private defend(p: Project, t: FrontierTown) {
+    // The accelerated coronation checkpoint already has a quest tower.
+    // Moonwell's active construction queue owns the actual bridge defence.
+    if (p.kind === 'tower' && this.b.starAge?.works && t.id === this.j.seat) return 0
     if (this.now < (this.next.get(p) ?? 0)) return 0
     const b = this.b
     this.next.set(p, this.now + 24)

@@ -224,6 +224,7 @@ export class Encounters {
   // Duels between independent factions never award either army a kill.
   clash(m: Mob, amount: number, source?:Vec) {
     if (!m.hp) return
+    if (source && (m.cityGuard !== undefined || m.militia?.friendly || m.undead?.ally) && this.b.fight.starBlocked(source, m)) return
     if(m.cityGuard!==undefined){
       const attacker=source as Mob|undefined
       if(!attacker||!this.b.journey?.unliving.expanding||attacker.undead?.ally||
@@ -984,6 +985,7 @@ export class Encounters {
     if (!flies) contain(m, this.b, -1)
   }
   sheltered(m: Vec, spot: Vec) {
+    if (this.b.fight.starBlocked(m, spot)) return true
     if (this.b.journey && !airborne(m) && !airborne(spot) && terrainBlocked(m,spot)) return true
     const margin = MAX_HALF_SPAN + 3
     const left = Math.min(m.x, spot.x) - margin, right = Math.max(m.x, spot.x) + margin
@@ -1155,7 +1157,7 @@ export class Encounters {
                     ? 32
                     : 32
     const point = 'site' in mark ? contact(mark, m) : mark
-    if (dist2(m, point) > reach ** 2 ||
+    if (dist2(m, point) > reach ** 2 || b.fight.starBlocked(m, point) ||
         (b.journey && !airborne(m) && !airborne(point) && terrainBlocked(m,point))) {
       this.move(
         m,

@@ -456,10 +456,8 @@ export function readGuide(button: HTMLButtonElement) {
 function liveRelations(mode:NonNullable<ArmySetting['kingdoms']>,host:boolean) {
   const war=mode==='war'
   const title=say('Friendly fire','友军伤害')+' · '+(war?say('At war','交战中'):say('Allied','已结盟'))
-  const hint=host?(war?say('Turn off to stop attacks and town takeovers now.','关闭后立即停战，双方不能互伤或夺城。'):
-    say('Turn on to fight each other and take towns.','开启后可互相攻击，夺取对方的城镇。')):
-    (war?say('The host allows combat and town takeovers.','双方可互伤、夺城。仅房主能关闭。'):
-      say('Only the host can allow combat and town takeovers.','双方不能互伤或夺城。仅房主能开启。'))
+  const hint=say('Allow both kingdoms to attack each other and capture towns.','允许双方互相攻击、夺取对方的城镇。')+
+    (host?'':say(' Only the host can change this.','仅房主可更改。'))
   return `<button type="button" class="toggle live-relations ui-button" data-act="friendlyFire" role="switch" aria-live="polite"
     aria-checked="${war}" ${host?'':'disabled'}><span><b>${title}</b><small>${hint}</small></span><i aria-hidden="true"></i></button>`
 }

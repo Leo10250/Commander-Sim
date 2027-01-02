@@ -1,14 +1,16 @@
-import { runeTime, runes, canStudy, recharge, researching, starDamage, reach, outlet, type StarOrder, type StarAge } from '../game/starAge'
+import { academyBonus, runeTime, runes, canStudy, recharge, researching, starDamage, reach, outlet, type StarOrder, type StarAge } from '../game/starAge'
 import { getQuestHint } from '../game/starQuest'
 import { dist2, type Frame } from '../game/model'
 import { say } from '../i18n'
-import { moonTown, preloadDistrict } from './starDistrict'
+import { moonTown, preloadDistrict, townWorks } from './starDistrict'
+import { bindQueueDrag, paintPlans, worksDesk, workStatus, recapText, workEvent } from './starWorkUI'
 import { districtStep, loadMoonwell, streetQuality, streetView } from './moonwell'
 import { towerTicks } from '../game/starStreet'
 import { combatArt } from './combatIcons'
 import { icon } from './icons'
 import type { SkillBar } from './skills'
 import './star.css'
+import './starWorks.css'
 
 export type StarAction=StarOrder|'pause'|'resume'|'restart'
 const picture=(name:string)=>import.meta.env.BASE_URL+'star-age/'+name+'.png'
@@ -19,20 +21,32 @@ const eraName=(v:StarAge)=>v.era===1?say('Advance · Age I → II','文明晋升
 const planName=(v:StarAge)=>v.plan==='watch'?say('East gate','东门守阵'):say('High garden','高田药圃')
 const journal=(id:string,label:string,cls='',disabled=false)=>`<button type="button" data-star="${id}" class="${cls}" ${disabled?'disabled':''}>${label}</button>`
 
-function policySwitch(id:'auto'|'consent',checked:boolean,title:string,off:string,on:string){
+function policySwitch(id:'auto'|'consent'|'construction',checked:boolean,title:string,description:string){
   return `<label class="st-switch">
     <input type="checkbox" role="switch" data-star-${id} aria-label="${title}" ${checked?'checked':''}>
-    <span><b>${title}</b><small class="when-off">${off}</small><small class="when-on">${on}</small></span>
+    <span><b>${title}</b><small>${description}</small></span>
     <span class="st-state" aria-hidden="true"><span class="when-off">${say('Off','关')}</span><span class="when-on">${say('On','开')}</span><i></i></span>
   </label>`
 }
+const delegation=(checked:boolean)=>policySwitch('auto',checked,say('Delegate advancement quests','委托晋升任务'),
+  say('Your people complete advancement quests for you.','部下替你完成晋升任务。'))
 const advancement=(checked:boolean)=>policySwitch('consent',checked,say('Automatic advancement','自动晋升'),
-  say('You confirm when to enter the next age.','达到晋升条件后，由你确认是否进入下一个时代。'),
-  say('Enter the next age automatically when ready. No confirmation needed.','达到晋升条件后自动进入下一个时代，无需你确认。'))
+  say('Enter the next age automatically when ready, without confirmation.','达到晋升条件后自动进入下一个时代，无需你确认。'))
+const automaticBuilding=(checked:boolean)=>policySwitch('construction',checked,say('Automatic building','自动建设'),
+  say('The town chooses and builds projects, prioritizing your orders.','王国自动选择并建造工程，优先完成你的安排。'))
 
 export function starLobby(){
   if(moonTown)loadMoonwell()
   else preloadDistrict()
+  if(townWorks)return `<div class="st-scene wk-scene"><img alt="" src="${picture('council')}">
+    <div><small>${say('MAGIC    /    AGE I → AGE II','魔法文明　 /　 古代 → 工械时代')}</small>
+    <h1>${say('Redwake · The first city','赤帆营 · 第一座王城')}</h1>
+    <p>${say('Raise the sky canal to unlock Nova in Age II.','修成引潮水廊，晋升工械时代，解锁星爆。')}</p></div></div>
+    <div class="wk-policies">${delegation(false)}${advancement(false)}</div>
+    <div class="st-starts wk-start">
+    <button data-act="start" data-star-start="lead">${face(0)}<span><b>${say('Plan your capital','规划王城')}</b>
+    <small>${say('Choose your first project. Turn on automatic building anytime to let the town take over.','由你决定先建什么。想交给王国时，随时可以开启「自动建设」。')}</small></span><span aria-hidden="true">→</span></button></div>
+    <div class="st-foot"><span>${say('B Build   ·   V Town view   ·   O Council','B 建设　·　V 观城　·　O 议会与任务')}</span><span>${say('Local chapter · No saves','本地短篇　·　不读写存档')}</span></div>`
   return `<div class="st-scene"><img alt="" src="${picture('council')}">
     <div><small>${say('MAGIC   /   AGE I → AGE II','魔法文明　 /　 古代 → 工械时代')}</small>
     <h1>${say('The first rising tide','星泉初明')}</h1>
@@ -56,12 +70,12 @@ function streets(v:StarAge){
   ][districtStep(v)]
 }
 
-function book(){
+function book(v:StarAge){
   return {
     leaf:[say('Leaf charm','药叶符'),say('Restore up to 65 HP every 6s.','受伤后每 6 秒恢复最多 65 点生命。')],
     bell:[say('Step chime','听步铃'),say('Reveal the guardian’s health from afar.','远程感知遗迹守卫剩余生命。')],
     wind:[say('Wind knot','藏风结'),say('Widen your star spell from 140 to 200.','星环半径从 140 扩至 200。')],
-    ember:[say('Ember lamp','余烬灯'),say('Light the lanes. Spell damage rises to 195.','点亮道路，星环伤害升至 195。')],
+    ember:[say('Ember lamp','余烬灯'),say(`Light the lanes. Spell damage rises to ${195+academyBonus(v)}.`,`点亮道路，星环伤害升至 ${195+academyBonus(v)}。`)],
     flow:[say('Borrow current','借流术'),say('Lift river water into the high channel.','把河水引上高处，供水廊使用。')],
     seal:[say('Stone seal','定形印'),say('Anchor the water in midair with the core.','用晶核固定拱顶，托起悬空水道。')]
   }
@@ -74,7 +88,7 @@ function chapters(v:StarAge){
     [say('Take the core','夺回晶核'),v.coreBy?v.coreBy==='hero'?say('You mastered the seal on delivery.','你亲送晶核，直接掌握了定形印。'):patrol+say(' delivered the core.','把晶核送回议会。'):say('The seal anchors the canal. Deliver the guardian’s core yourself to master it.','水廊要靠定形印悬在空中。击败守卫，亲送晶核回城即可学会。')],
     [say('Raise the arches','修筑水廊'),v.plan?say('Water goes to ','水流分配给')+planName(v):say('Combine current and seal. Choose one waterway.','借流术和定形印合用。选一处先供水，另一处暂歇。')],
     [say('Run the water','试流两次'),say('Two tides prove the canal can run alone.','连续两次通水，证明水廊能自行运转。')+` ${Math.min(2,v.pulses)}/2`],
-    [say('Proclaim Age II','迈入工械时代'),v.era===2?say('Your realm has advanced.','已晋升，水廊仍在运作。'):say('Upgrade Starburst to Nova. Deal 500 damage every 1.5s.','星环升级为星爆，造成 500 伤害，冷却缩短到 1.5 秒。')]
+    [say('Proclaim Age II','迈入工械时代'),v.era===2?say('Your realm has advanced.','已晋升，水廊仍在运作。'):say(`Upgrade Starburst to Nova. Deal ${500+academyBonus(v)} damage every 1.5s.`,`星环升级为星爆，造成 ${500+academyBonus(v)} 伤害，冷却缩短到 1.5 秒。`)]
   ]
 }
 
@@ -106,12 +120,12 @@ function now(f:Frame,v:StarAge){
   }
   if(v.phase==='craft'){
     if(!v.plan)return [say('Allocate the river','把河水引向哪里？'),v.auto?say('Council favors the garden. Open to override.','议会将选药圃。打开议会可改派东门。'):say('Council awaits your choice. Grow herbs or defend the gate.','议会待命。选择药圃疗伤，或东门抗敌。')]
-    const missing=(['flow','seal'] as const).filter(k=>!v.tech.includes(k)).map(k=>book()[k][0])
+    const missing=(['flow','seal'] as const).filter(k=>!v.tech.includes(k)).map(k=>book(v)[k][0])
     return [planName(v),missing.length?say('Council studies before water can flow · ','议会掌握后即可通水 · ')+missing.join('、'):say('The canal is ready to run.','水廊即将通水。')]
   }
   if(v.phase==='trial')return [planName(v)+say(' · Flow ',' · 试流 ')+v.pulses+'/2',dist2(f.heroes[0],outlet(v))<180**2?touch()?say('Tap Starburst to speed up the flow.','点星环注入星力，加快试流。'):say('Y channels your spell into the canal, saving 2s.','按 Y 向水廊注入星力，加快本次试流。'):say('Two flows unlock Age II. Cast by the gold marker to speed this up.','两次通水后即可晋升。到金色路标处施法可加速。')]
   if(v.phase==='ready')return [say('The realm is ready','工械时代已就绪'),v.consent?say('The council is preparing the proclamation.','议会即将宣布晋升。可撤回授权。'):say('Both flows succeeded. Advance to unlock Nova or stay in Age I.','两次通水成功。确认晋升即可解锁星爆，也可以继续留在古代。')]
-  return [say('Starburst → Nova','星环已升级为星爆'),(touch()?say('Tap Nova','点星爆'):say('Press Y','按 Y'))+say(' to hit nearby foes for 500 damage. Cooldown 1.5s.',' 轰击周围敌人，造成 500 伤害。冷却 1.5 秒。')]
+  return [say('Starburst → Nova','星环已升级为星爆'),(touch()?say('Tap Nova','点星爆'):say('Press Y','按 Y'))+say(` to hit nearby foes for ${starDamage(v)} damage. Cooldown 1.5s.`,` 轰击周围敌人，造成 ${starDamage(v)} 伤害。冷却 1.5 秒。`)]
 }
 
 function choices(v:StarAge){
@@ -122,10 +136,7 @@ function choices(v:StarAge){
 }
 
 function permission(v:StarAge){
-  const delegate=policySwitch('auto',v.auto,say('Delegate to the realm','委托王国'),
-    say('You complete the tasks yourself.','由你亲自完成任务。'),
-    say('Your people handle the tasks for you.','部下会替你完成任务，无需你亲自行动。'))
-  return `<section class="st-policy">${!v.plan?delegate:''}${advancement(v.consent)}</section>`
+  return `<section class="st-policy">${!v.plan?delegation(v.auto):''}${advancement(v.consent)}</section>`
 }
 
 function results(v:StarAge){
@@ -148,7 +159,8 @@ function townTools(f:Frame,v:StarAge){
   const camera=streetView.wide?say('Follow ruler','跟随君主'):say('Town view','观城')
   return `<h3>${say('Redwake','赤帆营')}</h3><div class="st-options">
     ${journal('panorama',`<b>${camera} ${key('V')}</b><small>${streetView.wide?say('Return to your hero.','回到君主身边。'):streets(v)}</small>`)}
-    ${journal('tower',`<b>${tower} ${seconds===undefined?key('B'):''}</b><small>${note}</small>`,'',seconds!==undefined)}
+    ${v.works?journal('works',`<b>${say('Town construction','城镇建设')} ${key('B')}</b><small>${workStatus(v,f.tick)}</small>`):
+      journal('tower',`<b>${tower} ${seconds===undefined?key('B'):''}</b><small>${note}</small>`,'',seconds!==undefined)}
     </div>`
 }
 
@@ -198,13 +210,13 @@ function starSpell(skills:SkillBar,send:(o:StarAction)=>void){
 }
 
 function council(f:Frame,v:StarAge,celebrate:boolean){
-  const [title,note]=now(f,v),n=stepOf(v),active=researching(v),labels=book()
+  const [title,note]=now(f,v),n=stepOf(v),active=researching(v),labels=book(v)
   const close='<button type="button" class="st-close" data-star="close" aria-label="'+say('Close','关闭')+'">×</button>'
   if(celebrate)return `<div class="st-victory"><img alt="" src="${picture('festival')}">${close}
     <div><small>${say('AGE II   /   REDWAKE','第二时代　 /　 赤帆营')}</small>
     <h1>${say('Age II · Nova unlocked','工械时代 · 解锁星爆')}</h1>
     <p>${v.consent?say('The council proclaimed the new age.','议会宣告王国晋升。'):say('Your proclamation echoes across the river.','你的诏令传遍河谷。')}${say('Water now flows above the streets.','水流越过屋脊，沿街亮起星灯。')}</p>
-    <div class="st-cast">${[0,1,2].map(i=>face(i,2)).join('')}<span>${touch()?say('Tap Nova','点星爆'):say('Press Y to cast Nova','按 Y 释放星爆')}${say(' · 500 damage every 1.5s',' · 范围伤害 500，冷却 1.5 秒')}<br>${v.mage==='joined'?say('A mage joined your company.','一名法师加入你的部队。'):v.mage==='trained'?say('An archer trained as a mage.','一名弓手转职为法师。'):say('The canal runs without you.','水廊已能独立运转。')}</span></div>
+    <div class="st-cast">${[0,1,2].map(i=>face(i,2)).join('')}<span>${touch()?say('Tap Nova','点星爆'):say('Press Y to cast Nova','按 Y 释放星爆')}${say(` · ${starDamage(v)} damage every 1.5s`,` · 范围伤害 ${starDamage(v)}，冷却 1.5 秒`)}<br>${v.mage==='joined'?say('A mage joined your company.','一名法师加入你的部队。'):v.mage==='trained'?say('An archer trained as a mage.','一名弓手转职为法师。'):say('The canal runs without you.','水廊已能独立运转。')}</span></div>
     ${journal('dismiss',say('Return to the realm','回到王国')+'　→','st-primary')}</div></div>`
   const timeline=chapters(v).map(([name,what],i)=>`<li class="${n===i?'current':n>i?'done':''}"><span>${n>i?'✓':i+1}</span><div><b>${name}</b> <em>${n===i?say('Now','当前'):n>i?say('Done','完成'):say('Next','待办')}</em><small>${what}</small></div></li>`).join('')
   const tech=(required:boolean)=>runes.filter(k=>(k==='flow'||k==='seal')===required).map(k=>{
@@ -238,12 +250,15 @@ function council(f:Frame,v:StarAge,celebrate:boolean){
 function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
   const el=document.createElement('section')
   el.id='star-hud'
-  el.innerHTML=`<div class="st-salute" role="status">${say('Age II · Nova unlocked','工械时代 · 解锁星爆')}<small>${touch()?say('Tap Nova · 500 area damage','点星爆 · 范围伤害 500'):say('Press Y · 500 area damage','按 Y 释放星爆 · 范围伤害 500')}</small></div>
+  el.classList.toggle('with-works',townWorks)
+  el.innerHTML=`<div class="st-salute" role="status">${say('Age II · Nova unlocked','工械时代 · 解锁星爆')}<small></small></div>
     <button data-star="fold" aria-expanded="true" class="st-top"><span></span><i></i></button>
     <button type="button" data-star="quest" class="st-info" aria-haspopup="dialog">
       <span class="st-steps"></span><span class="st-goal"></span><span class="st-next"></span>
     </button>
     ${journal('council',icon('book')+'<span>'+say('Council','议会')+'</span>'+key('O'),'st-council')}
+    ${townWorks?journal('works',icon('create')+'<span>'+say('Build','建设')+'</span>'+key('B'),'st-council wk-launch')+
+      '<button class="wk-notice" data-star="history" aria-live="polite" hidden></button>':''}
     ${moonTown?`<div class="st-town-change"></div>${journal('panorama',key('V')+' '+say('Follow ruler','跟随君主'),'st-return')}
     <label class="st-density" title="${say('Higher settings smooth fine details but may reduce frame rate. Also applies when following the ruler.','提高倍率让建筑边缘更平滑，也更耗显卡。跟随君主时同样生效。')}">${say('Detail','画质')}
       <select data-star="detail"></select>
@@ -251,6 +266,7 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
     <dialog aria-label="${say('Council','议会')}" class="st-modal"></dialog>`
   root.querySelector('#road-hud')!.append(el)
   const dialog=el.querySelector('dialog')!
+  const cancelDrag=bindQueueDrag(dialog,send)
   const quality=el.querySelector<HTMLSelectElement>('[data-star=detail]')
   let previousScale=''
   if(quality){
@@ -262,8 +278,11 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
   }
   const spell=starSpell(skills,send)
   const open=()=>dialog.showModal()
+  let report=false, workKey='',firstFrame=true, noticeKey='',noticeEnd=0
   const close=()=>{
+    cancelDrag()
     if(frame.basin?.starAge?.phase==='festival')send('dismiss')
+    if(dialog.querySelector('.wk-records')&&frame.basin?.starAge?.works?.recap)send('works:read')
     dialog.close()
     send('resume')
   }
@@ -272,11 +291,48 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
     if(!(input instanceof HTMLInputElement))return
     if(input.hasAttribute('data-star-auto'))send(input.checked?'realm':'lead')
     if(input.hasAttribute('data-star-consent'))send(input.checked?'ratify':'hold')
+    if(input.hasAttribute('data-star-construction'))send(input.checked?'works:auto':'works:manual')
+  }
+  const plans=(history=false)=>{
+    const v=frame.basin!.starAge!, w=v.works!
+    const key=[history,w.auto,...w.queue,w.current?.kind,w.done.length,w.kit,frame.tick].join('/')
+    if(dialog.open&&dialog.querySelector('.wk-desk')&&workKey===key)return
+    cancelDrag()
+    const active=document.activeElement
+    const editing=dialog.open&&!!dialog.querySelector('.wk-desk')&&report===history
+    const button=editing&&active instanceof HTMLButtonElement?active:undefined
+    const row=button?.closest<HTMLElement>('[data-row]')?.dataset.row
+    const selector=editing&&active instanceof HTMLInputElement?'[data-star-construction]':
+      button?.dataset.project?`[data-project="${button.dataset.project}"]`:
+      row?`[data-row="${row}"] [data-step="${button!.dataset.step}"]:enabled`:
+      button?.dataset.star?'[data-star="'+button.dataset.star+'"]':''
+    const scroll=editing?dialog.scrollTop:0
+    report=history
+    workKey=key
+    dialog.setAttribute('aria-label',history?say('Town report','城镇纪事'):say('Town construction','城镇建设'))
+    dialog.innerHTML=worksDesk(v,frame.tick,automaticBuilding(w.auto),history)
+    if(!dialog.open){skills.close();send('pause');open()}
+    if(selector){
+      const focus=dialog.querySelector<HTMLElement>(selector)??(row&&(
+        dialog.querySelector<HTMLElement>(`[data-row="${row}"] button:enabled`)||
+        dialog.querySelector<HTMLElement>(`[data-project="${row}"], .wk-queue button:enabled, .st-bottom button`)))
+      if(focus)focus.focus({preventScroll:true})
+    }
+    dialog.scrollTop=scroll
+    if(!history){
+      const content=dialog.firstElementChild
+      const paint=()=>{
+        if(dialog.open&&dialog.firstElementChild===content&&paintPlans(dialog,v.era))
+          setTimeout(paint,150)
+      }
+      paint()
+    }
   }
   const townAction=(action:'tower'|'panorama')=>{
     const v=frame.basin!.starAge!
     if(!v.street)return false
     if(action==='tower'){
+      if(v.works){plans();return true}
       if(v.towerAt!==undefined)return true
       send('tower')
     }else streetView.wide=el.classList.toggle('st-panorama')
@@ -286,6 +342,15 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
   dialog.oncancel=e=>{e.preventDefault();close()}
   dialog.onkeydown=e=>{
     e.stopPropagation()
+    if(e.code==='Escape'&&cancelDrag()){e.preventDefault();return}
+    if(dialog.querySelector('.wk-desk')&&(e.code==='KeyB'||e.code==='KeyV')){
+      e.preventDefault()
+      if(!e.repeat){
+        if(e.code==='KeyV'&&!streetView.wide)townAction('panorama')
+        else close()
+      }
+      return
+    }
     if((e.code==='KeyV'||e.code==='KeyB')&&dialog.querySelector('.st-desk')){
       if(!e.repeat)townAction(e.code==='KeyV'?'panorama':'tower')
       return
@@ -298,6 +363,7 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
   el.onpointerdown=e=>e.stopPropagation()
   let frame:Frame,previous='',wasReady=false
   const render=(festival=false)=>{
+    dialog.setAttribute('aria-label',say('Council','议会'))
     dialog.innerHTML=council(frame,frame.basin!.starAge!,festival)
     dialog.scrollTop=0
     if(dialog.open)dialog.querySelector('button')?.focus({preventScroll:true})
@@ -307,8 +373,19 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
     const btn=(e.target as Element).closest('button')
     const action=btn?.dataset.star
     if(!action||btn?.disabled)return
-    btn?.blur()
+    if(!btn?.closest('.wk-queue,.wk-grid'))btn?.blur()
     const v=frame.basin!.starAge!
+    if(action==='works'||action==='history'){
+      if(action==='works'&&dialog.querySelector('.wk-records')&&v.works?.recap)send('works:read')
+      plans(action==='history')
+      return
+    }
+    if(action==='watch-town'){
+      if(streetView.wide)close()
+      else townAction('panorama')
+      return
+    }
+    if(action.includes(':')){send(action as StarOrder);return}
     if(action==='panorama'||action==='tower'){townAction(action);return}
     if(action==='fold'){btn?.setAttribute('aria-expanded',String(!el.classList.toggle('st-fold')));return}
     if(action==='council'||action==='quest'){
@@ -340,6 +417,26 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
     frame=f
     const v=f.basin!.starAge!,n=stepOf(v)
     spell(f,v)
+    if(v.phase==='festival')change('.st-salute small',(touch()?say('Tap Nova','点星爆'):say('Press Y','按 Y'))+say(' · Area damage ',' · 范围伤害 ')+starDamage(v))
+    if(v.works){
+      const w=v.works
+      if(firstFrame&&!w.auto&&!w.current&&!w.queue.length&&!w.done.length)plans()
+      firstFrame=false
+      if(dialog.open&&dialog.querySelector('.wk-desk'))plans(report)
+      const notice=find('.wk-notice'),launch=find('.wk-launch')
+      const news=w.log.find(e=>['raid','siege','breach','restored','lost','built','saved'].includes(e.event))
+      const recap=w.recap
+      const home=recap&&(!news||recap.at>=news.at||f.tick-recap.at<360)
+      const tag=home?'back'+recap.at:news?news.event+news.at:''
+      if(tag!==noticeKey){
+        noticeKey=tag
+        noticeEnd=home?recap.at+440:news?news.at+210:0
+        notice.textContent=home?say('Welcome home · ','回城 · ')+recapText(recap):news?workEvent(news):''
+      }
+      notice.hidden=!tag||dialog.open||f.tick>=noticeEnd||v.phase==='festival'
+      launch.classList.toggle('wk-unread',!!recap)
+      if(f.tick%15===0||!launch.title)launch.title=workStatus(v,f.tick)
+    }
     if(v.street){
       const {limit,scale}=streetQuality(innerWidth,innerHeight)
       if(quality&&previousScale!==String(limit)){
@@ -348,7 +445,7 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
         quality.innerHTML=available.map(n=>`<option value="${n}">${n}×</option>`).join('')
         quality.value=String(scale)
       }
-      if(streetView.wide)change('.st-town-change',streets(v))
+      if(streetView.wide)change('.st-town-change',v.works?workStatus(v,f.tick):streets(v))
     }
     const ready=v.phase==='ready'||v.phase==='craft'&&!v.plan||v.phase==='festival'
     if(v.phase!==previous){

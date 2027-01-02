@@ -56,6 +56,7 @@ function focusPoint(b: Basin, u: Infantry, target: Target) {
 }
 
 function hurt(b: Basin, u: Infantry, mark: Target | undefined, at: Vec, short=false, batter=false) {
+  if (u.side && b.fight.starBlocked(u, at)) return
   const s = u.side,
     e = foe(s),
     t = b.realms?.teamFor(u) ?? b.teams[s],

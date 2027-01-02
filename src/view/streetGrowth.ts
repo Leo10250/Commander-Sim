@@ -1,13 +1,13 @@
 import type { StarAge } from '../game/starAge'
-import { bridge, field, lamps, river, streetSize } from '../game/streetMap'
+import { bridge, field, lamps, river } from '../game/streetMap'
 import { canvas, oval, random, rect, type Brush } from './art'
 import { roads, streetBase } from './streetLand'
 import { crop as art } from './moonArt'
+import { hasSite, workSites } from '../game/starStreet'
 
-const {sin,cos,round,abs,PI}=Math
+const {sin,cos,round,abs,PI,floor}=Math
 const gold='#da9640',sun='#ffda77',ivory='#fff5d6'
-const {width,height}=streetSize
-const {x:bx,y:by,halfLength:bw,halfWidth:bh}=bridge
+const {x:bx,y:by,halfLength:bw}=bridge
 const plaza={x:493,y:350}
 const garden={x:425,y:400}
 const watch={x:654,y:362}
@@ -20,62 +20,146 @@ const crop=(v:StarAge)=>!v.tech.includes('leaf')?0:v.era===2||v.live&&v.plan==='
 // Leave timers and pulse counts out of the terrain key: water and research
 // animate on a separate pass, and a change of route needn't repaint the road.
 export function growthKey(v:StarAge):string{
-  return [pave(v),span(v),crop(v),Number(water(v)),Number(!!art('paving',0)),Number(!!art('river',0))].join('/')
+  return [pave(v),span(v),crop(v),...workSites.map(s=>Number(hasSite(v,s.kind))),Number(hasSite(v,'farm')),Number(water(v)),Number(!!art('paving',0)),Number(!!art('river',0))].join('/')
 }
 
 function tracks(x:number,y:number){
   const worn=roads(x,y)+6+sin(x*.081+y*.11)*2
   return Math.min(worn,Math.hypot((x-plaza.x)*.54,y-plaza.y)-32)
 }
-// Carve a mask from the walking routes, including branches and rear lanes.
-// The stone texture is drawn at full detail and the mask at map resolution.
-function streets(g:Brush,stage:number){
-  if(!stage)return
-  const royal=stage===3
+// Take individual stones from inside the atlas. A lane ends between pavers,
+// never halfway across a repeated texture. Keep each row in the same space
+// all the way across the bridge so the approaches line up with the deck.
+const cobbles=[
+  [3,2,47,24],[55,3,49,24],[109,3,57,24],[172,2,47,24],
+  [26,30,39,23],[71,30,36,23],[114,30,33,23],[158,31,42,23],
+  [3,59,54,27],[62,60,48,26],[112,59,27,27],[146,59,52,27],
+]
+const marble=Array.from({length:36},(_,i)=>[
+  Math.floor(i/6)%2?20+Math.round(i%6*52.4):Math.round(i%6*52.4),
+  Math.round(Math.floor(i/6)*51),52,50,
+])
+const samples=new Map<string,HTMLCanvasElement[]>()
+function pavers(tile:HTMLCanvasElement,royal:boolean){
+  const key=royal?'ivory':'sandstone'
+  let sheets=samples.get(key)
+  if(sheets)return sheets
+  sheets=(royal?marble:cobbles).map(([x,y,w,h])=>{
+    const b=canvas(48,30)
+    b.beginPath()
+    b.roundRect(0,0,48,30,royal?4:9)
+    b.fillStyle=royal?'#856e61':'#724631'
+    b.fill()
+    b.beginPath()
+    b.roundRect(1,0,46,27,royal?4:8)
+    b.clip()
+    b.drawImage(tile,x+1,y+1,w-2,h-2,1,0,46,27)
+    if(royal)rect(b,'#7e82a51a',0,0,48,30)
+    rect(b,'#fffadc8a',2,0,42,2)
+    rect(b,'#ab602930',2,24,43,3)
+    return b.canvas
+  })
+  samples.set(key,sheets)
+  return sheets
+}
+
+function streets(g:Brush,v:StarAge){
+  const stage=pave(v),royal=stage===3
   const tile=art('paving',royal?1:0),medallion=art('paving',royal?3:2)
   if(!tile||!medallion)return
-  const mask=canvas(width,height)
-  const rand=random(712)
-  const gaps=Array.from({length:Math.ceil(height/6)},()=>Array.from({length:Math.ceil(width/11)},()=>rand()))
-  for(let y=102;y<600;y++){
+  const stones=pavers(tile,royal)
+  const sites=workSites.filter(s=>hasSite(v,s.kind)),farm=hasSite(v,'farm')
+  const stoneDeck=span(v)>0
+  if(!stage&&!farm&&!sites.length)return
+  const sh=royal?6.8:5.7
+  function distance(x:number,y:number){
+    let branch=100
+    for(const site of sites)if(y>=site.y-5&&y<248){
+      branch=Math.min(branch,abs(x-site.x)-9)
+      if(site.kind==='shrine'&&x>site.x-6&&x<396)branch=Math.min(branch,abs(y-240)-9)
+    }
+    if(farm&&x>=316&&x<=389)branch=Math.min(branch,abs(y-488)-8)
+    if(!stage)return branch
+    if(abs(x-bx)<bw+19)return abs(y-by)-22
+    return Math.min(roads(x,y),branch)
+  }
+  // A mottled bed of packed earth under the stone breaks up the seam
+  // against the grass. Thin side streets share the same footprint.
+  const grit=random(611)
+  const bed=royal?['#b59371','#bba382','#c6aa86','#d3bb95']:['#a17246','#bb8d57','#d6a76a','#dfb675']
+  g.save()
+  for(let y=106;y<606;y+=2){
     const bank=river(y)
-    let start=-1
-    for(let x=100;x<=996;x++){
-      const d=roads(x,y)
-      const verge=stage===1?5:stage===2?2:0
-      const gap=stage===1&&gaps[Math.floor(y/6)][Math.floor((x+(Math.floor(y/6)%2)*5)/11)]<(d<-9?.27:.6)
-      const edge=stage===3?0:sin(x*.31+y*.28)+cos(x*.41-y*.15)
-      const inRoad=!gap&&d+verge<edge&&x<996&&
-        (x<bank.left-7||x>bank.right+7||abs(y-by)<bh&&abs(x-bx)>bw-4)
-      if(inRoad){
-        if(start===-1)start=x
-      }else if(start!==-1){
-        mask.fillRect(start,y,x-start,1)
-        start=-1
+    for(let x=85;x<1000;x+=2){
+      if(x>bank.left-4&&x<bank.right+4||abs(x-bx)<bw+6)continue
+      const d=distance(x,y)
+      if(d>10||d<-11)continue
+      const grain=grit()
+      const edge=d+sin(x*.17+y*.16)*1.6+sin(y*.53-x*.39)+grain*3
+      if(edge>8)continue
+      g.globalAlpha=Math.min(.95,(8-edge)/10)
+      rect(g,bed[floor(grain*4)],x,y,2,2)
+    }
+  }
+  g.restore()
+  if(!stage)return
+  // Keep each row stable as individual side roads open up.
+  for(let row=-42;row<=44;row++){
+    const y=by+row*sh,bank=river(y)
+    const sizes=random(712+row*27361)
+    let cursor=85+(row%2)*5
+    while(cursor<1000){
+      const w=royal?9+floor(sizes()*6):7+floor(sizes()*7)
+      const x=cursor+w/2
+      cursor+=w
+      const mouth=abs(x-bx)<bw+19
+      const deck=abs(x-bx)<bw+5
+      if(deck&&(!stoneDeck||abs(y-by)>21))continue
+      if(!deck&&x>bank.left-5&&x<bank.right+5)continue
+      const d=distance(x,y)
+      if(d>5)continue
+      const rand=random(cursor*149893+row*11937)
+      const verge=stage===1?3:royal?1:2
+      const margin=d+verge+(rand()-.5)*4+sin(x*.07+y*.04)*1.4
+      const edge=!mouth&&margin>-4
+      const worn=stage===1&&!mouth&&rand()<(d<-10?.10:.19)
+      if(!mouth&&(margin>0||worn)){
+        if(margin<3&&!worn){
+          for(let j=0;j<4;j++){
+            const sx=x+(rand()-.5)*w,sy=y+(rand()-.5)*sh
+            rect(g,'#73553375',sx,sy,2,1.5)
+            rect(g,royal?'#e3d1a0':'#d7a466',sx,sy-.3,1.6,.9)
+          }
+        }
+        continue
+      }
+      const stone=stones[floor(rand()*stones.length)]
+      const inset=edge ? .55+rand()*1.65 : 0
+      const l=x-w/2+inset,top=y-sh/2+(edge?(rand()-.5)*1.35:0)
+      if(edge)oval(g,'#83603768',x,y+1,w*.56,sh*.58)
+      g.drawImage(stone,l,top,w+.45-2*inset,sh+.32-inset*.45)
+      if(edge&&rand()<.62){
+        const u=x+rand()*w*.66-w*.33,t=top+sh
+        rect(g,'#485934',u,t-1,2,1.5)
+        rect(g,'#7c9d43',u-1,t-2,1.4,2.3)
+        rect(g,'#b6bf59',u+1,t-1.5,1.6,1.3)
       }
     }
   }
-  const paved=canvas(3*width,3*height)
-  const w=royal?360:318,h=royal?222:198
-  for(let j=0;j<height*3;j+=h)for(let i=0;i<width*3;i+=w)
-    paved.drawImage(tile,i,j,w,h)
-  paved.globalCompositeOperation='destination-in'
-  paved.drawImage(mask.canvas,0,0,width*3,height*3)
-  g.drawImage(paved.canvas,0,0,width,height)
-  if(stage>=2)g.drawImage(medallion,plaza.x-76,plaza.y-41,152,82)
+  if(stage>=2){
+    oval(g,'#56412b6b',plaza.x,plaza.y+2,77,42)
+    g.drawImage(medallion,plaza.x-76,plaza.y-41,152,82)
+  }
 }
 
-// Stretch only the clear centre between the railings to match the navigable
-// width. Keep the lanterns at the ends of the span at their original aspect.
 function crossing(g:Brush,stage:number){
   const rear=art('river',stage),deck=art('river',3+stage)
   if(!rear||!deck)return
   const w=136,x=bx-w/2
   const h=w*rear.height/rear.width
-  const tile=art('paving',stage===2?1:0)
-  if(stage&&tile)g.drawImage(tile,0,0,tile.width,215,x+3,by-20,w-6,42)
-  else g.drawImage(deck,x,by-20,w,41)
-  g.drawImage(rear,x,by-19-h,w,h)
+  // The whole walkable strip belongs below people's feet.
+  if(!stage)g.drawImage(deck,x,by-21,w,45)
+  g.drawImage(rear,x,by-20-h,w,h)
 }
 
 // The source is the river. The canal follows the southern verge, with
@@ -154,7 +238,9 @@ export function growthLand(v:StarAge,g:Brush){
   g.imageSmoothingEnabled=false
   g.drawImage(raw.g.canvas,0,0)
   g.imageSmoothingEnabled=true
-  streets(g,pave(v))
+  // The deck undercoat bridges subpixel seams at the two abutments.
+  if(span(v))rect(g,'#ae8867',bx-68,by-21,136,44)
+  streets(g,v)
   if(water(v))canal(g)
   crossing(g,span(v))
   oval(g,'#34213552',fx,fy-10,67,13)

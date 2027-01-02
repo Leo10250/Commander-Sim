@@ -2,6 +2,10 @@ import { atlas, BANK, CROSSINGS, crossingWidth, inWoods, layRoads, PIERS, stream
 import type { FrontierTown, FrontierWagon } from './frontier'
 import { CAMPS, FIELD, MID, clamp, dist2, facing, type Vec } from './model'
 import { gateApproach, layout, roadBend } from './rampart'
+import type { StarAge } from './starAge'
+import { fromStreet, toStreet } from './starStreet'
+import { ramparts } from './starWalls'
+import { bridge } from './streetMap'
 
 type Trunk = {
   from:number; to:number; bridge:number; alternate:number
@@ -12,6 +16,48 @@ const distance=(a:Vec,b:Vec)=>Math.sqrt(dist2(a,b))
 const mix=(p:Vec,q:Vec,t:number)=>({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t})
 const lengthOf=(road:Vec[])=>road.reduce((n,p,i)=>i?n+distance(road[i-1],p):0,0)
 const courses=new Map<number,Course>()
+// Redwake's new market occupies the old diagonal road. Rejoin the surveyed
+// road outside the town, using the same lanes in either direction from day
+// one. Building a wall must never jump a cart to a different itinerary.
+const localRoads=new WeakMap<StarAge,WeakMap<Course,Course>>()
+function cityApproach(v:StarAge,line:Course) {
+  let cache=localRoads.get(v)
+  if(!cache)localRoads.set(v,cache=new WeakMap())
+  const saved=cache.get(line)
+  if(saved)return saved
+  cache.set(line,line)
+  // The surveyed trunk has its own ford and bypass, outside the district.
+  if(line.bypass)return line
+  const incoming=dist2(line.points.at(-1)!,v)<1
+  if(!incoming&&dist2(line.points[0],v)>=1)return line
+  const points=incoming?line.points.slice().reverse():line.points
+  const road=points.map(p=>toStreet(v,p))
+  for(let i=1;i<road.length;i++){
+    const p=road[i]
+    const wall=ramparts.find(w=>{
+      const a=w.vertical?p.x:p.y
+      return w.name==='west'||w.name==='north'?a<w.line:a>w.line
+    })
+    if(!wall)continue
+    const mid=(wall.gap[0]+wall.gap[1])/2
+    const sign=wall.name==='west'||wall.name==='north'?-1:1
+    const outer=wall.name==='east'?bridge.x+bridge.halfLength+18:wall.line+sign*50
+    const join=road.findIndex((q,index)=>index>=i&&sign*((wall.vertical?q.x:q.y)-outer)>=0)
+    if(join<0)return line
+    // Keep the harness straight through the gate. Northbound traffic takes
+    // the alley between the houses and the west wing of the council.
+    const lane=wall.vertical?[{x:road[0].x,y:mid},{x:outer,y:mid}]:
+      wall.name==='south'?[{x:mid,y:bridge.y},{x:mid,y:outer}]:
+        [{x:348,y:bridge.y},{x:348,y:238},{x:mid,y:238},{x:mid,y:outer}]
+    const path=[points[0],...lane.map(q=>fromStreet(v,q)),...points.slice(join)]
+    if(incoming)path.reverse()
+    const result={points:path,length:lengthOf(path)}
+    cache.set(line,result)
+    cache.set(result,result)
+    return result
+  }
+  return line
+}
 const key=(from:number,to:number)=>from*256+to
 let generation:typeof atlas.sites|undefined, crossing:Trunk|undefined
 export const trunk=()=>generation===atlas.sites?crossing:undefined
@@ -54,8 +100,22 @@ export function placeWagon(w:FrontierWagon,distanceAlong:number) {
 export function roadLength(from:number,to:number) {
   return generation===atlas.sites?courses.get(key(from,to))?.length:undefined
 }
-export function advanceWagon(w:FrontierWagon,step:number,gaps:readonly {y:number}[]|undefined) {
+// Opening refugee carts can remain stopped for the lifetime of a trial.
+// Move these onto the new road too, without advancing their journey.
+export function alignWagon(w:FrontierWagon,street?:StarAge) {
   const trip=trips.get(w)
+  if(trip&&street?.works){
+    const local=cityApproach(street,trip.line)
+    if(local!==trip.line){
+      trip.at*=local.length/trip.line.length
+      trip.line=local
+      Object.assign(w,roadPoint(local.points,trip.at))
+    }
+  }
+  return trip
+}
+export function advanceWagon(w:FrontierWagon,step:number,gaps:readonly {y:number}[]|undefined,street?:StarAge) {
+  const trip=alignWagon(w,street)
   if(!trip)return false
   const {line,at}=trip
   const fork=line.fork
@@ -75,11 +135,12 @@ export function advanceWagon(w:FrontierWagon,step:number,gaps:readonly {y:number
 
 // Pick up the nearest useful part of an incoming road, including after a
 // traveller stepped away to fight. Never drag a guided cart off its leader.
-export function roadAhead(at:Vec,town:FrontierTown,gaps?:readonly {y:number}[],from?:number){
+export function roadAhead(at:Vec,town:FrontierTown,gaps?:readonly {y:number}[],from?:number,street?:StarAge){
   let best=Infinity,goal:Vec|undefined
   for(const [id,line] of courses){
     if(id%256!==town.id || from!==undefined && id!==key(from,town.id))continue
-    const path=line.bypass && gaps?.some(g=>g.y===crossing?.bridge)?line.bypass:line.points
+    const path=line.bypass && gaps?.some(g=>g.y===crossing?.bridge)?line.bypass:
+      street?.works?cityApproach(street,line).points:line.points
     let remaining=0
     for(let i=path.length-1;i>0;i--){
       const p=path[i-1],q=path[i],dx=q.x-p.x,dy=q.y-p.y,n=dx*dx+dy*dy

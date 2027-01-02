@@ -3,6 +3,7 @@ import { buildSeconds } from './buildCosts'
 import { dist2, TILT, type Vec } from './model'
 import type { StarAge } from './starAge'
 import { bridge, homes, inside, plot, river, stall } from './streetMap'
+import { barGate, containWalls, wallWaypoint } from './starWalls'
 
 // The town art is already foreshortened. Translate feet, never roof tops.
 export const streetUnits = 1.9
@@ -16,21 +17,21 @@ export function fromStreet(v: Vec, p: Vec): Vec {
 export const towerTicks = buildSeconds.tower * 60
 export function guardStreet(b: Basin, v: StarAge) {
   const tick = b.game.tick
-  if (v.auto && v.mentorBy) v.towerAt ??= tick
+  if (!v.works && v.auto && v.mentorBy) v.towerAt ??= tick
   if (v.towerAt === undefined || tick - v.towerAt < towerTicks) return
   if (v.bolt && tick - v.bolt.tick < 54) return
   const tower = fromStreet(v, plot)
   if (!v.towerReady) {
     v.towerReady = true
     b.game.emit('return', 0, tower)
-    for (const side of [-1, 1]) {
+    if (!v.works) for (const side of [-1, 1]) {
       const entry = fromStreet(v, { x: bridge.x + 26 * side, y: bridge.y + 9 * side })
       b.journey!.unliving.spawn('revenant', entry, b.journey!.seat)
     }
   }
   // Single-target shots leave the unrelated crossing sentries alone.
   const target = b.creatures.find(m => m.hp && !m.undead?.ally &&
-    (m.kind === 'wolf' || m.undead?.role === 'revenant') && dist2(tower, m) <= 385 ** 2)
+    (m.id === v.works?.sieger || m.kind === 'wolf' || m.undead?.role === 'revenant') && dist2(tower, m) <= 385 ** 2)
   if (target && b.fight.warn('towerShot', 0, tower, target, 46, .3, 55, undefined, undefined, true)) {
     v.bolt = { tick, x: target.x, y: target.y }
   }
@@ -43,6 +44,16 @@ const inDistrict = (p: Vec) => p.x >= 170 && p.x <= 910 && p.y >= 124 && p.y <= 
 const blocks = [69, 86, 125].map(w => [
   { ...homes[0], w }, homes[1], homes[2], { ...stall, w: 35, d: 22 }, plot,
 ])
+// A new site has one registration point for the scaffold, building and route.
+export const workSites = [
+  {kind:'academy', x:469,y:215,w:36,d:22,width:84,index:0},
+  {kind:'barracks',x:601,y:218,w:37,d:24,width:89,index:1},
+  {kind:'shrine',x:265,y:216,w:35,d:22,width:79,index:2},
+] as const
+export const farmSite = {x:269,y:495,width:117}
+export function hasSite(v: StarAge, kind: typeof workSites[number]['kind'] | 'farm' | 'wall') {
+  return v.works?.current?.kind === kind || v.works?.done.includes(kind)
+}
 const buildings = (v: StarAge) => blocks[v.era === 2 ? 2 : v.coreBy ? 1 : 0]
 
 function skirt(p: Vec, box: Footprint) {
@@ -53,13 +64,17 @@ function skirt(p: Vec, box: Footprint) {
   else p.y = box.y - box.d / 2 + (y < 0 ? -h : h)
 }
 
-// Replace the old rock field and straight river here only. The district
-// has no perimeter wall. Past its painted edges normal terrain takes over.
-export function containStreet(v: StarAge, pos: Vec) {
+// Past the painted district the normal world terrain takes over.
+export function containStreet(v: StarAge, pos: Vec, hostile=false) {
   const p = toStreet(v, pos)
   if (!inDistrict(p)) return false
   for (const box of buildings(v)) {
     if (box !== plot || v.towerAt !== undefined) skirt(p, box)
+  }
+  if (v.works) for (const site of workSites) if (hasSite(v,site.kind)) skirt(p,site)
+  if (v.wallProgress) {
+    containWalls(p,v.wallProgress)
+    if (hostile) barGate(p,v.wallProgress,v.works?.gateHp===0)
   }
   const dy = p.y - bridge.y
   if (Math.abs(dy) > deck && Math.abs(p.x - bridge.x) < 85) {
@@ -104,10 +119,16 @@ export function streetWaypoint(v: StarAge, pos: Vec, goal: Vec): Vec | undefined
     if (entering || Math.abs(to.y - bridge.y) > deck)
       to = { x: bridge.x + (entering ? side : exit) * (bridge.halfLength + 12), y: bridge.y }
   }
+  if (v.wallProgress) to = wallWaypoint(p,to,v.wallProgress)
   for (const box of buildings(v)) {
     if (box === plot && v.towerAt === undefined) continue
     const detour = corner(p, to, box)
     if (detour) return fromStreet(v, detour)
+  }
+  if (v.works) for (const site of workSites) {
+    if (!hasSite(v,site.kind)) continue
+    const detour = corner(p,to,site)
+    if (detour) return fromStreet(v,detour)
   }
   return fromStreet(v, to)
 }

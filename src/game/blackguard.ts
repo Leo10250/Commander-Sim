@@ -181,6 +181,7 @@ export class Blackguard {
     delete s.target
     this.enemies(m,m,r,(v,d)=>{
       if(station&&dist2(station,v)>watchRadius**2)return
+      if(!m.undead.ally&&this.b.fight.starBlocked(m,v))return
       const hurt='formation' in v&&v.hp<TYPES[v.kind].hp*.6
       const weight=m.undead.role==='ghoul'&&hurt ? .47 : 'back' in v ? .87 : 1
       if(d*weight<best){best=d*weight;s.target=v}
@@ -200,7 +201,7 @@ export class Blackguard {
 
   private hit(m:Dead,v:Opponent,power:number,push=0,shot=false){
     const b=this.b,hp=v.hp
-    if(!hp)return false
+    if(!hp||!m.undead.ally&&b.fight.starBlocked(m,v))return false
     if(isTraveller(v)){
       const rival=enemyKingdom(b,m)
       if(!v.posted||m.undead.ally&&(rival===undefined||b.realms?.owner(b.frontier!.towns[v.home])!==rival))return false
@@ -363,6 +364,7 @@ export class Blackguard {
       return
     }
     if(v&&'site' in v){
+      if(!d.ally&&this.b.fight.starBlocked(m,p))return
       if(v.hp&&(!d.ally||v.owner!==0||rivalBuilding(this.b,v,enemyKingdom(this.b,m))))this.b.land.hit(v,power,d.ally?0:-1,m)
       return
     }
@@ -532,7 +534,7 @@ export class Blackguard {
     }
     const distance=Math.sqrt(dist2(m,p))
     const range=v&&'site' in v?(role==='giant'?92:archer?reach:42)+buildingRadius(v.kind):reach
-    if(!v||distance>range){
+    if(!v||distance>range||!d.ally&&this.b.fight.starBlocked(m,p)){
       // Spread across the front instead of stacking on the same pixel.
       const to=ranker(m)&&(v||order!=='follow')&&distance>68?point(p,m.id*2.4,Math.min(39,distance/3)):p
       // Falling out of formation changes target selection, never speed.

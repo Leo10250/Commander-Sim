@@ -324,14 +324,14 @@ function company(f:Frame,v:BannersView,p:BannerPost,picking:boolean){
     sent&&p.resting===false?say('Recall & stop','归驻地并停援'):
     sent?say('Send home','归驻地'):free?say('Call ','召集 ')+free:total?say('On guard','驻守'):say('Empty','空缺')
   const toggle=!!f.partner&&!v.mode&&p.town>=0&&p.resting!==undefined
-  const reason=!v.mode&&!toggle?'':!auto?(toggle?say('Spare troops stay here until called','富余兵力留守，等你召集'):say('Recruits stay home','新兵留守')):
+  const reason=!v.mode&&!toggle?'':!auto?(toggle?'':say('Recruits stay home','新兵留守')):
     p.reason==='danger'?say('Defending town · Reinforcements paused','守城中 · 暂停增援'):
     p.reason==='blocked'?say('Reinforcements await a clear road','等待道路畅通后增援'):
     p.reason==='orders'?say('Waiting for your Follow order','等待你下达跟随命令'):
     toggle&&p.manual&&p.stationed<(p.minimum??0)?say('Fill the garrison target first','优先补足驻守目标，再派出富余兵力'):
     p.departIn!==undefined?say(departing+(departing===1?' leaves in ':' leave in ')+duration(p.departIn),departing+' 人将在 '+duration(p.departIn)+'后出发'):
     p.reason==='gathering'?say('Gathering reinforcements','援军正在集结'):
-    v.rally?say('Reinforcements go to the flag','自动增援至集结旗'):say('Reinforcements join you','自动增援至身边')
+    toggle?'':v.rally?say('Reinforcements go to the flag','自动增援至集结旗'):say('Reinforcements join you','自动增援至身边')
   return `<article data-post="${p.town}">
     <div class="banner-post">
       ${companyFigure(p.role==='outrider'?'horseBow':p.role,f.partner?localSeat(f):undefined)}
@@ -348,7 +348,9 @@ function company(f:Frame,v:BannersView,p:BannerPost,picking:boolean){
     }).join('')??''}
     ${p.town>=0?garrison(p,name,v,otherCaptain):''}
     ${toggle?`<button class="ui-button" type="button" data-banner="reinforce/${p.town}/${auto?'off':'on'}" aria-pressed="${auto}" aria-label="${name} · ${say('Send reinforcements','持续增援')}">
-      <span><b>${say('Send reinforcements','持续增援')}</b><small>${reason}</small></span>
+      <span><b>${say('Send reinforcements','持续增援')}</b>
+        <small>${say('Automatically send spare troops to you or your rally flag.','自动派出富余兵力，前往你身边或集结旗。')}</small>
+        ${reason?`<small class="banner-policy">${reason}</small>`:''}</span>
       <strong>${auto?say('On','已开启'):say('Off','已关闭')}</strong>
     </button>`:reason?`<div class="banner-policy">${reason}</div>`:''}
     ${p.town<0?'<div class="banner-training">'+say('Camp watch · ','王营留守 · ')+HOME_SHARE[f.basin!.teams[0].policy??1]+say('% · G to change in field','% · 战场按 G 切换')+'</div>':`

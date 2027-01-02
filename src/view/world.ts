@@ -363,9 +363,10 @@ export class World {
       return
     }
     if(f.basin?.starAge?.street&&streetView.wide&&!sidebar){
-      this.scale=Math.min(this.width/1320,this.height/736)*this.zoom
-      this.cam.x=f.basin.starAge.x
-      this.cam.y=f.basin.starAge.y-20
+      const town=f.basin.starAge
+      this.scale=town.works?Math.min(this.width/1590,this.height/945)*Math.min(this.zoom,1.07):Math.min(this.width/1320,this.height/736)*this.zoom
+      this.cam.x=town.x-(town.works?36:0)
+      this.cam.y=town.y-(town.works?4:20)
       return
     }
     // Equal maximum view area on wide and tall screens.
@@ -1080,7 +1081,9 @@ export class World {
         this.moon=new Moonwell()
         this.app.stage.addChildAt(this.moon.floor,this.app.stage.getChildIndex(this.residents))
       }
-      this.moon.draw(nextSprite,star,streetActors,ox,oy,z,f.tick,reduced,this.width,this.height)
+      const sieger=star.works?.sieger
+      const giant=sieger===undefined?undefined:creatures.find(m=>m.id===sieger)
+      this.moon.draw(nextSprite,star,streetActors,ox,oy,z,f.tick,reduced,this.width,this.height,giant?giant.hp/giant.max:0)
     }else if(this.moon)this.moon.floor.visible=false
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.figures.flush()

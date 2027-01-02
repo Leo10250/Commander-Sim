@@ -64,7 +64,7 @@ import { AdventureHud } from './view/adventure'
 import { updateGauntlet } from './view/gauntletHUD'
 import { updateAgeHUD } from './view/firstAgeUI'
 import { starKey, updateStarHUD, type StarAction } from './view/starUI'
-import { moonTown } from './view/starDistrict'
+import { moonTown, townWorks } from './view/starDistrict'
 import { ageAction, agePaths, type AgePath, type AgeOrder } from './game/firstAge'
 import { updateOnslaught } from './view/onslaughtHUD'
 import { prepareOnslaught } from './view/battleGuide'
@@ -897,7 +897,7 @@ function animate(now: number) {
     // Towns and armies start ticking as soon as the worker unpauses.
     // Wait for the first real paint, including the large terrain textures.
     // The HUD can open a paused solo desk before the first paint finishes.
-    if(waitingForArena && active() && !planningLive()){
+    if(waitingForArena && active() && !planningLive() && !hudRoot.querySelector('#star-hud dialog[open]')){
       waitingForArena=false
       countdown(0)
     }
@@ -2011,7 +2011,8 @@ document.addEventListener('click', (e) => {
     case 'start':
       if(trial==='firstAge')firstPath=agePaths.find(p=>p===el.dataset.firstPath)??'magic'
       if(trial==='starAge')starStart={
-        auto:el.dataset.starStart==='realm',street:moonTown,
+        auto:townWorks?!!veil.querySelector<HTMLInputElement>('[data-star-auto]')?.checked:el.dataset.starStart==='realm',
+        street:moonTown,construction:townWorks,
         consent:!!veil.querySelector<HTMLInputElement>('[data-star-consent]')?.checked,
       }
       if (stage === 'lobby' && (!room || ready)) void begin()

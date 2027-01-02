@@ -360,6 +360,7 @@ export class Battle {
   }
 
   hitHero(def: Fighter, from: Vec, damage: number, knock: number, strike?: Strike | 'chop' | 'special' | 'projectile') {
+    if (!def.side && this.basin?.fight.starBlocked(from, def)) return 'miss' as const
     if (def === this.partner) return this.withPartner(() => this.resolveHit(def, from, damage, knock, strike))
     return this.resolveHit(def, from, damage, knock, strike)
   }

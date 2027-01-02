@@ -8,6 +8,7 @@ import { wildPlaces } from './wilderness'
 import { stream } from './atlas'
 import { Fellowship } from './fellowship'
 import { linkRoad, roadAhead, roadLength, roadPoint } from './kingsRoad'
+import { streetWaypoint } from './starStreet'
 
 const adventurers=['Yrsa','Sable','Rook','Kesh','Fenn','Orla','Vale','Ilya']
 export type Rescue = Vec & {
@@ -214,7 +215,7 @@ export class Roadfolk {
         r.phase='waiting'
       }
       for(const [i,u] of this.escort.entries())if(u.hp){
-        u.moving=walk(u,around(r,i?0:Math.PI,52),17)
+        u.moving=this.walker(u,around(r,i?0:Math.PI,52),17)
         b.constrain(u,0)
       }
     }
@@ -277,12 +278,20 @@ export class Roadfolk {
     }
     for(const m of this.band)this.helped.delete(m)
   }
+  // The local street replaces wilderness navigation at the city edge.
+  // Escorts, wandering merchants and defenders all need the same gate
+  // steering when a moving target takes them off the surveyed road.
+  private walker(u:Traveller,goal:Vec,step:number,roam=false){
+    const b=this.b
+    const street=b.starAge?.works?streetWaypoint(b.starAge,u,goal):undefined
+    return walk(u,street??(roam?b.navigation.roam(u,goal):goal),step)
+  }
   private roam(u:Traveller){
     const {b,frontier:f}=this
     const t=f.towns[u.home],tick=b.game.tick,goal=this.goal.get(u.id)
     if(goal!==undefined && goal<0){
       const lead=this.folk.find(p=>p.hp && p.id===-goal)
-      if(lead){u.moving=walk(u,around(lead,u.id*2.4,43),13);return}
+      if(lead){u.moving=this.walker(u,around(lead,u.id*2.4,43),13);return}
       this.goal.delete(u.id)
     }
     if(u.role==='wanderer'){
@@ -290,7 +299,7 @@ export class Roadfolk {
         const h=b.game.nearestHero(0,u)
         if(h.hp && dist2(u,h)<380**2){
           u.dir=facing(u,h)
-          if(dist2(u,h)>82**2)u.moving=walk(u,b.navigation.roam(u,h),10)
+          if(dist2(u,h)>82**2)u.moving=this.walker(u,h,10,true)
         }
         return
       }
@@ -303,16 +312,16 @@ export class Roadfolk {
         u.hp=Math.min(u.max,u.hp+65)
       }
       const gaps=b.journey?.walking?.breaches
-      const path=roadAhead(u,dest,gaps,u.home)
-      u.moving=walk(u,b.navigation.roam(u,path??dest),10)
+      const path=roadAhead(u,dest,gaps,u.home,b.starAge)
+      u.moving=this.walker(u,path??dest,10,true)
     }else if(u.role==='guard'){
       // Remain between the orcs and the families.
-      u.moving=walk(u,around(this.flight,this.flight.dir+Math.PI+.4*(u.id%2?1:-1),77),8)
+      u.moving=this.walker(u,around(this.flight,this.flight.dir+Math.PI+.4*(u.id%2?1:-1),77),8)
     }else{
       u.side=t.owner
       const cycle=tick/310+u.id*2.4
       const patrol=around(t,cycle,u.posted?73:u.role==='rider'?208:105)
-      u.moving=walk(u,patrol,u.role==='rider'?13:8)
+      u.moving=this.walker(u,patrol,u.role==='rider'?13:8)
       if(!t.danger && tick%60===0)u.hp=Math.min(u.max,u.hp+6)
     }
   }
@@ -334,7 +343,7 @@ export class Roadfolk {
     const target=enemy
     u.dir=facing(u,target)
     if(distance>155**2){
-      u.moving=walk(u,b.navigation.roam(u,around(t,facing(t,target),92)),12)
+      u.moving=this.walker(u,around(t,facing(t,target),92),12,true)
     }else if(b.game.tick-u.hit>=66){
       u.hit=b.game.tick
       u.target={x:target.x,y:target.y}
@@ -361,7 +370,7 @@ export class Roadfolk {
     }
     if(!mark){this.roam(u);return}
     u.dir=facing(u,mark)
-    if(d>53**2||b.wild.sheltered(mark,u))u.moving=walk(u,b.navigation.roam(u,mark),roving?15:10)
+    if(d>53**2||b.wild.sheltered(mark,u))u.moving=this.walker(u,mark,roving?15:10,true)
     else if(tick-u.hit>=(roving?39:guard?72:60)){
       u.hit=tick;u.target={x:mark.x,y:mark.y}
       const hp=mark.hp

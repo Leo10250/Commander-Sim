@@ -6,11 +6,9 @@
 
 ## 当前试玩
 
-**本地可玩 · 第二章 · 星泉初明**　运行 `npm run kingdom` 后，[从赤帆营封王开始](http://127.0.0.1:5319/?world=starAge&lang=zh-CN)。修建引潮水廊，通水两次即可从古代晋升工械时代。亲访贤者、亲送晶核能直接学会两道关键法术。晋升后按 **Y** 释放星爆。
+**本地单人 · 第二章 · Phase 5B-1**　运行 `npm run kingdom` 后，[从赤帆营封王开始](http://127.0.0.1:5319/?world=starAge&lang=zh-CN)。按 **B** 安排建设，再点工程卡即可取消排队，拖动队列调整顺序。先建环城石墙，按 **V** 观城，看巨人攻打东门。试玩不读写战役存档。
 
-按 **O** 打开议会，分别设置「委托王国」和「自动晋升」。默认由你批准晋升。议会里也能查研究、观城（**V**）、建箭塔（**B**）。本地短篇不读写战役存档。
-
-Leo 认可画风，试玩时把研究和施工当成任务进度，也看到路人在水果摊前消失。左上角现只追踪文明晋升，技能放在底栏。路人、士兵和君主经过摊位与房屋时，统一按脚下位置判断遮挡。下次试玩时，能否一路看清小队，知道何时需要你出手？[独立街区](http://127.0.0.1:5319/?world=street&lang=zh-CN) · [整幅城景版](http://127.0.0.1:5319/?world=starAge&art=painted&lang=zh-CN) · [三条路线试玩](http://127.0.0.1:5319/?world=firstAge) · [试玩说明](docs/civilization-research/phase-4/README.md)
+Leo 希望直接调整排队工程，也看到敌人隔墙打人。原来的敌人倒得太快，很难判断城门能挡住什么。现在能否看出结界何时会破，从而决定要不要出手？[试玩说明](docs/civilization-research/phase-5b/README.md) · [上一版 5A](http://127.0.0.1:5319/?world=starAge&art=5a&lang=zh-CN) · [独立街区](http://127.0.0.1:5319/?world=street&lang=zh-CN) · [三条路线试玩](http://127.0.0.1:5319/?world=firstAge)
 
 普通战役仍可玩 [IV.5.6 后续试玩 · 王国募兵](CAMPAIGN.md#kingdom-recruitment)。
 

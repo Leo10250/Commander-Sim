@@ -1,4 +1,6 @@
 import { diagnostics } from './diagnosticHooks'
+import { toStreet } from './starStreet'
+import { wallBetween } from './starWalls'
 import { serviceDefense } from './merit'
 import { shellFalloff } from './troopCombat'
 import { callTarget, type FocusCall } from './breach'
@@ -143,7 +145,15 @@ export class Skirmish {
   ceasefire() {
     for (const hit of this.effects.values()) delete hit.rival
   }
+  // Moonwell's modular curtain is separate from the campaign building grid.
+  // Hostile attacks use the same completed segments and gate as movement.
+  starBlocked(a: Vec, p: Vec) {
+    const v = this.b.starAge
+    if (!v?.street || !v.works || !v.wallProgress) return false
+    return wallBetween(toStreet(v,a), toStreet(v,p), v.wallProgress, v.works.gateHp === 0)
+  }
   blocked(a: Vec, p: Vec, s: Side, ignore?: Structure, towerSite?: number) {
+    if (s && this.starBlocked(a, p)) return true
     if (this.b.journey && !airborne(a) && !airborne(p) && terrainBlocked(a,p)) return true
     const margin = MAX_HALF_SPAN + 5
     const left = Math.min(a.x, p.x) - margin,
@@ -177,6 +187,7 @@ export class Skirmish {
       const pt = { x: from.x + ((to.x - from.x) * i) / n, y: from.y + ((to.y - from.y) * i) / n }
       if (
         isWater(pt, b.freeze) ||
+        (s && this.starBlocked(previous, pt)) ||
         (b.journey && terrainBlocked(previous,pt,5)) ||
         b.buildings.some(
           (p) =>
@@ -269,6 +280,7 @@ export class Skirmish {
     const b = this.b
     if (this.effects.size >= 48 || (actor && this.locked(actor))) return false
     if (kind === 'charge' && owner !== -1) target = this.stopLine(from, target, owner)
+    if (owner !== 0 && this.starBlocked(from, target)) return false
     if (!flight(kind) && kind !== 'ward' && kind !== 'trap' && kind !== 'fire') {
       // A simultaneous clash must not suppress the blockade warning.
       const quake=kind==='slam' && owner===-1 && isBlockade(b) && radius>=130
@@ -381,6 +393,7 @@ export class Skirmish {
   }
   hurt(u: Infantry, power: number, from: Vec, player = false): boolean {
     if (!u.hp || u.away) return false
+    if (!u.side && this.starBlocked(from, u)) return false
     const b = this.b
     if (b.game.kingdoms && !u.side && u.captain !== undefined && u.captain !== b.game.seatId)
       return b.game.asCaptain(u.captain, () => this.hurt(u, power, from, player))
@@ -456,6 +469,7 @@ export class Skirmish {
     const groundRaid = z.owner === -1 && actor && 'id' in actor && (k === 'slam' || k === 'spell')
     const hits = (target: Vec) =>
       (!hit.single || hit.single===target) && affected(z, target) &&
+      (z.owner === 0 || !this.starBlocked(z, target)) &&
       !(quake && 'formation' in target && TYPES[(target as Infantry).kind].air) &&
       (!groundRaid || !b.wild.sheltered(origin, target)) &&
       (!cleave || !this.blocked(origin, target, cleave.side)) &&
@@ -540,6 +554,7 @@ export class Skirmish {
           const gateImpact =
             k === 'charge' && fortification(post.kind) && dist2(end, point) < (radius + 18) ** 2
           if (post.owner !== s || !post.hp || (!gateImpact && !affected(z, point, radius))) continue
+          if (z.owner !== 0 && this.starBlocked(z, point)) continue
           if (cleave && this.blocked(origin, point, cleave.side, post)) continue
           if (
             (k === 'slam' || k === 'spell') &&

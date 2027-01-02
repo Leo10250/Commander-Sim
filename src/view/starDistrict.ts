@@ -11,6 +11,7 @@ const styles=['camp','grove','aether'] as const
 type District=typeof styles[number]
 const art=typeof location!=='undefined'?new URLSearchParams(location.search).get('art'):null
 export const moonTown=art!=='classic'&&art!=='painted'
+export const townWorks=moonTown&&art!=='5a'
 export const detailedTown=art==='painted'
 const maps:Partial<Record<District,HTMLCanvasElement>>={}
 let loading=false

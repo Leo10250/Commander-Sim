@@ -19,8 +19,9 @@ import { wildPlaces } from './wilderness'
 import { townStore } from './wealth'
 import { Horde, type HordeView } from './horde'
 import { Roadfolk } from './roadfolk'
-import { advanceWagon, installKingsRoad, placeWagon, roadLength, trunk } from './kingsRoad'
+import { advanceWagon, alignWagon, installKingsRoad, placeWagon, roadLength, trunk } from './kingsRoad'
 import { aroundAllies, waypoint } from './map'
+import { streetWaypoint } from './starStreet'
 
 export type Culture = 'orchard' | 'forge' | 'raider' | 'orc'
 export type FrontierTown = Vec & {
@@ -434,10 +435,13 @@ export class Frontier {
       if(w.convoy?.lost){w.load=0;wagons.splice(i,1);continue}
       if(w.kind==='trade'&&stormStops(b.event,w.from,w.to)){w.storm=true;continue}
       if(w.storm)delete w.storm
-      if(w.stopped||w.convoy?.paused)continue
+      if(w.stopped||w.convoy?.paused){
+        if(b.starAge?.works)alignWagon(w,b.starAge)
+        continue
+      }
       let step=speed[w.kind]/10
       if(dist2(w,dest)>step*step) {
-        if(advanceWagon(w,step,b.journey?.walking?.breaches))continue
+        if(advanceWagon(w,step,b.journey?.walking?.breaches,b.starAge))continue
         // Rescues at an ice ford or a fallen walking city start off the
         // surveyed roads. Use the receiving town's gates and ground routes.
         const side=dest.owner===1?1:0
@@ -447,7 +451,8 @@ export class Frontier {
           const goal=ford!==undefined&&iceFord===ford&&(w.x-MID.x)*sign<BANK+18?
             {x:MID.x+sign*(BANK+27),y:ford}:dest
           const via=waypoint(w,goal,b.freeze,b.journey.walking?.breaches)
-          const next=aroundAllies(w,b.navigation.walk(w,via,side,goal),b,side)
+          const street=b.starAge?.works ? streetWaypoint(b.starAge,w,via) : undefined
+          const next=street??aroundAllies(w,b.navigation.walk(w,via,side,goal),b,side)
           w.dir=facing(w,next)
           step=Math.min(step,Math.sqrt(dist2(w,next)))
         }

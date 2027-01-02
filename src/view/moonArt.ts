@@ -22,7 +22,17 @@ const river=[
 ]
 const paving=[[59,42,416,424],[58,527,416,405],[541,27,455,454],
   [541,511,455,455],[1169,6,218,479],[1205,501,146,484]]
-const regions={halls,homes:shops,watch,river,paving}
+// Academy, barracks and shrine. Both ages share a foundation per site.
+const works=[[65,29,392,426],[555,85,438,370],[1069,34,424,423],
+  [27,518,460,465],[539,541,458,439],[1042,518,475,464]]
+const regions={halls,homes:shops,watch,river,paving,works}
+// The source photo strip above the near balustrade includes a few rows
+// of paving. Only the projecting posts belong in front of a pedestrian.
+const capRows=[
+  {top:25,centers:[55,215,374,536,693],width:49},
+  {top:36,centers:[80,373,666],width:47},
+  {top:51,centers:[80,373,666],width:48},
+]
 type Sheet=keyof typeof regions
 const sheets:Partial<Record<Sheet,HTMLImageElement>>={}
 const buildings=new Map<string,HTMLCanvasElement>()
@@ -46,7 +56,14 @@ export function crop(name:Sheet,index:number){
   if(!asset){
     const [x,y,w,h]=regions[name][index]
     const g=canvas(w,h)
-    g.drawImage(im,x,y,w,h,0,0,w,h)
+    if(name==='river'&&index>=6&&index<=8){
+      const cap=capRows[index-6]
+      g.drawImage(im,x,y+cap.top,w,h-cap.top,0,cap.top,w,h-cap.top)
+      for(const center of cap.centers){
+        const u=center-Math.floor(cap.width/2)
+        g.drawImage(im,x+u,y,cap.width,cap.top,u,0,cap.width,cap.top)
+      }
+    }else g.drawImage(im,x,y,w,h,0,0,w,h)
     asset=g.canvas
     buildings.set(key,asset)
   }
