@@ -1,4 +1,4 @@
-import{w as _,E as U,u as p}from"./index-CE-wZ9ys.js";import{g as y,a as g,b as h}from"./CanvasPool-D36Mj5YO.js";import{S as l}from"./RenderTargetSystem-oCqMjaET.js";import{u as I}from"./world-7KRnyLup.js";const x={name:"local-uniform-bit",vertex:{header:`
+import{w as _,E as U,u as p}from"./index-DMbE-eV2.js";import{g as y,a as g,b as h}from"./CanvasPool-DC19SPf_.js";import{S as l}from"./RenderTargetSystem-FaMR4kWQ.js";import{u as I}from"./world-Bzyn2f-M.js";const x={name:"local-uniform-bit",vertex:{header:`
 
             struct LocalUniforms {
                 uTransformMatrix:mat3x3<f32>,
