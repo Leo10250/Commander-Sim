@@ -1,22 +1,25 @@
 import { expect, test } from '@playwright/test'
 import { act, observe, shot } from './players'
 
-test('An unknown training card hints at a field. Approaching its patrol reveals the portrait and enables a remote switch',async({page:p})=>{
+test('An unknown training card points to garrisons. Meeting a posted guardian enables training',async({page:p})=>{
   // The frontier checkpoint supplies the towns. Start within walking
-  // distance of a seeded orchard patrol, outside the observation radius.
+  // distance of a real orchard defender, outside the observation radius.
   await p.route('**/src/game/runner.ts*',async route=>{
     const response=await route.fetch(),start='last.fill(0)'
     const source=(await response.text()).replace('msg.scenario','{...msg.scenario,seed:351}')
     expect(source).toContain(start)
     const setup=`{
       const b=battle.basin,j=b.journey
-      const field=postsForTest(j.wealth.riches.fields,j.unliving.view.bells).find(q=>q.role==='garden')
-      Object.assign(battle.heroes[0],{x:field.x-525,y:field.y,invuln:3000})
+      const orchard=b.frontier.towns.find(q=>q.culture==='orchard'&&q.owner!==0)
+      const house=j.guilds.receive(orchard,'giant')
+      house.established=1
+      j.guilds.guard(house)
+      Object.assign(battle.heroes[0],{x:orchard.x-590,y:orchard.y,invuln:3000})
       j.guilds.view.observed=[]
       b.survey[0].refresh(b,0)
     }
     ${start}`
-    await route.fulfill({response,body:"import {patrolPosts as postsForTest} from '/src/game/workshop.ts';\n"+source.replace(start,setup)})
+    await route.fulfill({response,body:source.replace(start,setup)})
   })
   await p.goto('/?world=frontier')
   await observe(p)
@@ -32,7 +35,7 @@ test('An unknown training card hints at a field. Approaching its patrol reveals 
   }
   await open()
   await expect(choice).toHaveAttribute('data-locked','true')
-  await expect(desk.locator('.training-compare')).toContainText('Moonfruit')
+  await expect(desk.locator('.training-compare')).toContainText('garrisons')
   await expect(desk).not.toContainText('Grove Titan')
   await expect(desk.locator('[data-desk=confirm]')).toBeHidden()
   await shot(p,'recruit-unseen')
@@ -46,7 +49,7 @@ test('An unknown training card hints at a field. Approaching its patrol reveals 
     const m=window.observedBattle
     return m.basin?.journey?.reports?.some(e=>e.kind==='sighting'&&e.role==='garden'&&m.tick>=e.at+20)
   })
-  await shot(p,'recruit-patrol')
+  await shot(p,'recruit-garrison')
   await open()
   await expect(choice).toHaveAttribute('data-locked','false')
   await expect(desk.locator('.training-compare')).toContainText('Grove Titan')

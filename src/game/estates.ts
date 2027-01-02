@@ -14,7 +14,7 @@ import { HERO_HP } from './model'
 import {
   FIELD_REACH, TOOL_REACH, materials, options, specs, wares, growSeconds, eggSeconds,
   farmCost, priceAt, hasHenhouse, preferredCrop, volume, worksite, yieldCount,
-  type Estate, type EstateOrder, type Farm, type FarmTask, type Improvement,
+  type Estate, type EstateOrder, type Farm, type FarmTask, type HarvestOrder, type Improvement,
   type Price, type Ware, type Upgrade,
 } from './estateRules'
 
@@ -113,26 +113,37 @@ function farmTask(b:Basin,t:FrontierTown,p:Farm,task:FarmTask) {
   return true
 }
 
-function order(b:Basin,a:Estate,cmd:EstateOrder,queued=false):boolean {
-  const j=b.journey!,n=j.nations,o=j.opening!,h=b.game.heroes[0],now=b.game.tick
-  if(cmd.action==='caravanBuy'||cmd.action==='caravanSell')return onFoot(b)&&tradeWithMerchant(b,a,cmd)
+function harvest(b:Basin,a:Estate,cmd:HarvestOrder){
+  if(!onFoot(b))return false
+  const j=b.journey!,h=b.game.heroes[0],now=b.game.tick
   if(cmd.action==='extract'){
     // A moving player or another captain can change the scene mid-selection.
     // Never redirect a tool to a neighbouring tree, rock or combat target.
-    if(!onFoot(b))return false
     const p=obstaclesNear(h,TOOL_REACH).find(o=>o.id===cmd.id&&o.kind===cmd.kind)
     if(!p||!b.survey[0].live(p)||p.kind==='rock'&&(a.rocks[p.id]??0)>now)return false
+    const serial=a.serial
     j.crossing.collect(p,facing(h,p))
-    return a.serial!==cmd.serial
+    return a.serial!==serial
   }
-  if(cmd.action==='gather'){
-    const field=n.riches.view.fields[cmd.field]
-    if(!field||field.good!==cmd.good||field.sealed!==undefined||(field.pickedUntil??0)>now||
-      !onFoot(b)||dist2(h,field)>FIELD_REACH**2||!b.survey[0].live(field))return false
-    if(!gather(b,cmd.good))return false
-    field.pickedUntil=now+18*60
-    j.stand.emit('pledge',field,h,h,0,39,12,44,0)
-    return true
+  const field=j.nations.riches.view.fields[cmd.field]
+  if(!field||field.good!==cmd.good||field.sealed!==undefined||(field.pickedUntil??0)>now||
+    dist2(h,field)>FIELD_REACH**2||!b.survey[0].live(field))return false
+  if(!gather(b,cmd.good))return false
+  field.pickedUntil=now+18*60
+  j.stand.emit('pledge',field,h,h,0,39,12,44,0)
+  return true
+}
+
+function order(b:Basin,a:Estate,cmd:EstateOrder,queued=false):boolean {
+  const j=b.journey!,n=j.nations,o=j.opening!,h=b.game.heroes[0],now=b.game.tick
+  if(cmd.action==='caravanBuy'||cmd.action==='caravanSell')return onFoot(b)&&tradeWithMerchant(b,a,cmd)
+  if(cmd.action==='extract'||cmd.action==='gather')return harvest(b,a,cmd)
+  if(cmd.action==='harvestNearby'){
+    let collected=false
+    // Another ruler can take a source first. Each remaining source still
+    // applies its own reach, sight and cooldown checks.
+    for(const source of cmd.sources)if(harvest(b,a,source))collected=true
+    return collected
   }
   const t=b.frontier!.towns[cmd.town]
   if(!t||t.danger||t.orcs||j.unliving.occupied(t))return false

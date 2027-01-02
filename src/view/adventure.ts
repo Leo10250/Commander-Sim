@@ -32,7 +32,7 @@ import { TownDesk, type TownPage } from './townDesk'
 import type { Office } from './office'
 import { encounterPeople, focusPerson } from './peopleDesk'
 import { canMeet } from './peopleRoad'
-import { includePlot, nearbyWork } from './nearbyWork'
+import { combineNearbyHarvest, includePlot, nearbyWork } from './nearbyWork'
 import { marketTown } from './estatePlans'
 import { goodName } from './wealthNames'
 import { MEMORIAL_REACH, memorialSite, townMemorials } from '../game/memorial'
@@ -379,7 +379,7 @@ export class AdventureHud {
     const offer=v?.phase==='offer'?veteranOffer(f,v):undefined
     const priority=offer&&!this.deferred
     if(offer&&this.deferred&&local.length)local.push(offer)
-    this.local=priority?[offer]:local
+    this.local=priority?[offer]:combineNearbyHarvest(f,local)
     this.remote=remote
     if(f.partner&&this.open&&!this.desk&&!this.council)this.refreshCityOffers(local)
     this.prompt.classList.toggle('veteran',!!priority)

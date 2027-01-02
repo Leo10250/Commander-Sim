@@ -28,6 +28,35 @@ const stocked=`
   j.wealth.crown.coins=10
 `
 
+test('F gathers nearby heartwood and Sunsteel in one interaction',async({page:p})=>{
+  await p.route('**/src/game/runner.ts*',async route=>{
+    const response=await route.fetch(),source=await response.text(),start='last.fill(0)'
+    expect(source).toContain(start)
+    const setup=`{
+      const b=battle.basin, j=b.journey, h=battle.heroes[0]
+      const all=nearbyForTest()
+      const tree=all.find(q=>q.kind==='tree'&&all.some(a=>a.kind==='rock'&&
+        Math.hypot(q.x-a.x,q.y-a.y)<142&&
+        b.frontier.towns.every(t=>Math.hypot(q.x-t.x,q.y-t.y)>650)))
+      const rock=all.find(q=>q.kind==='rock'&&Math.hypot(q.x-tree.x,q.y-tree.y)<142)
+      Object.assign(h,{x:(tree.x+rock.x)/2,y:(tree.y+rock.y)/2,invuln:3000})
+      j.opening.estate??={pack:{},rocks:{},farms:[],serial:0}
+      j.opening.estate.pack={}
+      b.survey[0].refresh(b,0)
+    }
+    ${start}`
+    await route.fulfill({response,body:"import {landmarks as nearbyForTest} from '/src/game/landscape.ts';\n"+source.replace(start,setup)})
+  })
+  await frontier(p)
+  await expect(p.getByRole('button',{name:/Gather nearby resources/})).toBeVisible()
+  await p.keyboard.press('f')
+  await p.waitForFunction(()=>{
+    const pack=window.observedBattle?.basin?.journey?.opening?.estate?.pack
+    return pack?.timber===1&&pack?.steel===1
+  })
+  await expect(p.getByText('Choose an action',{exact:true})).toBeHidden()
+})
+
 test('Choosing the branch is reversible until confirmation. The finished portrait survives reopening the desk.',async({page:p})=>{
   test.setTimeout(100000)
   await frontier(p,stocked)

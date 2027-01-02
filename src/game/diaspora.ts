@@ -9,8 +9,8 @@ import { wildPlaces } from './wilderness'
 import { Sorties, type Salvo } from './sorties'
 import { volunteer, joinCompany } from './frontierRule'
 import { needs } from './wealth'
-import { hireTarget, invention, localCraft, originalCraft, patrolAt, patrolPosts, receivingSquad, trainingOptions,
-  trainingTarget, WORKSHOP_TICKS, workshopYard, type Patrol } from './workshop'
+import { hireTarget, invention, localCraft, originalCraft, regionalCrafts, receivingSquad, trainingOptions,
+  trainingTarget, WORKSHOP_TICKS, workshopYard } from './workshop'
 import type { HireIssue } from './roadRecord'
 import type { ArmyTrial } from './warTrial'
 export { invention } from './workshop'
@@ -38,7 +38,7 @@ export type Kin={
 }
 export type DiasporaView={
   houses:Workshop[]; members:Kin[]; salvos:Salvo[]
-  observed?:Hybrid[];patrols?:Patrol[]
+  observed?:Hybrid[]
   last?:{what:'arrived'|'trained'|'mastered'|'called'|'discovered'|'ember'|'full'|'revived'|'chorus'|'march'|'rally';at:number;town:number;kind?:Hybrid;name?:string}
   armored?:number; discovered:boolean; chorus?:number; united?:number; links:number; nearby?:number
 }
@@ -56,6 +56,7 @@ export class Diaspora {
   private responses?:Partial<Record<Side,HornResponse>>
   private nearbyKinds?:Set<Hybrid>
   private otherObserved?:Hybrid[]
+  private regionalSchools?:true
   constructor(private b:Basin){this.sorties=new Sorties(b,this)}
   private get towns(){return this.b.frontier!.towns}
   private get now(){return this.b.game.tick}
@@ -95,22 +96,7 @@ export class Diaspora {
       if(!known.includes(k.kind))known.push(k.kind)
     }
   }
-  private patrols(){
-    const b=this.b,j=this.j,patrols:Patrol[]=[]
-    for(const post of patrolPosts(j.wealth.riches.fields,j.unliving.view.bells)){
-      const p=patrolAt(post,this.now)
-      if(!b.survey[0].live(p))continue
-      // A real garrison, expedition or company takes precedence when present.
-      if(this.view.members.some(k=>{
-        if(k.kind!==p.role)return false
-        const u=this.body(k)
-        return u&&dist2(u,p)<275**2
-      }))continue
-      ground(b,p)
-      if(b.survey[0].live(p))patrols.push(p)
-    }
-    return patrols
-  }
+
   private observe(){
     const b=this.b,j=this.j,known=this.observed()
     if(known.length===Object.keys(arms).length||j.pass?.expedition)return
@@ -126,7 +112,6 @@ export class Diaspora {
       const p=this.body(k)
       if(p)see(k.kind,p)
     }
-    for(const p of this.patrols())see(p.role,p)
   }
   private note(what:NonNullable<DiasporaView['last']>['what'],town:number,kind?:Hybrid){
     this.view.last={what,town,kind,at:this.now}
@@ -151,6 +136,28 @@ export class Diaspora {
         // even though the rival now learns engineering at home.
         if(!this.j.opening)this.engineeringAt=Math.sqrt(dist2(target,this.j.harvest.forge))*60/119
       }
+    }
+  }
+
+  // Give regional specialties a place in the war. Unclaimed towns fit
+  // their existing workshops and garrisons according to local craft.
+  private establishRegionalSchools(){
+    if(this.regionalSchools||!this.j.memory)return
+    this.regionalSchools=true
+    const towns=this.towns.filter(t=>t.id!==0&&!t.city&&!t.changed&&t.owner===-1&&this.owner(t)===-1&&safe(this.b,t))
+    const fields=this.j.wealth.riches.fields
+    for(const [role,craft,culture] of regionalCrafts){
+      if(this.view.houses.some(q=>q.unit===role&&this.towns[q.town].owner===-1))continue
+      const sources=fields.filter(p=>p.good===needs[role])
+      const distance=(t:FrontierTown)=>Math.min(...sources.map(p=>dist2(p,t)))
+      const town=towns.filter(t=>!this.house(t.id)&&invention(t,[craft])===role).sort((a,b)=>
+        Number(b.culture===culture)-Number(a.culture===culture)||distance(a)-distance(b)||a.id-b.id)[0]
+      if(!town)continue
+      const house=this.receive(town,craft)
+      house.established=this.now
+      house.next=this.now+WORKSHOP_TICKS
+      if(town.orcs||town.site<0)this.guard(house)
+      else this.stationGuard(house,town)
     }
   }
 
@@ -325,7 +332,7 @@ export class Diaspora {
   residents(id:number){
     return this.view.members.flatMap(k=>k.town===id&&k.resident?.hp?[k.resident]:[])
   }
-  private patrol(q:Workshop,t:FrontierTown){
+  private stationGuard(q:Workshop,t:FrontierTown){
     const p=ground(this.b,this.j.opening?point(workshopYard(t),1.57,36):point(t,2.4,113))
     const m:Mob={...p,id:60000+(++this.serial),kind:'guard',hybrid:q.unit,hp:173,max:173,dir:0,hit:0,mark:-1}
     const k:Kin={resident:m,town:t.id,kind:q.unit,craft:this.training(q,q.unit),born:this.now,ready:this.now+20,
@@ -459,7 +466,7 @@ export class Diaspora {
     if(t.owner!==-1){
       if(!(t.owner===1 && j.conquest?.rival) && stationed.filter(k=>k.side===t.owner).length<2 && q.made<6)this.recruit(t)
     }else if(t.site>=0&&t.owner===-1&&!t.orcs&&!q.made){
-      this.patrol(q,t)
+      this.stationGuard(q,t)
     }else if(t.owner===-1 && (t.orcs||t.culture==='raider') && q.made<3 &&
       stationed.filter(k=>k.guard!==undefined).length<2&&(q.made<2||j.nations.outfit(t.id,q.unit)))this.guard(q)
     q.next=this.now+490
@@ -574,7 +581,7 @@ export class Diaspora {
   }
   snapshot():DiasporaView{
     const v=this.view,game=this.b.game
-    const discoveries=this.j.opening?{observed:this.observed(),patrols:this.patrols()}:undefined
+    const discoveries=this.j.opening?{observed:this.observed()}:undefined
     if(!game.partner)return discoveries?{...v,...discoveries}:v
     // Both screens draw all troops and salvos. Only the viewing captain's
     // company can answer their horn, including in a shared kingdom.
@@ -659,6 +666,7 @@ export class Diaspora {
     if(v.salvos.length)v.salvos=v.salvos.filter(c=>this.now<c.at+c.wind+c.live)
     if(this.now%12===0){
       if(this.j.opening){
+        this.establishRegionalSchools()
         this.observe()
         if(this.b.realms)this.b.game.asCaptain(1,()=>this.observe())
         for(const t of this.towns)if(t.owner===0)this.open(t)

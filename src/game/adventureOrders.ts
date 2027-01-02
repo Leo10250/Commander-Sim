@@ -7,7 +7,7 @@ import { trails } from './passExplore'
 import { FIELD, ORDERS, type Vec } from './model'
 import { GROWTH_SLOTS } from './muster'
 import { goods } from './wealth'
-import { farmTasks, materials, specs, wares } from './estateRules'
+import { farmTasks, harvestKind, materials, MAX_HARVEST_SOURCES, specs, wares, type HarvestOrder } from './estateRules'
 import { validLoad } from './supplyCrews'
 import { original } from './landscape'
 import { projectKinds } from './townWorks'
@@ -21,6 +21,12 @@ import { guestReplacement } from './recruitExchange'
 import { validFlag } from './flagDesign'
 
 const index = (id: number, length: number) => Number.isInteger(id) && id >= 0 && id < length
+function validHarvestSource(source:HarvestOrder,fields:number){
+  if(!source||typeof source!=='object'||Array.isArray(source))return false
+  if(source.action==='gather')return index(source.field,fields)&&wares.includes(source.good)
+  return source.action==='extract'&&Number.isSafeInteger(source.id)&&
+    (source.kind==='tree'||source.kind==='rock')&&original(source.id)?.kind===source.kind
+}
 const protection = (p:import('./convoy').Protection) =>
   p==='ride'||p==='none'||!!p&&typeof p==='object'&&!Array.isArray(p)&&
   index(p.slot,GROWTH_SLOTS)&&Number.isSafeInteger(p.serial)&&p.serial>0&&
@@ -134,8 +140,11 @@ export function guestOrder(raw: unknown, game: Battle): raw is Control {
     case 'estate': {
       const o=m.order
       if(!o || !Number.isSafeInteger(o.serial) || o.serial<0)return false
-      if(o.action==='extract')return Number.isSafeInteger(o.id)&&(o.kind==='tree'||o.kind==='rock')&&original(o.id)?.kind===o.kind
-      if(o.action==='gather')return index(o.field,j.nations.riches.view.fields.length)&&wares.includes(o.good)
+      const fields=j.nations.riches.view.fields.length
+      if(o.action==='extract'||o.action==='gather')return validHarvestSource(o,fields)
+      if(o.action==='harvestNearby')return Array.isArray(o.sources)&&o.sources.length>=2&&
+        o.sources.length<=MAX_HARVEST_SOURCES&&o.sources.every(s=>validHarvestSource(s,fields))&&
+        new Set(o.sources.map(harvestKind)).size===o.sources.length
       if(!town(o.town))return false
       if(o.action==='caravanBuy'||o.action==='caravanSell'){
         if(!j.opening||Array.isArray(o)||Object.keys(o).length!==9||

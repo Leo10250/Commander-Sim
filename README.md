@@ -24,7 +24,9 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 Open **P → Legion (L)** after your first town to see what your soldiers still need. In **Tab → Army**, let the watch protect nearby towns, order it to hold or call a company from its post. The preview shows who will stay behind.
 
-**Question for play.** Did you recognize someone from the first defence when you had to decide whether to send help, recover a banner or risk a siege? [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
+**Field follow-up.** Leo met wolf riders that circled without fighting. In a normal campaign, find specialists serving in real garrisons and armies to unlock their training. Wolf cavalry now use the wild wolf's shape and gait. When the only nearby actions are gathering, press **F** once to collect the available resources shown.
+
+**Question for play.** Which captain or specialist did you first recognize in a defence, and where did you meet them again? [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
 
 **Chapter V direction** — The finale combines a war among kingdoms, hard choices about what to save and extraordinary powers earned through the campaign. Players who build and sustain towns can wield supernatural powers of their own. In separate kingdoms, both rulers can pursue different and even incompatible endings. [The Last War](CAMPAIGN.md#chapter-v--the-last-war)
 

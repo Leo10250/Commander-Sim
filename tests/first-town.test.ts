@@ -3,7 +3,6 @@ import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
 import { healAmount, maxHealth } from '../src/game/vitals'
-import { patrolPosts } from '../src/game/workshop'
 import { pack, unpackSolo } from '../src/game/wire'
 
 function pledge(id = 0) {
@@ -123,8 +122,9 @@ test('Before coronation, workshop specialists wait for the player to hire them',
   // A finished workshop cannot teach the commander an unseen specialty.
   workshops.act(false)
   assert.equal(house.made, 0)
-  const patrol=patrolPosts(j.wealth.riches.fields,j.unliving.view.bells).find(p=>p.role===house.unit)!
-  Object.assign(h,{x:patrol.x,y:patrol.y})
+  const member=workshops.view.members.find(k=>k.kind===house.unit&&workshops.body(k))!
+  const specialist=workshops.body(member)!
+  Object.assign(h,{x:specialist.x,y:specialist.y})
   b.survey[0].refresh(b,0)
   advance(12)
   assert(workshops.observed().includes(house.unit))

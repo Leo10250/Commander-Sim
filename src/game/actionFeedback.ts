@@ -132,7 +132,7 @@ export function explainOrder(b:Basin,m:TownOrder):Failure {
     case 'people':return fail('people')
     case 'estate':{
       const q=m.order,a=o.estate
-      if(q.action==='extract'||q.action==='gather'||q.action==='buy'){
+      if(q.action==='extract'||q.action==='gather'||q.action==='harvestNearby'||q.action==='buy'){
         if(away)return fail('foot')
       }
       if((a?.serial??0)!==q.serial)return fail('changed')
@@ -142,7 +142,7 @@ export function explainOrder(b:Basin,m:TownOrder):Failure {
         if(q.action==='caravanBuy'&&q.price>j.wealth.crown.coins)return fail('coins')
         return fail('trade')
       }
-      if(q.action==='extract'||q.action==='gather')return fail('source')
+      if(q.action==='extract'||q.action==='gather'||q.action==='harvestNearby')return fail('source')
       const town=b.frontier!.towns[q.town]
       if(!town)return fail('control')
       if(town.danger)return fail('danger')

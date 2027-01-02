@@ -5,12 +5,14 @@ import { defaultPlan, type Scenario } from '../src/game/content'
 import { CampaignSave } from '../src/game/campaignSave'
 import { dist2, facing, type Vec } from '../src/game/model'
 import { landmarks } from '../src/game/landscape'
-import { estateOrder, strikeResource } from '../src/game/estates'
+import { estate, estateOrder, strikeResource } from '../src/game/estates'
 import { options, priceAt, specs, volume, type EstateOrder, type FarmTask, type Upgrade } from '../src/game/estateRules'
 import { maxHealth } from '../src/game/vitals'
 import { stock } from '../src/game/wealth'
 import { pack, unpackSolo } from '../src/game/wire'
 import type { ProjectKind } from '../src/game/townWorks'
+import { combineNearbyHarvest } from '../src/view/nearbyWork'
+import type { FieldAction } from '../src/view/fieldActions'
 
 type Order<T=EstateOrder> = T extends EstateOrder ? Omit<T,'serial'> : never
 const scenario:Scenario={seed:351,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()]}
@@ -86,6 +88,37 @@ test('The field must be visible, close and unsealed. Cooldowns prevent replays. 
   assert.ok(act(order))
   assert.equal(volume(o.estate!.pack),16001)
   assert.ok(!act(order))
+})
+
+test('One harvest gathers both nearby resources and keeps non-harvest decisions separate',()=>{
+  const {g,b,n,o,move,act}=world()
+  const field=n.riches.view.fields.findIndex(p=>p.good==='fruit')
+  const fruit=n.riches.view.fields[field],tree=landmarks().find(p=>p.kind==='tree')!
+  move({x:tree.x-tree.r-2,y:tree.y})
+  Object.assign(fruit,{x:tree.x-50,y:tree.y,sealed:undefined,pickedUntil:undefined})
+  const f=unpackSolo(pack(g)),serial=estate(b).serial
+  const actions:FieldAction[]=[
+    {id:'tree',label:'Tree',message:{type:'estate',round:f.round,order:{action:'extract',kind:'tree',id:tree.id,serial}}},
+    {id:'fruit',label:'Fruit',message:{type:'estate',round:f.round,order:{action:'gather',field,good:'fruit',serial}}},
+  ]
+  const mixed=[...actions,{id:'supplies',label:'Buy supplies'}]
+  assert.equal(combineNearbyHarvest(f,mixed),mixed)
+  const [batch,...rest]=combineNearbyHarvest(f,actions)
+  assert.equal(rest.length,0)
+  const message=batch.message
+  assert.ok(message?.type==='estate'&&message.order.action==='harvestNearby')
+  assert.ok(estateOrder(b,message.order))
+  assert.equal(o.estate!.pack.timber,1)
+  assert.equal(o.estate!.pack.fruit,1)
+  assert.equal(o.estate!.serial,serial+1)
+  assert.ok(!estateOrder(b,message.order))
+  // A co-ruler took one source first. The others still yield resources.
+  const other=n.riches.view.fields.findIndex(p=>p.good==='glass')
+  Object.assign(n.riches.view.fields[other],{x:fruit.x,y:fruit.y,sealed:undefined,pickedUntil:undefined})
+  assert.ok(act({action:'harvestNearby',sources:[{action:'gather',field,good:'fruit'},
+    {action:'gather',field:other,good:'glass'}]}))
+  assert.equal(o.estate!.pack.glass,1)
+  assert.equal(o.estate!.pack.fruit,1)
 })
 
 test('A visit to another town buys a real unit at the displayed price. Overflow remains in the pack.',()=>{

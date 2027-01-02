@@ -772,21 +772,7 @@ export function workshopUnits(g:Brush,f:Frame,tick:number,quiet:boolean,visible:
   z=0,labels:Label[]=[],used:Box[]=[],crowd?:Opacity){
   const b=f.basin!,j=b.journey!,v=j.diaspora!,actors:Figure[]=[]
   const ships=j.harvest?.machines
-  // Neutral patrols use the army's actual portraits but have no health bar
-  // or target marker. Keep labels in the shared collision pass.
-  for(const p of v.patrols??[]){
-    if(!visible(p))continue
-    const {w,h}=kinSize[p.role],top=p.y*TILT-(p.role==='skyaxe'||p.role==='ironwing'?18:0)
-    pool(g,p.x,p.y*TILT,w*.25,ink+'65',w*.09)
-    ring(g,p.x,p.y*TILT,w*.27,gold+'bc',1.6,w*.11)
-    foreground(g,f.heroes[0],p.x,top,w,h,d=>drawKin(d,p.role,quiet?0:tick,{face:p.face,quiet,moving:!quiet}))
-    if(z>.4){
-      const known=v.observed?.includes(p.role)
-      used.push({x:p.x,y:top-h*.5,w:w*.36,h:h*.45})
-      labels.push({x:p.x,y:top-h-4,priority:known?1:3,ambient:!!known,color:gold,
-        name:known?kinName(p.role)+say(' · Patrol',' · 巡逻'):say('Patrol · Approach','巡逻专兵 · 靠近观察')})
-    }
-  }
+
   for(const k of v.members){
     if(k.guard!==undefined||k.resident){
       const m=k.resident??b.creatures.find(p=>p.id===k.guard)

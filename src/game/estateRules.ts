@@ -114,11 +114,16 @@ export const farmTasks=['greens','fruit','henhouse','sell','meal'] as const
 export type FarmTask=typeof farmTasks[number]
 export const preferredCrop=(p:Farm):Crop=>p.preferred??p.crop?.plant??'greens'
 export const hasHenhouse=(p:Farm)=>!!(p.henhouse||p.hen||p.coop||p.level==='hatchery')
+export type HarvestOrder =
+  | {action:'gather';field:number;good:Ware}
+  | {action:'extract';kind:'tree'|'rock';id:number}
+export const harvestKind=(source:HarvestOrder)=>source.action==='gather'?'field/'+source.good:source.kind
+export const MAX_HARVEST_SOURCES=wares.length+2
 export type EstateOrder=(
   | DispatchOrder
   | MerchantTradeOrder
-  | {action:'gather';field:number;good:Ware}
-  | {action:'extract';kind:'tree'|'rock';id:number}
+  | HarvestOrder
+  | {action:'harvestNearby';sources:HarvestOrder[]}
   | {action:'buy';town:number;good:Ware;price:number}
   | {action:'deposit';town:number}
   | {action:'place';town:number}

@@ -2,10 +2,10 @@ import { tribute } from '../game/charters'
 import type { Hybrid, Workshop } from '../game/diaspora'
 import { worksite } from '../game/estateRules'
 import type { FrontierTown } from '../game/frontier'
-import { MID, dist2, type Frame } from '../game/model'
+import { dist2, type Frame } from '../game/model'
 import { exploredCell } from '../game/vision'
-import { needs, stock, type Good } from '../game/wealth'
-import { hireTarget, patrolPosts, receivingSquad, trainingOptions, trainingTarget, type Habitat } from '../game/workshop'
+import { needs, stock } from '../game/wealth'
+import { hireTarget, receivingSquad, trainingOptions, trainingTarget } from '../game/workshop'
 import { say } from '../i18n'
 import type { FieldAction } from './fieldActions'
 import { otherTown, townName } from './frontierText'
@@ -20,26 +20,20 @@ export function studied(f:Frame,role:Hybrid){
   const j=f.basin!.journey!
   return !j.opening||!!j.diaspora?.observed?.includes(role)
 }
-const habitats:Record<Exclude<Habitat,Good>,[string,string]>={
-  roost:['Dragon roost','龙巢'],lair:['Wolf den','狼穴'],spring:['Spring','泉水'],camp:['Camp','营地'],
-  caldera:['Caldera','火山口'],stockade:['Stockade','寨堡'],bell:['Bell tower','钟楼'],cache:['Cache','宝藏'],
-}
 export function trainingClue(f:Frame,role:Hybrid){
-  const j=f.basin!.journey!,v=j.diaspora!
-  const post=patrolPosts(j.wealth!.riches.fields,j.afterlife?.bells??[]).find(p=>p.role===role)!
-  const area=post.y<MID.y?post.x<MID.x?say('Northwest','西北'):say('Northeast','东北'):
-    post.x<MID.x?say('Southwest','西南'):say('Southeast','东南')
-  const habitat=post.habitat
-  const label=habitat==='fruit'||habitat==='steel'||habitat==='storm'||habitat==='glass'||habitat==='timber'?
-    goodName(habitat):say(...habitats[habitat])
-  const chart=f.basin!.teams[0].explored??''
-  const near=f.basin!.frontier!.towns.filter(t=>dist2(t,post)<1280**2&&exploredCell(chart,t))
-    .sort((a,b)=>dist2(a,post)-dist2(b,post))[0]
-  const where=near?area+' · '+townName(near):area
-  const description=where+say(' · Patrol near ',' · 在')+label+say('','附近寻找巡逻专兵')
+  const b=f.basin!,v=b.journey!.diaspora!,towns=b.frontier!.towns
+  const chart=b.teams[0].explored??''
+  const posts=v.houses.flatMap(q=>{
+    const t=towns[q.town]
+    return q.unit===role&&q.established&&t.owner!==0&&exploredCell(chart,t)?[t]:[]
+  })
+  const post=posts.sort((a,b)=>dist2(a,f.heroes[0])-dist2(b,f.heroes[0]))[0]
+  const label=post?townName(post):say('Uncharted specialty','未发现的专兵')
+  const description=post?say('Look for this specialist in the garrison at ','前往此地查看驻军 · ')+label:
+    say('Scout independent and enemy garrisons and watch their armies in the field.','侦察独立与敌方据点，留意在外行动的军队。')
   const status=say('Not yet seen · ','尚未遇见 · 已见 ')+(v.observed?.length??0)+'/12'+say(' discovered','')
-  const info=say('Approach a patrol or a soldier in battle. Seeing them unlocks training in every town.',
-    '靠近巡逻或参战的专兵。亲眼见过后，所有己方城镇都能改训。')
+  const info=say('Once you see a living specialist in the field, your towns can train that unit.',
+    '亲眼见过仍在服役的专兵后，己方城镇就能改训该兵种。')
   return {label,description,status,info}
 }
 

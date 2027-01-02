@@ -1,6 +1,7 @@
 import { arms, type Hybrid } from '../game/diaspora'
 import { canvas, oval, rect, stamp, type Brush } from './art'
 import { gait } from './fieldPose'
+import { beastArt } from './beastArt'
 import { companyPaint, type CompanyDye } from './companyArt'
 import { stroke } from './unlivingFigures'
 
@@ -376,72 +377,66 @@ function dragon(g:Brush,p:Livery,frame:number,q:number,attack:boolean,metal:bool
   }
 }
 
-// Front and hind legs cross in pairs, independently of changes in facing.
-// The shoulder trails the head on a pounce; the lance comes down on release.
-function mount(g:Brush,p:Livery,a:number,pace:number,q:number,attack:boolean,k:'ironwolf'|'thunder'|'blink'){
-  const rift=k==='blink',lightning=k==='thunder'
-  const d=rift?'#3f2e79':slate,b=rift?'#9978fc':lightning?p.i:steel
-  const l=rift?orchid:lightning?white:silver
+// Wolf cavalry use the same anatomy and gait as the wild packs.
+function wolfMount(g:Brush,p:Livery,frame:number,pace:number,q:number,attack:boolean,storm:boolean){
+  const phase=frame*turn/8
+  const y=-16+(pace?round(-sin(2*phase)):Number(frame>=5))-3*Number(attack)
+  const x=attack?4:q?-2:0
+  g.save()
+  g.scale(1.42,1.24)
+  beastArt(g,'wolf',0,attack?'cut':q?'lift':pace?'stride':'idle',true,0,undefined,frame,undefined,
+    {coat:storm?'snow':'silver',mail:false})
+  g.restore()
+  set(g,x-13,y-4,['.##########.','#wmmmmmmmmg#','#mssiiisssg#','.##diiddd##.','...###d##...'],p)
+  rider(g,p,x-5,y-2,phase)
+  if(storm){
+    for(let j=0;j<3;j++)spark(g,ice,phase+2*j,-21,y-7,-29+j*7,y-20-j*4)
+    spark(g,ice,phase,23,y-2,33,y-15-q*7)
+    if(attack)gleam(g,23,y,ice,8)
+    return
+  }
+  const angle=attack?-.1:-.43+q*.29
+  const X=x-2+cos(angle)*43,Y=y-6+sin(angle)*43
+  line(g,2,wood,sun,x-14,y-2,x-2,y-6,X,Y)
+  line(g,4,steel,white,X-cos(angle)*8,Y-sin(angle)*8,X,Y)
+  line(g,1,silver,white,X,Y,X+cos(angle)*6,Y+sin(angle)*6)
+  scarf(g,p,X-6,Y+4,phase,9)
+  if(q||attack)gleam(g,X,Y,ice)
+}
+
+function riftMount(g:Brush,p:Livery,a:number,pace:number,q:number,attack:boolean){
+  const d='#3f2e79',b='#9978fc',l=orchid
   const y=-13+round(sin(2*a)*2*pace)+round(2*q)-(attack?3:0)
-  const coat=rift?{...p,d,s:b,m:l,t:l}:lightning?{...p,d,s:b,m:l}:p
-  const tx=-32,ty=y+round(3*sin(a))-(lightning?12:5)
+  const coat={...p,d,s:b,m:l,t:l}
+  const tx=-32,ty=y+round(3*sin(a))-5
   line(g,6,d,b,-11,y,-22,y-1,tx+2,ty+3)
   line(g,4,b,l,-24,y-1,tx,ty,tx-1,ty-4)
-  if(rift){
-    for(let i=0;i<5;i++)rect(g,i%2?l:b,-19-i*4,ty+i*2,8,1)
-  }
+  for(let i=0;i<5;i++)rect(g,i%2?l:b,-19-i*4,ty+i*2,8,1)
   for(const i of [-1,1])for(const s of [-1,1]){
     const phase=a+(i===s?0:PI),x=11*s+3*i
     const xx=x+cos(phase)*6*pace,yy=-3-Math.max(0,sin(phase)*6*pace)
     line(g,3,d,i<0?d:b,x,y,x-s*2,y+6,xx,yy,xx+3,yy)
     rect(g,i>0?l:b,xx-1,yy-1,5,2)
-    if(lightning&&i>0&&pace)spark(g,ice,a,xx,yy,xx-9,yy-4)
   }
   oval(g,ink,-2,y,17,8);oval(g,d,-2,y,16,7);oval(g,b,0,y-2,15,5)
   for(let j=0;j<3;j++)set(g,-16+j*5,y-6,['######','#wmmg#','#msso#','#dssg#','.##dd#','...###'],coat)
-  rider(g,rift?{...p,g:l,m:mint}:p,-3,y-5,a)
-  const xx=11+(attack?4:0),ny=y-6+round(q*3)+(rift?-7:0)
-  if(!rift){
-    set(g,xx-7,ny-10,[
-      '...##.......##..........','...#m##....#s#..........','...#wmk#..#mm#..........',
-      '...#wms###msm#..........','..##msdmwmmsg##.........','.#mssdmmsssgsg##........',
-      '.#wmsdssdoggmmms#.......','.#msdmoggggggggm#.......','#wmdoog#######sd###.....',
-      '.#mmdss#ytwtt#ssmmm##...','.#wsdhws#tt##mmwwwwkk#..','#wmssdmwwmmwwwcccmmdk#..',
-      '.#ssdsmmwwwwwk#ccccc#...','#msdssmwwc##cw##w###....','.#dsgdsmcckk#nn###......',
-      '#mssmogdcmwwcwwcc##.....','##dssgodmsmmccccc#......','.#skdsgod######..........',
-      '..##msdgo#..............','....#dgg#...............','.....###................',
-    ],coat)
-  }else{
-    line(g,9,d,b,6,y,10,y-9,xx,ny)
-    set(g,xx-6,ny-9,[
-      '...#.....##.......','..#p#...#pe#......','..#et###epi#......','.#pepvvvove##.....',
-      '#vpvggeeeeggv#....','.#uggggeeeekv#....','#puv#ewwee#kkv#...','.#uuv#####kggv#...',
-      '.#pvvuuuggvvoo#...','#pv#uvvggooeeov#..','.#u#kvggvvvvee#...','#pv####ovvvuuk#...',
-      '##....#oguukgg#...','.......###gggo#...','..........####....',
-    ],coat)
-    for(let j=0;j<12;j++){
-      const u=j*turn/12+a*.34
-      rect(g,j%2?orchid:mint,cos(u)*24-4,sin(u)*17+y-9,3,2)
-    }
+  rider(g,{...p,g:l,m:mint},-3,y-5,a)
+  const xx=11+(attack?4:0),ny=y-13+round(q*3)
+  line(g,9,d,b,6,y,10,y-9,xx,ny)
+  set(g,xx-6,ny-9,[
+    '...#.....##.......','..#p#...#pe#......','..#et###epi#......','.#pepvvvove##.....',
+    '#vpvggeeeeggv#....','.#uggggeeeekv#....','#puv#ewwee#kkv#...','.#uuv#####kggv#...',
+    '.#pvvuuuggvvoo#...','#pv#uvvggooeeov#..','.#u#kvggvvvvee#...','#pv####ovvvuuk#...',
+    '##....#oguukgg#...','.......###gggo#...','..........####....',
+  ],coat)
+  for(let j=0;j<12;j++){
+    const u=j*turn/12+a*.34
+    rect(g,j%2?orchid:mint,cos(u)*24-4,sin(u)*17+y-9,3,2)
   }
-  if(k==='ironwolf'){
-    const ang=attack?-.1:-.43+q*.29
-    const X=-2+cos(ang)*43,Y=y-9+sin(ang)*43
-    line(g,2,wood,sun,-14,y-4,-2,y-9,X,Y)
-    line(g,4,steel,white,X-cos(ang)*8,Y-sin(ang)*8,X,Y)
-    line(g,1,silver,white,X,Y,X+cos(ang)*6,Y+sin(ang)*6)
-    scarf(g,p,X-6,Y+4,a,9)
-    if(q||attack)gleam(g,X,Y,ice)
-  }else if(lightning){
-    for(let j=0;j<3;j++)spark(g,ice,a+2*j,-21,y-8,-29+j*7,y-21-j*4)
-    spark(g,ice,a,xx+10,ny-3,xx+19,ny-16-q*7)
-    if(attack)gleam(g,xx+10,ny,ice,8)
-  }else{
-    const handX=attack?13:-5
-    line(g,2,slate,silver,handX,y-9,handX-5,y-24)
-    line(g,4,'#973990',mint,handX-6,y-23,handX-1,y-28,handX+6,y-25)
-    charge(g,handX,y-25,mint,q,a)
-  }
+  const handX=attack?13:-5
+  line(g,2,slate,silver,handX,y-9,handX-5,y-24)
+  line(g,4,'#973990',mint,handX-6,y-23,handX-1,y-28,handX+6,y-25)
+  charge(g,handX,y-25,mint,q,a)
 }
 
 function garden(g:Brush,p:Livery,a:number,pace:number,q:number,hit:boolean){
@@ -698,7 +693,8 @@ function picture(k:Hybrid,tick:number,opts:Pose){
   g.translate(72,100)
   switch(k){
     case 'skyaxe':case 'ironwing':dragon(g,p,frame,q,attack,k==='ironwing',dye);break
-    case 'thunder':case 'ironwolf':case 'blink':mount(g,p,phase,pace,q,attack,k);break
+    case 'thunder':case 'ironwolf':wolfMount(g,p,frame,pace,q,attack,k==='thunder');break
+    case 'blink':riftMount(g,p,phase,pace,q,attack);break
     case 'garden':garden(g,p,phase,pace,q,attack);break
     case 'steam':boiler(g,p,phase,pace,q,attack);break
     default:soldier(g,k,p,phase,pace,q,attack)

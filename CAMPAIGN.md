@@ -29,7 +29,9 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 
 **Try it.** After taking a town, open **P → Legion (L)**. Let the garrison fight a raid. After coronation, check **Tab → Army** for the acting watch leader and the choice to hold, protect or intervene. A temporary leader leaves at least half the watch and respects the garrison floor. Use **Call company** at a quiet post to bring that captain and available company members into the field. The two rulers can issue separate orders even at the same post. Look for a [returning enemy officer](src/game/enemyCompanies.ts) after losing sight of their patrol.
 
-**Question for play.** Did someone you remember from a defence lead a mission later? Was it clear when to intervene, who stayed behind and what became of a fallen captain? [Controlled comparison and remaining questions](docs/campaign-recovery.zh-CN.md#iv56--谁来扛旗)
+**Field follow-up.** Leo saw Ironwolf Knights and Stormfang riders circling without taking part in combat. The display patrols are gone. Unclaimed regional settlements field specialists from their own workshops. Seeing a living specialist on guard, on the march or in battle unlocks training for that unit. Workshop clues name an explored post when one is available. Wolf cavalry share the wild wolf's appearance and motion, with armor and lightning to distinguish them. When every nearby action is harvesting, **F** collects all the displayed resources together.
+
+**Question for play.** Did someone you remember from a defence lead a mission later? Where did you encounter a new troop type? Was it clear when to intervene and who would stay behind? [Controlled comparison and remaining questions](docs/campaign-recovery.zh-CN.md#iv56--谁来扛旗)
 
 ### IV.5.5 · Who inherits the battlefield?
 

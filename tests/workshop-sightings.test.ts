@@ -7,44 +7,62 @@ import { arms, type Hybrid } from '../src/game/diaspora'
 import { volunteer } from '../src/game/frontierRule'
 import type { Side, Vec } from '../src/game/model'
 import { pack, unpackExpedition, unpackSolo } from '../src/game/wire'
-import { hireTarget, patrolPosts, trainingTarget } from '../src/game/workshop'
+import { hireTarget, trainingTarget } from '../src/game/workshop'
 import { kinName } from '../src/view/kinNames'
 import { notice } from '../src/view/roadReports'
 import { compareTraining, trainingComparison } from '../src/view/workshopTraining'
 
-function world(mode?:'war'|'peace'|'shared',seed=351){
-  const s:Scenario={seed,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()],
+function world(mode?:'war'|'peace'|'shared',seed=351,borderlands?:true){
+  const s:Scenario={seed,borderlands,growth:true,adventure:true,opening:true,plans:[defaultPlan(),defaultPlan()],
     expedition:mode?true:undefined,kingdoms:mode&&mode!=='shared'?mode:undefined,look:981,otherLook:756}
   const g=new Battle(40,1,s,true),save=new CampaignSave(g,s)
   const b=g.basin!,j=b.journey!,guilds=j.guilds
-  const posts=patrolPosts(j.wealth.riches.fields,j.unliving.view.bells)
   const tick=()=>{g.tick+=12;guilds.advance()}
   const move=(p:Vec,id:Side=0)=>{
     Object.assign(g.captain(id),{x:p.x,y:p.y})
     b.survey[0].refresh(b,0)
     tick()
   }
-  const visit=(role:Hybrid,id:Side=0)=>move(posts.find(p=>p.role===role)!,id)
+  const visit=(role:Hybrid,id:Side=0)=>{
+    let body=guilds.view.members.find(k=>k.kind===role&&guilds.body(k))
+    while(!body&&g.tick<970){
+      tick()
+      body=guilds.view.members.find(k=>k.kind===role&&guilds.body(k))
+    }
+    assert.ok(body,role+' has no living specialist')
+    move(guilds.body(body)!,id)
+  }
   const frame=(seat:Side=0)=>g.asCaptain(seat,()=>mode?unpackExpedition(pack(g)):unpackSolo(pack(g)))
-  return {g,b,j,guilds,posts,save,visit,move,tick,frame}
+  return {g,b,j,guilds,save,visit,move,tick,frame}
 }
 
-test('All twelve patrols are reachable even without rival soldiers. A second visit never repeats the discovery.',()=>{
-  for(const seed of [351,12,199,2400]){
-    const {j,guilds,posts,visit}=world(undefined,seed)
-    guilds.view.members=[]
-    guilds.view.houses=[]
-    assert.deepEqual(posts.map(p=>p.role).sort(),Object.keys(arms).sort())
-    for(const {role} of posts){
+test('Specialties have living garrisons and each sighting is only recorded once.',()=>{
+  for(const [seed,borderlands] of [[351,undefined],[12,true],[199,true],[2400,true]] as const){
+    const {b,j,guilds,visit,tick}=world(undefined,seed,borderlands)
+    tick()
+    for(const role of Object.keys(arms) as Hybrid[]){
+      const k=guilds.view.members.find(k=>k.kind===role&&guilds.body(k))
+      assert.ok(k,role+' missing in seed '+seed)
+      if(k.resident)assert.ok(j.stand.defenders(k.town).includes(k.resident))
+      else assert.ok(b.creatures.some(m=>m.id===k.guard&&m.hp))
       visit(role)
-      assert.ok(guilds.observed().includes(role),role+' missing in seed '+seed)
+      assert.ok(guilds.observed().includes(role))
       visit(role)
     }
-    assert.equal(guilds.observed().length,12)
     assert.equal(j.reports.filter(e=>e.kind==='sighting').length,12)
-    assert.equal(guilds.view.members.length,0)
     assert.equal(j.followers,0)
   }
+})
+
+test('An empty post cannot reveal its specialty after the guard falls.',()=>{
+  const {guilds,move,tick}=world()
+  tick()
+  const knight=guilds.view.members.find(k=>k.kind==='ironwolf')!
+  const body=guilds.body(knight)!
+  body.hp=0
+  move(body)
+  assert.ok(!guilds.observed().includes('ironwolf'))
+  assert.ok(!guilds.view.members.includes(knight))
 })
 
 test('Seeing a living enemy specialist counts. Fog, a distant hero and a fallen hero do not.',()=>{
@@ -82,7 +100,7 @@ test('The first workshop only offers clues. Stale hires and automatic levies can
   assert.equal(plans.length,12)
   assert.ok(plans.every(p=>p.locked&&!p.action&&!p.need))
   const clue=plans.find(p=>p.training==='ironwing')!
-  assert.match(clue.description,/Caldera|火山口/)
+  assert.match(clue.description,/garrisons|据点/)
   assert.ok(!trainingComparison(plans[0],clue).includes(kinName('ironwing')))
   const before=j.followers
   guilds.act(false,hireTarget(q,0))
@@ -143,8 +161,8 @@ for(const mode of ['shared','war','peace'] as const)test(mode+' stores only the 
   assert.ok(seen(1).includes('mercy'))
   assert.equal(seen(0).includes('mercy'),mode==='shared')
   assert.equal(b.journey!.reports.some(e=>e.kind==='sighting'&&e.role==='mercy'),mode==='shared')
-  visit('bolt',0)
-  assert.equal(seen(1).includes('bolt'),mode==='shared')
+  visit('glass',0)
+  assert.equal(seen(1).includes('glass'),mode==='shared')
   const result=await CampaignSave.read(await save.write({intel:{},feed:{}},'expedition'),false,'expedition')
   const restored=result.save.battle.basin!.journey!.guilds
   for(const id of [0,1] as const)assert.deepEqual(restored.observed(id),guilds.observed(id))

@@ -1,5 +1,5 @@
 import { WORKSHOPS } from '../game/content'
-import { FIELD_REACH, TOOL_REACH, volume } from '../game/estateRules'
+import { FIELD_REACH, TOOL_REACH, volume, type HarvestOrder } from '../game/estateRules'
 import { obstaclesNear } from '../game/landscape'
 import { canBuild, expectPlot, nearEdit } from '../game/map'
 import { dist2, type Frame } from '../game/model'
@@ -11,8 +11,22 @@ import { townName } from './frontierText'
 import { preview } from './insight'
 import { goodName } from './wealthNames'
 
+export function combineNearbyHarvest(f:Frame,actions:FieldAction[]){
+  if(actions.length<2)return actions
+  const sources:HarvestOrder[]=[]
+  for(const a of actions){
+    const order=a.message?.type==='estate'?a.message.order:undefined
+    if(order?.action==='extract')sources.push({action:order.action,kind:order.kind,id:order.id})
+    else if(order?.action==='gather')sources.push({action:order.action,field:order.field,good:order.good})
+    else return actions
+  }
+  const action=orderAction(f,say('Gather nearby resources','采集附近物资'),{action:'harvestNearby',sources})
+  const goods=sources.map(s=>goodName(s.action==='gather'?s.good:s.kind==='tree'?'timber':'steel'))
+  return [{...action,spot:actions[0].spot,detail:goods.join(' · ')}]
+}
+
 // Always name the target in the order. A tracked source wins over a closer
-// one of the same kind, but a rock and a tree give two distinct choices.
+// one of the same kind. A rock and a tree count as distinct sources.
 export function nearbyWork(f:Frame, local:FieldAction[], lead?:string) {
   const h=f.heroes[0],b=f.basin!,j=b.journey!,o=j.opening!,estate=o.estate
   if(!j.wealth)return
