@@ -166,9 +166,10 @@ export class KingdomBanners implements BannersView {
   get view():BannersView|undefined{
     if(!this.canCommand)return
     const {posts,detached,party,assigned,available,marching,joined,active,all,rally,note,mode,support}=this
-    if(this.b.game.partner)return this.withSummons({...(this.personal??this.personalView()),all,rally,support,
+    const recruitment=this.drill.snapshot()
+    if(this.b.game.partner)return this.withSummons({...(this.personal??this.personalView()),all,rally,support,recruitment,
       note:note&&(!this.b.realms||this.held(note.town))?note:undefined})
-    return this.withSummons({posts,detached,homeSlots:this.homeSlots,party,assigned,available,marching,joined,active,all,rally,note,mode:posts.length?mode:undefined,support})
+    return this.withSummons({posts,detached,homeSlots:this.homeSlots,party,assigned,available,marching,joined,active,all,rally,note,mode:posts.length?mode:undefined,support,recruitment})
   }
 
   // Legacy expedition saves have no per-seat snapshots. Project their
@@ -747,6 +748,7 @@ export class KingdomBanners implements BannersView {
     this.refresh()
     if(!this.commandPosts.length&&!this.b.journey!.unliving.hasMobile)return false
     const {action}=order
+    if(action==='recruitment')return this.drill.setGoals(order.goals)
     if(action==='callCompany'){
       const post=this.commandPosts.find(p=>p.town===order.town)
       const call=post?.calls?.find(c=>c.serial===order.serial)

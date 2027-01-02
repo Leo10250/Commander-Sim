@@ -217,14 +217,16 @@ export class MusterOffice {
     }
     const due = this.waveAt[s] && tick >= this.waveAt[s] && outcome === null
     const wave = due ? { waiting: [] as Infantry[], reserved: [] as Vec[], ready: 0 } : undefined
-    const enrolled = outcome === null && prepareBatch(m, t.era, tick, !!this.b.journey?.memory) ? this.first(s, m, space, wave?.reserved) : 0
+    const ready = outcome === null && prepareBatch(m, t.era, tick, !!this.b.journey?.memory)
+    const held = !s && (ready || due) ? this.b.journey?.banners?.drill.reservedPlaces() ?? 0 : 0
+    const enrolled = ready ? this.first(s, m, Math.max(0,space-held), wave?.reserved) : 0
     space -= enrolled
     let open = this.vacancies(s, m, space, wave)
     let sent = 0
     if (open && wave) {
       const { waiting } = wave
       waiting.sort((a, b) => a.vacantUntil! - b.vacantUntil! || a.slot - b.slot)
-      const limit = Math.min(m.eligible, army.reserves[s], this.b.waveLimit(s))
+      const limit = Math.min(m.eligible, army.reserves[s], this.b.waveLimit(s), Math.max(0,space-held))
       // Newly enlisted soldiers are already visible to the placement test.
       const pads = this.b.supply.plan(s, limit, wave)
       for (const [index, point] of pads.entries()) {

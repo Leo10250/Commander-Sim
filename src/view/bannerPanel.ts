@@ -19,6 +19,7 @@ import { raidAssignment, raidOffer, raidOrder } from './raidOrders'
 import { siegeOrder, siegeOrders } from './siegeOrders'
 import { responseReason } from './initiativeText'
 import './bannerPanel.css'
+import { RecruitmentDesk, recruitmentLabel } from './recruitmentDesk'
 
 function drill(p:BannerPost,f:Frame){
   const team=f.basin!.teams[0],next=MILESTONES[team.era+1]
@@ -372,6 +373,7 @@ export class BannerPanel {
   private list=document.createElement('div')
   private siegeTown?:number
   private html=''
+  private recruitment?:RecruitmentDesk
   constructor(private root:HTMLElement,private send:(o:BannerOrder)=>void,private aim:()=>void,private changed:(army:boolean)=>void,
     private locate:(point:Vec)=>void,private selectSquad:(group:number)=>void){
     const roster=root.querySelector('#command-roster')!
@@ -394,6 +396,7 @@ export class BannerPanel {
       switch(action){
         case 'orders':return this.close()
         case 'army':return this.show()
+        case 'recruitment':return this.recruit()
         case 'rally':return this.aim()
         case 'garrison':
           if(slot==='more'||slot==='less'||slot==='auto')this.send({action,town:Number(town),count:slot})
@@ -478,7 +481,12 @@ export class BannerPanel {
     if(on)this.panel.setAttribute('aria-busy','true')
     else this.panel.removeAttribute('aria-busy')
   }
+  recruitmentClosed(){
+    this.recruitment?.close()
+    this.recruitment=undefined
+  }
   close(){
+    this.recruitmentClosed()
     this.picking=undefined
     this.siegeTown=undefined
     this.select(false)
@@ -492,6 +500,15 @@ export class BannerPanel {
     choice?.focus({preventScroll:true})
     ;(choice??this.panel.querySelector('.banner-choice'))?.scrollIntoView({block:'nearest'})
   }
+  recruit(){
+    if(!this.frame?.basin?.journey?.banners?.recruitment)return
+    this.show()
+    this.recruitment?.close()
+    this.recruitment=new RecruitmentDesk(this.frame,this.send)
+  }
+  replied(ok:boolean,message:string){
+    this.recruitment?.replied(ok,message)
+  }
   show(){
     if(!this.frame)return
     this.draw()
@@ -501,6 +518,7 @@ export class BannerPanel {
   }
   private draw(liveUpdate=false){
     const f=this.frame!,v=f.basin!.journey!.banners!
+    this.recruitment?.update(f)
     this.panel.classList.toggle('planning',!!f.partner&&!v.mode&&v.posts.length>0&&!rosterSize(v))
     const body=v.posts.length?
       v.posts.map(p=>company(f,v,p,p.town===this.picking)).join(''):
@@ -525,7 +543,10 @@ export class BannerPanel {
     const trial=f.basin!.journey!.conquest?.rival?.initiative?.rematchTrial
     const officers=siegeOrders(f,'army',this.siegeTown)+(trial?raids(f)+captainOrders(f,v):captainOrders(f,v)+raids(f))
     const capacity=armyCapacity(f)
-    const html=(capacity?'<div class="army-capacity">'+capacity+'</div>':'')+officers+support(f,v)+body
+    const link=v.recruitment&&(v.recruitment.posts.length||v.recruitment.companies.some(c=>c.goals.length))?
+      '<button type="button" class="ui-button recruit-link" data-banner="recruitment">'+icon('people')+
+        '<b>'+recruitmentLabel()+'</b><span>'+say('Set targets','设定目标')+' ›</span></button>':''
+    const html=link+(capacity?'<div class="army-capacity">'+capacity+'</div>':'')+officers+support(f,v)+body
     if(html===this.html||liveUpdate&&this.list.querySelector('button:active'))return
     const scroll=this.list.scrollTop
     this.list.innerHTML=this.html=html

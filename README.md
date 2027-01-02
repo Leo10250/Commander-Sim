@@ -20,13 +20,9 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**IV.5.6 · Who carries the banner?** Leo rarely met a named captain in a normal campaign. Start a local solo, shared or separate kingdom and leave fresh soldiers at a threatened town. Ground troops who fight under fire can earn the standard there. After coronation they can form a company, defend a neighbour and leave a record at home. Look for the same enemy captain on a later patrol.
+**IV.5.6 follow-up · Kingdom recruitment**. Leo found it hard to tell what the workshops were training and wanted to plan his army without managing every town. After claiming a town, open **Tab → Army → Kingdom recruitment** or **B → Recruit → Kingdom recruitment**. Pick a unit and set how many to keep. Preview the next class before confirming. Leave the list empty to keep local traditions.
 
-Open **P → Legion (L)** after your first town to see what your soldiers still need. In **Tab → Army**, let the watch protect nearby towns, order it to hold or call a company from its post. The preview shows who will stay behind.
-
-**Field follow-up.** Leo met wolf riders that circled without fighting. In a normal campaign, find specialists serving in real garrisons and armies to unlock their training. Wolf cavalry now use the wild wolf's shape and gait. When the only nearby actions are gathering, press **F** once to collect the available resources shown.
-
-**Question for play.** Which captain or specialist did you first recognize in a defence, and where did you meet them again? [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
+Try it in solo, shared rule or separate kingdoms. Can you tell which town is training your next soldier, who will command them and what to do when that town comes under attack? [Recruitment rules](CAMPAIGN.md#kingdom-recruitment) · [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
 
 **Chapter V direction** — The finale combines a war among kingdoms, hard choices about what to save and extraordinary powers earned through the campaign. Players who build and sustain towns can wield supernatural powers of their own. In separate kingdoms, both rulers can pursue different and even incompatible endings. [The Last War](CAMPAIGN.md#chapter-v--the-last-war)
 
@@ -223,9 +219,13 @@ Open **Tab → Army** and find the town. Tap **+** or **−** to change the numb
 
 ### Recruit and train
 
+Open **Tab → Army → Kingdom recruitment** or **B → Recruit → Kingdom recruitment**. Add one or more units, enter the total to maintain and confirm the preview. Seven Stormfangs serving toward a target of twelve leave five to train. Soldiers on watch and on the march already count. The next class uses the town's normal training clock. Lowering a goal keeps everyone. Remove all goals and confirm to return to local training.
+
+Shared rulers see one another's requests and take turns drawing on the same army limit. Separate kingdoms plan independently. If a town is attacked, another eligible town can fill the order. Check the town list for delays and the target row for missing supplies. Use **B → Supplies** to bring stock to a workshop.
+
 Safe towns draw volunteers from their population. Barracks and recent deliveries speed training. Check for low population, danger or a full roster when classes stall. Orchard towns favor archers and healers, forges train armored troops, raider towns field cavalry and orc towns can supply giants.
 
-Use **B → Recruit** from the field or **F** by a workshop. Learn specialties by seeing those troops in the world. The workshop hints where to look. Owning a town alone does not teach all twelve. Once discovered, **Switch to** changes future training for free and preserves lesson progress and the 13-second hiring cooldown. Confirm **Recruit** separately on foot. A town’s first two workshop recruits are free. Later hires normally use one listed material from its store.
+Use **B → Recruit** from the field or **F** by a workshop. Learn specialties by seeing those troops in the world. The workshop hints where to look. Owning a town alone does not teach all twelve. Once discovered, **Switch to** changes future training for free and preserves lesson progress and the 13-second hiring cooldown. Confirm **Recruit** separately on foot. Each workshop has two initial free training slots. A previous owner’s guards and automatic recruits can use them. Later hires normally use one listed material from the town store.
 
 | Nearby pair | Materials in the same order | Combined effect |
 | --- | --- | --- |

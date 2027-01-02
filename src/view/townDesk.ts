@@ -379,6 +379,7 @@ export class TownDesk {
     if(['KeyF','Enter','NumpadEnter'].includes(key))this.confirm()
   }
   click(button:HTMLButtonElement){
+    if(button.dataset.kingdomRecruit)return this.done({id:'kingdomRecruit',label:say('Kingdom recruitment','王国募兵')})
     const {town,plan,desk,branch,need,link,queue,row}=button.dataset
     if(button.dataset.crossWorks)return this.office()
     if(button.dataset.military){
@@ -737,6 +738,8 @@ export class TownDesk {
             t.population+' '+say('residents','居民')+' · '+(residents?townRank(t):strength)}</span></div>`}
           ${captain||residents||this.page==='supplies'||this.page==='workshop'?'':'<div class="town-stock"><b>'+say('Stores','库存')+'</b>'+stockpile+'</div>'}
           ${tabs}
+          ${this.page==='workshop'&&j.banners?.recruitment?.posts.length?
+            '<button type="button" class="ui-button recruit-link" data-kingdom-recruit="true"><b>'+say('Kingdom recruitment','王国募兵')+'</b><span>'+say('Set targets across towns','全境自动补员')+' ›</span></button>':''}
           ${this.page==='build'||this.page==='farm'?buildSchedule(f,t):''}
           ${unified?facilities(!!bagAt(f,t),!!o.queue?.towns[t.id]?.items.length):''}
           ${this.planList()}

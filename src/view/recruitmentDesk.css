@@ -1,0 +1,77 @@
+#app #hud :is(#banner-panel,.town-desk) button.recruit-link {
+  display:flex;align-items:center;gap:.55em;justify-content:start;width:100%;flex:none;
+  padding:.65em .85em;background:var(--active);color:var(--active-ink);
+  border-radius:var(--button-radius);font-size:.96em
+}
+#app #hud :is(#banner-panel,.town-desk) button.recruit-link:hover {background:#295857}
+.recruit-link span {margin-left:auto;font-size:.88em}
+#kingdom-recruitment {
+  width:min(770px,96vw);max-width:none;max-height:94dvh;overflow:hidden;
+  padding:0;font-size:clamp(14px,1.2vw,17px);line-height:1.4;font-variant-numeric:tabular-nums
+}
+#kingdom-recruitment[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#kingdom-recruitment::backdrop {background:#040d1d9e}
+#kingdom-recruitment :is(header,footer,h2,.recruit-top,.goal-name,.goal-controls,.unit-picker button) {
+  display:flex;align-items:center;gap:.65em
+}
+#kingdom-recruitment :is(header,footer) {padding:1em 1.3em;justify-content:space-between}
+#kingdom-recruitment header {border-bottom:1px solid var(--hairline)}
+#kingdom-recruitment h2 {font-size:1.35em}
+#kingdom-recruitment h2 .ico {color:var(--warm)}
+#kingdom-recruitment .capacity {margin-left:auto;border-radius:var(--button-radius);background:var(--tile);padding:.45em .7em}
+#kingdom-recruitment footer {border-top:1px solid var(--hairline)}
+#kingdom-recruitment section {padding:1em 1.3em;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#kingdom-recruitment button {padding:.52em .82em;flex:none;gap:.5em;min-height:2.35em}
+#kingdom-recruitment button[data-act=apply] {min-width:8em}
+#kingdom-recruitment button[data-act=apply]:hover:not(:disabled) {background:#ffda95;color:#172235}
+#kingdom-recruitment :is(p,small,.forecast,.partner-plan,.goal-controls span) {display:block;color:var(--soft);font-size:.89em;font-weight:500}
+#kingdom-recruitment .recruit-top {justify-content:space-between;margin-bottom:.5em}
+#kingdom-recruitment h3 {font-size:1.08em}
+#kingdom-recruitment :is(.goal-list,.recruit-posts,.unit-picker) {
+  background:#1b2d44;border-radius:var(--tile-radius);padding:0 .85em;margin-top:.7em
+}
+#kingdom-recruitment .goal-list {margin-bottom:1.25em}
+#kingdom-recruitment p.local {padding:1em 0;color:var(--active-ink)}
+#kingdom-recruitment .partner-plan:not(:empty) {color:var(--warm);margin:-.55em 0 1.25em}
+#kingdom-recruitment :is(.goal,.recruit-post) {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) auto;align-items:center;
+  padding:.75em 0;gap:.65em
+}
+#kingdom-recruitment :is(.goal,.recruit-post)+div {border-top:1px solid var(--hairline)}
+#kingdom-recruitment img {width:2.4em;height:2.4em;object-fit:contain;image-rendering:pixelated}
+#kingdom-recruitment .goal-state {color:var(--active-ink)}
+#kingdom-recruitment .goal-controls {gap:.3em}
+#kingdom-recruitment .goal-controls button {padding:0;width:2.35em;background:var(--hover-tile)}
+#kingdom-recruitment .goal-controls button[data-act=remove] {background:transparent;color:var(--soft)}
+#kingdom-recruitment .goal-controls button:hover:not(:disabled) {color:var(--warm)}
+#kingdom-recruitment input {
+  appearance:textfield;width:3.2em;padding:0 .15em;min-height:2.35em;text-align:center;background:#0c1b2f;
+  border:1px solid var(--hairline);color:#f1f6ff;font-weight:700;user-select:text
+}
+#kingdom-recruitment input::-webkit-inner-spin-button {appearance:none}
+#kingdom-recruitment .recruit-post {grid-template-columns:1fr 1.5fr 1fr}
+#kingdom-recruitment .recruit-post span:last-child {text-align:right;color:var(--soft)}
+#kingdom-recruitment :is(.goal-state,.recruit-post) .short {color:var(--warm)}
+#kingdom-recruitment .unit-picker {display:grid;grid-template-columns:1fr 1fr;gap:.45em;padding:.65em;background:#0a1626}
+#kingdom-recruitment .unit-picker button {justify-content:start;text-align:left}
+#kingdom-recruitment .unit-picker p {grid-column:1/-1}
+#kingdom-recruitment :is([data-act=add],.unit-picker button:hover) {color:var(--active-ink);background:var(--active)}
+@media(max-width:680px){
+  #kingdom-recruitment .goal {grid-template-columns:1fr auto}
+  #kingdom-recruitment .goal-state {grid-row:2;grid-column:1/-1}
+  #kingdom-recruitment .goal-state small {display:inline;margin-left:.7em}
+  #kingdom-recruitment .goal-controls span {display:none}
+  #kingdom-recruitment :is(section,header,footer) {padding:.7em}
+  #kingdom-recruitment header {flex-wrap:wrap}
+  #kingdom-recruitment .capacity {font-size:.88em}
+}
+@media(max-width:490px){
+  #kingdom-recruitment .goal,#kingdom-recruitment .unit-picker {grid-template-columns:1fr}
+  #kingdom-recruitment .goal-state {grid-row:auto}
+  #kingdom-recruitment .goal-controls span {display:block;margin-right:auto}
+  #kingdom-recruitment .capacity {order:3;width:100%}
+  #kingdom-recruitment :is(header,footer) {flex-wrap:wrap}
+}
+@media(max-height:480px){
+  #kingdom-recruitment :is(header,footer) {padding:.4em 1em}
+}

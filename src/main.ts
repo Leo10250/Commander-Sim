@@ -256,6 +256,7 @@ const road = new AdventureHud(hudRoot, open=>{
   if (!active() || !campaign() || decision || !frame?.basin?.journey) return
   command.close()
   if(action.id==='command')command.launch()
+  else if(action.id==='kingdomRecruit')command.recruit()
   else if(action.id==='towns')road.towns(true)
   else if(action.id==='crownOrders')road.crownOrders()
   else if(action.id==='service')hud.office?.press('near/'+action.town+'/service/'+action.slot)

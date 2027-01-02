@@ -1,3 +1,4 @@
+import { validGoals } from './recruitmentPlan'
 import { validCityOrder } from './cityStates'
 import { validQueueOrder } from './buildQueue'
 import type { Battle } from './battle'
@@ -64,6 +65,7 @@ function fieldOrder(order: Extract<Control, {type:'field'}>['order'], game: Batt
     if ('town' in o && o.town !== undefined && o.town !== -1 && !index(o.town,b.frontier!.towns.length)) return false
     const validTown=(t:number)=>index(t,b.frontier!.towns.length)
     switch (o.action) {
+      case 'recruitment':return Object.keys(o).length===2&&validGoals(o.goals)
       case 'call': case 'home': case 'all': return true
       case 'reinforce':return validTown(o.town)&&typeof o.enabled==='boolean'
       case 'patrol': case 'recallRelief':return validTown(o.town)

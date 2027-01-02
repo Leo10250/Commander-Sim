@@ -54,6 +54,7 @@ export type BannerPost = {
   departIn?:number
 }
 export type BannersView = {
+  recruitment?:import('./recruitmentPlan').RecruitmentView
   posts:BannerPost[]
   detached:number[] // on station, rallying or marching separately from the main force
   homeSlots?:number[] // only garrisons and those returning to them
@@ -72,6 +73,7 @@ export type BannersView = {
 }
 export type RaidBend='crossing'|'downstream'
 export type BannerOrder =
+  | {action:'recruitment';goals:import('./recruitmentPlan').RecruitGoal[]}
   | {action:'garrison';town:number;count:number|'auto'|'more'|'less'}
   | {action:'reinforce';town:number;enabled:boolean}
   | {action:'tide';town:number;regroup?:boolean}

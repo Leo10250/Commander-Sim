@@ -257,12 +257,14 @@ export class Diaspora {
   }
   // Use the ordinary enlistment pipeline. The additional craft is tied
   // to this life and this squad, not to the next occupant of the slot.
-  enlist(u:Infantry,t:FrontierTown,force=false,kind?:Hybrid,manual=false){
+  enlist(u:Infantry,t:FrontierTown,force:boolean|{requested:Hybrid}=false,kind?:Hybrid,manual=false){
     const q=this.house(t.id)
     if(!q?.established || !force && (q.idle || t.recruits%3!==2 || t.site>=0 && t.recruits<8))return
     if(this.member(u)||t.owner!==u.side||this.owner(t)!==u.side)return
-    // Automatic levies and deliberate hires use the very same selection.
-    const design=kind??q.unit
+    // A standing order commissions a specific design for one real recruit.
+    // Only the legacy exhibition (kind) bypasses workshop fees and reports.
+    const requested=typeof force==='object'?force.requested:undefined
+    const design=requested??kind??q.unit
     if(!this.learned(t,design))return
     const resident=this.view.members.find(k=>k.town===t.id&&k.resident?.hp&&k.kind===design)
     const charged=!resident&&!kind&&q.made>=2
@@ -284,7 +286,7 @@ export class Diaspora {
       }
     }
     const record=(k:Kin)=>{
-      delete q.idle
+      if(!requested)delete q.idle
       q.made++
       if(u.side===0){
         this.note('trained',t.id,design)

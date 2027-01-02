@@ -31,7 +31,7 @@ const traditions={
   steam:'giant',relic:'spirit',warden:'stone',garden:'stone',thunder:'storm',
   glass:'mirror',bolt:'machine'
 } as const satisfies Record<Hybrid,Craft>
-const roles=Object.keys(traditions) as Hybrid[]
+export const roles=Object.keys(traditions) as Hybrid[]
 
 export function trainingOptions(t:FrontierTown,q:Workshop,observed?:readonly Hybrid[]){
   if(t.owner!==0||t.id!==q.town)return []

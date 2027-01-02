@@ -77,6 +77,9 @@ export class Controls {
       // Planning keeps keyboard access to the cards while the battlefield,
       // pointer attacks and the regular control heartbeat are suspended.
       if (bindings.planning()) {
+        // A submitted modal can temporarily lose focus when its button
+        // disables. Let the dialog handle Escape even on that frame.
+        if(document.querySelector('#kingdom-recruitment[open]'))return
         if (e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
         // Let the disclosure toggle without confirming the town's current order.
         if ((e.key === 'Enter' || e.code === 'Space') && e.target instanceof HTMLElement &&

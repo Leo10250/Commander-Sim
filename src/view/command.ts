@@ -207,6 +207,7 @@ export class Command {
     this.armyLink?.remove()
     this.armyLink=undefined
     this.fordHud=undefined
+    this.bannerPanel?.recruitmentClosed()
     this.bannerPanel=undefined
     this.aiming=this.armyOpen=false
     this.f = this.struck = undefined
@@ -696,6 +697,10 @@ export class Command {
         say('Click Ashwick to take and hold the village','点击灰木村，占领并驻守') : ''))
   }
 
+  recruit(){
+    this.launch()
+    if(this.open)this.bannerPanel?.recruit()
+  }
   launch(id=0) {
     const f=this.f
     if (!f || this.open || (f.basin?.journey?.founded===false && !f.basin.journey.opening && !f.count[0]) || !this.pause(true)) return
@@ -887,8 +892,10 @@ export class Command {
   private mobilize(order:BannerOrder){
     const pending=this.receipts.findLast(r=>!r.tactic)
     const adjust=order.action==='garrison'&&pending?.banners?.action==='garrison'
-    if(pending&&!adjust&&!(this.f?.partner&&newMuster(order,pending.banners)))
+    if(pending&&!adjust&&!(this.f?.partner&&newMuster(order,pending.banners))){
+      if(order.action==='recruitment')this.bannerPanel?.replied(false,say('Previous order pending. Try again.','上道军令尚未确认，请稍后重试。'))
       return this.reportOrder(say('Waiting for the previous order','上一道军令仍在等待确认'))
+    }
     this.aim(false)
     this.bannerPanel?.waiting(true)
     this.tell(say('Sending order…','正在下达军令…'))
@@ -923,6 +930,16 @@ export class Command {
     const receipt=this.receipts.shift(),f=this.f
     if(!receipt||!f)return
     if(receipt.banners)this.bannerPanel?.waiting(this.receipts.some(r=>r.banners))
+    if(receipt.banners?.action==='recruitment'){
+      const ok=!timedOut&&result==='banners'
+      const message=timedOut?say('No reply. Check your connection and goals.','未收到回执，请检查连接和目标。'):
+        !ok?say('Not saved. Check your posts and commander, then try again.','未保存，请检查城镇归属与统帅状态后重试。'):
+        receipt.banners.goals.length?say('Goals saved · Towns will replenish losses','已下令 · 各城将自动补员'):
+          say('Local recruitment restored','已恢复各城自主募兵')
+      this.bannerPanel?.replied(ok,message)
+      if(ok)this.chime(false)
+      return this.reportOrder(message)
+    }
     if(timedOut)return this.reportOrder(say('No reply · Check your army and connection','未收到回执 · 请查看军队状态和网络连接'))
     if(receipt.tactic){
       if(result==='tactic')this.chime(false)
@@ -931,8 +948,9 @@ export class Command {
       else this.force?.confirm(message)
       return
     }
-    if(receipt.banners){
-      const o=receipt.banners,v=f.basin?.journey?.banners
+    const o=receipt.banners
+    if(o){
+      const v=f.basin?.journey?.banners
       const report=(message:string)=>this.reportOrder(message)
       if(result!=='banners'&&f.partner&&(!f.heroes[0].hp||f.heroes[0].back))
         return report(say('Order rejected · Wait for recovery','军令未执行 · 请等统帅归队'))

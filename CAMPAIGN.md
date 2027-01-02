@@ -1,6 +1,6 @@
 # Commander Sim · Campaign roadmap
 
-**Playable locally · IV.5.6 — Who carries the banner?** Try a normal campaign solo, with a co-ruler or in separate kingdoms. The previous Campaign Integration Playtest — From Wanderer to King included 7.3 and 9.1–9.15 through [#10](https://github.com/Leo10250/Commander-Sim/pull/10). Its verified build is `171b4dc17734` at `86dcdc3`. [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Playable experiments](#playable-experiments) · [Planned experiments](#planned-experiments)
+**Playable locally · IV.5.6 follow-up — [Kingdom recruitment](#kingdom-recruitment)**. Try a normal campaign solo, with a co-ruler or in separate kingdoms. The previous Campaign Integration Playtest — From Wanderer to King included 7.3 and 9.1–9.15 through [#10](https://github.com/Leo10250/Commander-Sim/pull/10). Its verified build is `171b4dc17734` at `86dcdc3`. [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Playable experiments](#playable-experiments) · [Planned experiments](#planned-experiments)
 
 **Playtest question** — Can both rulers miss a war, then discover that its dead took the next town? On the latest shared map, the rival fell at 49:42. The players rarely met its army, even while exploring separately. Test ordinary solo and shared journeys before treating a two-front war or an enemy recovery as reliable. [World and battle investigation](docs/world-threat-investigation.zh-CN.md) · [Integration notes](docs/campaign-integration-playtest.zh-CN.md)
 
@@ -23,6 +23,17 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 
 ## Playable experiments
 
+### Kingdom recruitment
+
+**Local follow-up to IV.5.6.** Previous playable checkpoint `e6da924`. Leo wanted to choose units and headcounts once and see every town's contribution. Open **Tab → Army → Kingdom recruitment** or **B → Recruit → Kingdom recruitment** after gaining a town. The preview uses the [same planner](src/game/recruitmentPlan.ts) as the [town drill](src/game/townDrill.ts). Confirm to change future training. Removing all goals restores local recruitment.
+
+- A target of twelve with seven serving requests five more. Count each soldier once, including those deployed, marching or stationed. Track workshop designs separately even when they share the same underlying unit. Casualties reopen requests. Lowering a target keeps existing soldiers. Direct hires, starting volunteers and independent camp recruits can still take a force above a goal.
+- Town cultures, settled communities and the mountain forge determine local options. Seen specialists can be requested from workshops and train after coronation. The workshop's initial equipment, surviving guards, local stock and Sun Gate reservations still apply. A commission leaves the workshop's selected design, lesson history and hire cooldown intact.
+- Classes keep their population costs, safety checks, training time and roster limits. Capable towns take over when a supplier cannot train. The next feasible class gets priority over ordinary levies for the last places. No goods move or get spent on confirmation. The forecast changes as stock and control change.
+- Co-rulers edit their own lists, see each other's goals and take turns across towns. When only one order can be filled, that captain can receive the recruit. Separate kingdoms have independent goals, discoveries, towns, stock and limits in both peace and war. Existing saves start with local training.
+
+**Try it.** Ask for twelve Stormfangs while your partner requests medics. When raiders interrupt a workshop, can you see who takes over and what supplies would help? [Simulation and save checks](tests/recruitment-plan.test.ts) · [Browser checks](tests/recruitment-plan.spec.ts)
+
 ### IV.5.6 · Who carries the banner?
 
 **Local playtest.** Leo rarely encountered a named captain or saw a distant company take action. A [normal campaign](src/game/legion.ts) can now start a military career when two nearby ground troops fight under fire. The first company needs the bearer and five others, including a second proven fighter. Stationed soldiers keep their posts. A victory earned by the newest company opens the way for another group of six under its own leader. Chapter IV’s siege, supply and two-front operations still require real intelligence, troops and orders.
@@ -30,6 +41,8 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 **Try it.** After taking a town, open **P → Legion (L)**. Let the garrison fight a raid. After coronation, check **Tab → Army** for the acting watch leader and the choice to hold, protect or intervene. A temporary leader leaves at least half the watch and respects the garrison floor. Use **Call company** at a quiet post to bring that captain and available company members into the field. The two rulers can issue separate orders even at the same post. Look for a [returning enemy officer](src/game/enemyCompanies.ts) after losing sight of their patrol.
 
 **Field follow-up.** Leo saw Ironwolf Knights and Stormfang riders circling without taking part in combat. The display patrols are gone. Unclaimed regional settlements field specialists from their own workshops. Seeing a living specialist on guard, on the march or in battle unlocks training for that unit. Workshop clues name an explored post when one is available. Wolf cavalry share the wild wolf's appearance and motion, with armor and lightning to distinguish them. When every nearby action is harvesting, **F** collects all the displayed resources together.
+
+**Recruitment feedback at `e6da924`.** Leo could not tell how much control the workshop gave him. In a controlled shared-kingdom drill starting at zero local recruits, a forge town set to Stormfang trained them at positions 9 and 12. With one free training slot remaining and no Thunderstone, the twelfth soldier was a catapult. A raider camp with its initial company already issued trained Ironwolf Knights at positions 3, 6, 9 and 12. These examples isolate town training. A direct hire was a separate order and went to the issuing captain.
 
 **Question for play.** Did someone you remember from a defence lead a mission later? Where did you encounter a new troop type? Was it clear when to intervene and who would stay behind? [Controlled comparison and remaining questions](docs/campaign-recovery.zh-CN.md#iv56--谁来扛旗)
 
