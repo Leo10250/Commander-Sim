@@ -62,6 +62,8 @@ function fieldOrder(order: Extract<Control, {type:'field'}>['order'], game: Batt
       case 'reinforce':return validTown(o.town)&&typeof o.enabled==='boolean'
       case 'patrol': case 'recallRelief':return validTown(o.town)
       case 'tide':return (validTown(o.town)||o.town===-1&&!o.regroup)&&(o.regroup===undefined||typeof o.regroup==='boolean')
+      case 'callCompany':return (o.town===-1||validTown(o.town))&&Number.isSafeInteger(o.serial)&&o.serial>0&&
+        Number.isInteger(o.count)&&o.count>0&&o.count<=GROWTH_SLOTS
       case 'stance':return validTown(o.town)&&['hold','protect','initiative'].includes(o.order)
       case 'raid':return Number.isSafeInteger(o.wagon)&&o.wagon>=0&&typeof o.standing==='boolean'&&
         (o.bend===undefined||o.bend==='crossing'||o.bend==='downstream')

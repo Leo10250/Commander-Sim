@@ -9,7 +9,7 @@ import type { Frame, Vec } from '../game/model'
 import { say } from '../i18n'
 import { companyFigure } from './basinArt'
 import { localSeat, partnerSeat } from './playerColors'
-import { postName, supplyNote, unitSummary } from './reinforcementText'
+import { callBlocked, postName, supplyNote, unitSummary } from './reinforcementText'
 import { icon } from './icons'
 import { candidates, captainFigure, captainStatus, captainTask, hallName } from './stewardText'
 import { duration } from './memoryText'
@@ -121,7 +121,7 @@ export function reliefAction(r:Response){
 
 function localResponse(f:Frame,p:BannerPost){
   return f.basin!.journey!.conquest?.rival?.initiative?.active.find(r=>
-    r.side===0&&r.home===p.town&&r.slot===p.captainSlot)
+    r.side===0&&r.home===p.town&&r.slot===(p.watchOfficer?.slot??p.captainSlot))
 }
 
 function captainOrders(f:Frame,v:BannersView){
@@ -129,12 +129,13 @@ function captainOrders(f:Frame,v:BannersView){
   if(!state)return ''
   const deployed:string[]=[],ready:string[]=[]
   for(const p of v.posts){
-    if(!p.captain||p.town<0||p.captainSlot!==undefined&&j.partnerCompany?.includes(p.captainSlot))continue
+    const officer=p.watchOfficer?.name??p.captain
+    if(!officer||p.town<0||p.captainSlot!==undefined&&j.partnerCompany?.includes(p.captainSlot))continue
     const r=localResponse(f,p)
     const name=postName(f,p.town),current=state.orders[p.town]??'protect'
     const away=!!r&&r.phase!=='return'
     const home=p.stationed-(p.returning?.count??0)
-    const title=say('Captain ','队长 ')+p.captain+' · '+name
+    const title=(p.watchOfficer?say('Watch leader ','守备领队 '):say('Captain ','队长 '))+officer+' · '+name
     const option=(order:StandingOrder)=>{
       const hint=stanceHint(order,away),label=stanceLabel(order)
       return `<button class="ui-button" type="button" data-banner="stance/${p.town}/${order}" aria-pressed="${current===order}"
@@ -154,7 +155,7 @@ function captainOrders(f:Frame,v:BannersView){
         <div class="raid-actions">${select}${recall}</div>`
     }else{
       const site=j.stewards?.find(s=>s.town===p.town&&!s.persisted)
-      const last=state.history.findLast(h=>h.side===0&&h.home===p.town&&h.name===p.captain)
+      const last=state.history.findLast(h=>h.side===0&&h.home===p.town&&h.name===officer)
       if(v.all)status=`<div class="relief-declined">${say('On hold while everyone is called up','全军出征期间暂停')}</div>`
       else if(site&&(site.state==='away'||site.state==='wounded'||site.state==='travel'))
         status=`<div class="relief-declined">${captainStatus(site)}</div>`
@@ -170,7 +171,7 @@ function captainOrders(f:Frame,v:BannersView){
       <div class="relief-orders" role="group" aria-label="${title}">
         ${option('hold')}${option('protect')}${option('initiative')}
       </div>
-      <div class="relief-hint">${stanceHint(current,away)}</div>
+      <div class="relief-hint">${p.watchOfficer&&!away&&current!=='hold'?say('The leader takes at most half and leaves the minimum guard. ','领队至多带走半数驻军，并保留最低驻军。') : ''}${stanceHint(current,away)}</div>
     </article>`)
   }
   return deployed.join('')+ready.join('')
@@ -337,6 +338,13 @@ function company(f:Frame,v:BannersView,p:BannerPost,picking:boolean){
       <button class="ui-button" type="button" data-banner="${action}/${p.town}" ${v.mode||sent||free?'':'disabled'} aria-label="${label} · ${name}">${label}</button>
     </div>
     <div class="banner-distribution">${units.join(' · ')}</div>
+    ${p.calls?.map(c=>{
+      const n=c.slots.length,left=p.stationed-n
+      const hint=callBlocked(c.blocked)??say(n+' to '+(v.rally?'flag':'you')+' · '+left+' stay on watch',
+        n+' 人'+(v.rally?'前往集结旗':'随行')+' · '+left+' 人留守')
+      return '<div class="raid-actions"><button class="ui-button" type="button" data-banner="callCompany/'+p.town+'/'+c.serial+'/'+n+'" '+
+        (c.blocked?'disabled':'')+'>'+say('Call company','召集战团')+' · '+c.name+'</button></div><div class="banner-distribution">'+hint+'</div>'
+    }).join('')??''}
     ${p.town>=0?garrison(p,name,v,otherCaptain):''}
     ${toggle?`<button class="ui-button" type="button" data-banner="reinforce/${p.town}/${auto?'off':'on'}" aria-pressed="${auto}" aria-label="${name} · ${say('Send reinforcements','持续增援')}">
       <span><b>${say('Send reinforcements','持续增援')}</b><small>${reason}</small></span>
@@ -382,7 +390,7 @@ export class BannerPanel {
       if(!button||button.disabled)return
       e.stopPropagation()
       button.blur()
-      const [action,town,slot]=button.dataset.banner!.split('/')
+      const [action,town,slot,count]=button.dataset.banner!.split('/')
       switch(action){
         case 'orders':return this.close()
         case 'army':return this.show()
@@ -394,6 +402,7 @@ export class BannerPanel {
         case 'stance':
           if(slot==='hold'||slot==='protect'||slot==='initiative')this.send({action,town:Number(town),order:slot})
           return
+        case 'callCompany':return this.send({action,town:Number(town),serial:Number(slot),count:Number(count)})
         case 'recallRelief':return this.send({action,town:Number(town)})
         case 'reliefSquad':
           this.close()
@@ -497,7 +506,7 @@ export class BannerPanel {
       v.posts.map(p=>company(f,v,p,p.town===this.picking)).join(''):
       v.summons?'':'<p>'+say('Earn a town’s trust to raise soldiers there.','赢得城镇的信任，在当地招募部队。')+'</p>'
     const j=f.basin!.journey!
-    const captains=!!j.stewards&&v.posts.some(p=>p.captainSlot!==undefined&&!j.partnerCompany?.includes(p.captainSlot))
+    const captains=!!j.stewards&&v.posts.some(p=>p.watchOfficer||p.captainSlot!==undefined&&!j.partnerCompany?.includes(p.captainSlot))
     if(v.mode){
       const standing=standingOrders(v,captains)
       if(standing!==this.standing){

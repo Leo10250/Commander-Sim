@@ -11,7 +11,7 @@ type Life={slot:number;serial:number}
 type Officer=Life&{name:string}
 type Engagement={town:number;won:boolean;at:number;name:string}
 type Feud={victim:string;life:number;town:number;at:number;color:number}
-type Event='sighted'|'slain'|'inherited'|'returned'|'won'|'lost'
+type Event='sighted'|'slain'|'inherited'|'returned'|'recognized'|'won'|'lost'
 export type EnemyReport={
   kind:'enemyCompany';event:Event;color:number;town:number;name?:string;previous?:string;victim?:string
 }
@@ -86,7 +86,7 @@ export function witnessKill(b:Basin,victim:Infantry,from:Vec){
   if(!v||source.side!==1||b.units(1)[source.slot]!==source||!b.survey[0].live(source))return
   const c=j.enemyCompanies?.find(c=>onRoll(c,source))
   if(!c)return
-  const m=j.legion.view?.memorials?.findLast(m=>m.last===b.game.tick&&m.fallen.some(f=>f.captain&&same(f,victim)))
+  const m=j.legionFor(victim).view?.memorials?.findLast(m=>m.last===b.game.tick&&m.fallen.some(f=>f.captain&&same(f,victim)))
   const dead=m?.fallen.find(f=>same(f,victim))
   if(!m||!dead)return
   const f=dossier(v,c)
@@ -196,7 +196,8 @@ function observe(b:Basin,v:RivalView,c:EnemyCompany){
   file.visible=seen.map(m=>({...id(m),captain:same(c.captain,m)}))
   if(survey.known(b.frontier!.towns[c.home]))file.home=c.home
   if(c.lieutenant&&seen.some(m=>same(c.lieutenant,m)))file.lieutenant={...c.lieutenant}
-  if(c.captain&&seen.some(m=>same(c.captain,m))&&!same(file.captain,c.captain)){
+  const known=c.captain&&same(file.captain,c.captain)
+  if(c.captain&&seen.some(m=>same(c.captain,m))&&!known){
     file.previous=file.captain?.name
     file.captain={...c.captain}
     if(same(file.lieutenant,c.captain))delete file.lieutenant
@@ -205,6 +206,12 @@ function observe(b:Basin,v:RivalView,c:EnemyCompany){
   // A return requires losing contact first. Watching a continuous
   // handoff must not count as a second encounter.
   const counter=v.siege?.occupation?.counter
+  // Players can recognize a returning officer without first losing a
+  // captain. Only a witnessed killing creates an actual feud.
+  if(!v.trial&&known&&!file.feud&&file.visible.some(m=>m.captain)&&now-(c.lastContact??now)>30*60&&
+    !file.history.some(e=>e.event==='recognized'&&e.name===file!.captain?.name)){
+    report(b,file,'recognized',file.home??-1)
+  }
   if(file.feud&&!file.returned&&now-(c.lastContact??now)>6*60&&file.visible.some(m=>m.captain)&&
     counter?.phase!=='muster'){
     file.returned=now
@@ -226,14 +233,19 @@ function assignments(b:Basin,v:RivalView){
   }
   if(v.trial)return
   const invasion=b.journey!.conquest!.invasion
-  if(invasion?.stage==='muster'){
-    const ranks=roster.filter(u=>u.group===3&&ready(u))
-    const rally=b.teams[1].squads[2]??ranks[0]
+  // The first frontier patrol usually leaves well before the paid royal
+  // muster. Let its actual survivors carry the same colours into that war.
+  const patrol=b.teams[1].squads[0]
+  const royal=invasion?.stage==='muster'
+  if(royal||(invasion?.stage!=='march'&&invasion?.stage!=='battle'&&patrol&&!patrol.scout&&patrol.mission!=='return'&&patrol.captain===undefined&&
+    patrol.ironConvoy===undefined&&patrol.convoy===undefined)){
+    const ranks=roster.filter(u=>u.group===(royal?3:1)&&ready(u))
+    const rally=(royal?b.teams[1].squads[2]:patrol)??ranks[0]
     const home=rally&&b.frontier!.towns.filter(t=>t.owner===1&&!t.orcs&&!b.journey!.unliving.occupied(t))
       .sort((p,q)=>dist2(p,rally)-dist2(q,rally))[0]
     if(home){
       const c=muster(b,v,1,home.id,ranks)
-      if(c)c.assignment={town:invasion.town,id:invasion.since}
+      if(c&&royal)c.assignment={town:invasion.town,id:invasion.since}
     }
   }
   for(const cart of v.convoys??[])if((cart.state==='moving'||cart.state==='contested')&&cart.group){
@@ -260,7 +272,7 @@ export function advanceEnemyCompanies(b:Basin,v:RivalView){
     })
     succession(b,v,c)
     nominate(b,c)
-    if(c.feud&&!j.legion.view?.memorials?.some(m=>m.fallen.some(f=>f.serial===c.feud!.life))){
+    if(c.feud&&![j.legion.view,j.sharedLegion()].some(l=>l?.memorials?.some(m=>m.fallen.some(f=>f.serial===c.feud!.life)))){
       delete c.feud
       if(file){delete file.feud;delete file.returned;delete file.recognized;file.veterans=0}
     }

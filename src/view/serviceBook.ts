@@ -15,6 +15,8 @@ export const serviceId = ([slot,serial]:ServiceRow) => slot+'/'+serial
 export function serviceName(f:Frame,row:ServiceRow) {
   const [slot,serial]=row,b=f.basin!,j=b.journey!
   return b.frontier!.comrades?.[slot] ?? (j.standard?.captain===slot?j.standard.name:undefined) ??
+    j.standard?.companies?.flatMap(c=>c.members).find(m=>m.slot===slot&&m.serial===serial)?.name ??
+    j.banners?.posts.find(p=>p.watchOfficer?.slot===slot&&p.watchOfficer.serial===serial)?.watchOfficer?.name ??
     j.diaspora?.members.find(k=>k.soldier===slot&&k.serial===serial&&!k.side)?.officer ??
     j.relic?.officers.find(u=>u.serial===serial)?.name ??
     (j.relic && pieces(j.relic).find(r=>r.holder==='captain'&&r.serial===serial)?.name) ?? '№'+serial
@@ -30,7 +32,7 @@ export function watchedSoldier(f:Frame,id:string) {
 }
 
 export function serviceProfile(f:Frame,row:ServiceRow) {
-  const [slot,serial,merit,leaders,rescues,stands,wins,escorts]=row
+  const [slot,serial,merit,leaders,rescues,stands,wins,escorts,tested]=row
   const b=f.basin!,j=b.journey!,v=b.frontier!,u=f.armies[0][slot]
   const companion=v.fellowship?.find(c=>c.index===slot)
   const flag=j.standard?.captain===slot?j.standard:undefined
@@ -44,6 +46,7 @@ export function serviceProfile(f:Frame,row:ServiceRow) {
   const post=j.banners?.posts.find(p=>p.captainSlot===slot)
   const group=u.group?b.teams[0].squads[u.group-1]:undefined
   const achievements=[
+    tested&&say('Fought under fire · Counts toward a company','受击迎战 · 已具备组团资历'),
     wins&&say('Victories '+wins,'共同获胜 '+wins+' 次'),
     leaders&&say('Commanders defeated '+leaders,'击败统帅 '+leaders+' 次'),
     rescues&&say('Rescues '+rescues,'救援 '+rescues+' 次'),

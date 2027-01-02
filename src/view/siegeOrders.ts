@@ -5,7 +5,7 @@ import type { Frame } from '../game/model'
 import { say, t } from '../i18n'
 import { miniFigure } from './basinArt'
 import { localSeat } from './playerColors'
-import { postName } from './reinforcementText'
+import { postName, postedLeader } from './reinforcementText'
 import './siegeOrders.css'
 import { companyName } from './companyIdentity'
 import { defenseOrders } from './occupationText'
@@ -56,13 +56,13 @@ function secondInCommand(lieutenant:NonNullable<SiegeFront['lieutenant']>,captai
     <span><b>${title}</b><small>${duty}</small></span></div>`
 }
 
-function blocked(s:SiegeFront){
+function blocked(f:Frame,s:SiegeFront){
   switch(s.reason){
     case 'wounded':return say(s.name+' must recover first.',s.name+' 需要先养伤。')
-    case 'busy':return say(s.name+' is already on duty.',s.name+' 另有任务。')
+    case 'busy':return postedLeader(f,f.basin!.journey!.standard?.captain,s.name)??say(s.name+' is already on duty.',s.name+' 另有任务。')
     case 'squad':return say('Recall a squad to free a slot.','先召回一支小队，腾出编制。')
-    case 'few':return say('Gather at least 12 nearby, including '+s.name+'. Guards and companions stay behind.',
-      '在附近集结至少 12 人，包括'+s.name+'。守军和同伴不参与。')
+    case 'few':return say(s.available+'/12 · Bring '+(12-s.available)+' more free troops near '+s.name+'. Call reserves in Army or recruit at a town.',
+      s.available+'/12 · '+s.name+' 身边还缺 '+(12-s.available)+' 人。在军队页调来援军或去城镇募兵。')
   }
 }
 
@@ -135,7 +135,7 @@ export function siegeOrders(f:Frame,surface:Surface,preferred?:number){
   const towns=!a&&!s.trial&&s.towns.length>1?`<div class="siege-towns ui-group" role="group" aria-label="${say('Siege target','围攻目标')}">
     ${s.towns.map(id=>`<button class="ui-button" type="button" ${army?'data-banner="siegeTarget"':''} data-siege-town="${id}" aria-pressed="${id===town}">${postName(f,id)}</button>`).join('')}
   </div>`:''
-  const unavailable=!a&&(b.journey!.standard?.fallen?say('Recover the banner so another soldier can lead.','拾回军旗，让幸存的士兵接任。'):blocked(s))
+  const unavailable=!a&&(b.journey!.standard?.fallen?say('Recover the banner so another soldier can lead.','拾回军旗，让幸存的士兵接任。'):blocked(f,s))
   const relief=a?.returning!==undefined?say('Enemy reinforcements are returning.','敌方援军正在回防。'):''
   const hint=unavailable||(
     down?say('Wait for a survivor to raise the banner or recall the troops.','等待幸存者举起军旗，或召回部队。'):

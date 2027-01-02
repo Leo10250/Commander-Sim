@@ -28,7 +28,7 @@ export const phases = new Set([
   'coins','unknown','embargo','rally','battle','retaken','broken','withdraw','post','follow','draft','scouted',
   'regroup','launch','redirect','spotted','repelled','flag','end','victory','partial','defeat','cancelled',
   'raised','remembered','secured','withdrew','cut','repaired','formed','contact','danger','overridden',
-  'wounded','missing','succession','breach','capture','returning','taken','closed','succeeded','missed',
+  'wounded','missing','succession','recognized','breach','capture','returning','taken','closed','succeeded','missed',
   'avoided','claimed','defend','cleared','delivery','trade','converted','mercy',
 ])
 export const magic = [...Object.keys(weapons), ...Object.keys(armors), ...familiars]

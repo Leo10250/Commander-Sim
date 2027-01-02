@@ -1,6 +1,6 @@
 # Commander Sim · Campaign roadmap
 
-**Playable locally · IV.5.5 — Who inherits the battlefield?** Try a normal campaign solo, with a co-ruler or in separate kingdoms. The previous Campaign Integration Playtest — From Wanderer to King included 7.3 and 9.1–9.15 through [#10](https://github.com/Leo10250/Commander-Sim/pull/10). Its verified build is `171b4dc17734` at `86dcdc3`. [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Playable experiments](#playable-experiments) · [Planned experiments](#planned-experiments)
+**Playable locally · IV.5.6 — Who carries the banner?** Try a normal campaign solo, with a co-ruler or in separate kingdoms. The previous Campaign Integration Playtest — From Wanderer to King included 7.3 and 9.1–9.15 through [#10](https://github.com/Leo10250/Commander-Sim/pull/10). Its verified build is `171b4dc17734` at `86dcdc3`. [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Playable experiments](#playable-experiments) · [Planned experiments](#planned-experiments)
 
 **Playtest question** — Can both rulers miss a war, then discover that its dead took the next town? On the latest shared map, the rival fell at 49:42. The players rarely met its army, even while exploring separately. Test ordinary solo and shared journeys before treating a two-front war or an enemy recovery as reliable. [World and battle investigation](docs/world-threat-investigation.zh-CN.md) · [Integration notes](docs/campaign-integration-playtest.zh-CN.md)
 
@@ -23,7 +23,17 @@ The long-term aim is a **4–6 hour campaign across multiple sessions**, with th
 
 ## Playable experiments
 
+### IV.5.6 · Who carries the banner?
+
+**Local playtest.** Leo rarely encountered a named captain or saw a distant company take action. A [normal campaign](src/game/legion.ts) can now start a military career when two nearby ground troops fight under fire. The first company needs the bearer and five others, including a second proven fighter. Stationed soldiers keep their posts. A victory earned by the newest company opens the way for another group of six under its own leader. Chapter IV’s siege, supply and two-front operations still require real intelligence, troops and orders.
+
+**Try it.** After taking a town, open **P → Legion (L)**. Let the garrison fight a raid. After coronation, check **Tab → Army** for the acting watch leader and the choice to hold, protect or intervene. A temporary leader leaves at least half the watch and respects the garrison floor. Use **Call company** at a quiet post to bring that captain and available company members into the field. The two rulers can issue separate orders even at the same post. Look for a [returning enemy officer](src/game/enemyCompanies.ts) after losing sight of their patrol.
+
+**Question for play.** Did someone you remember from a defence lead a mission later? Was it clear when to intervene, who stayed behind and what became of a fallen captain? [Controlled comparison and remaining questions](docs/campaign-recovery.zh-CN.md#iv56--谁来扛旗)
+
 ### IV.5.5 · Who inherits the battlefield?
+
+**Previous playable checkpoint** `a3c018a`.
 
 **Local playtest.** In an ordinary campaign, the [Hollow King’s court](src/game/unliving.ts) sends a summoner with three dedicated guards. Intercept the hearse on the road or follow it to the bell. [Occupied bells](src/game/parish.ts) keep a garrison, send reinforcements and can dispatch a separate column. The rival can retake a cleared square. Orc bands can take bell towns, while independent watches defend their gates and send patrols to clear nearby roads. Neutral patrols leave liberated towns independent. Player diplomacy, the Eternal Crown decision and player army limits are unchanged.
 
@@ -61,7 +71,7 @@ Previous playable checkpoint `a95dbd1`.
 
 **Local diagnostics, unchanged balance.** Follow an ordinary journey through the first two towns, coronation, rival campaigns and the mountain crossing. Compare solo, co-rulers travelling apart, co-rulers fighting together and separate kingdoms. The host records recruitment, mobilization checks, column stages, individual rosters in a shared kingdom and changes of scene. A guest exports their own view. History follows local saves from the first recorded tick. Run `node scripts/review-journal.mjs game.json` to summarize a download.
 
-**Next experiments under consideration.** Follow the same road before and after an unattended war in the [campaign playtest](#planned-experiments). Town defenses, captain progression and the aftermath of victory remain open. Keep farming, strong rewards and independent play. Compare one change at a time against the preserved baseline. Mobile work is deferred. Chapter V remains a design direction while we test whether ordinary journeys produce decisions worth remembering.
+**Next experiments under consideration.** Follow the same company from a normal defence into a raid or siege. Check whether the second company can reach a two-front operation before the rival falls. The aftermath of victory remains open. Keep farming, strong rewards and independent play. Compare one change at a time against the preserved baseline. Mobile work is deferred. Chapter V remains a design direction while we test whether ordinary journeys produce decisions worth remembering.
 
 The original **Unknown World** builds established the foundations. Build 1 clarified the first town and early rewards. Build 2 connected teachers, workshops and recruitment. Build 3 gave the council a civilization choice at coronation. Build 4 brought enemy expansion, world threats and conquest into focus.
 

@@ -20,11 +20,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**IV.5.5 · Who inherits the battlefield?** is playable locally in solo, shared and separate kingdoms. Leo wanted distant wars to change the world and found the live view jumped between soldiers. The inset now holds one fight and pans as the front moves. Try `?world=fronts` to watch the raid. Summoners now travel with guards. A hearse can bring ten casualties back from a battle. A captured bell can send the survivors of one war into the next. Orcs, the rival and independent city watches fight over the same ground while you are away.
+**IV.5.6 · Who carries the banner?** Leo rarely met a named captain in a normal campaign. Start a local solo, shared or separate kingdom and leave fresh soldiers at a threatened town. Ground troops who fight under fire can earn the standard there. After coronation they can form a company, defend a neighbour and leave a record at home. Look for the same enemy captain on a later patrol.
 
-Try `?world=longNight` on the local server. Hold Ashwick or break through to the summoner. A second siege can continue beyond the frontier even after you win at home. In a regular campaign, scout the same road twice and watch for violet flags. Try breaking a loaded hearse before it reaches a bell.
+Open **P → Legion (L)** after your first town to see what your soldiers still need. In **Tab → Army**, let the watch protect nearby towns, order it to hold or call a company from its post. The preview shows who will stay behind.
 
-**Question for play.** Did a war you missed change where you could travel? Could a timely interception or a well-defended town keep one defeat from feeding the next? [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
+**Question for play.** Did you recognize someone from the first defence when you had to decide whether to send help, recover a banner or risk a siege? [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
 
 **Chapter V direction** — The finale combines a war among kingdoms, hard choices about what to save and extraordinary powers earned through the campaign. Players who build and sustain towns can wield supernatural powers of their own. In separate kingdoms, both rulers can pursue different and even incompatible endings. [The Last War](CAMPAIGN.md#chapter-v--the-last-war)
 

@@ -7,7 +7,7 @@ import { dist2, type Vec } from './model'
 // three values identify one life and its current merit, even before a deed.
 export type ServiceRow = [
   slot:number, serial:number, merit:number, leaders?:number, rescues?:number,
-  stands?:number, victories?:number, escorts?:number
+  stands?:number, victories?:number, escorts?:number, tested?:true
 ]
 
 const soldier = (u:Infantry) => !TYPES[u.kind].major && !TYPES[u.kind].air && !machine(u.kind) && u.kind !== 'graveKnight'
@@ -19,6 +19,10 @@ export function serviceRoll(b:Basin) {
     if (g.partner && (u.captain??0)!==g.seatId) continue
     if (!u.serial || !soldier(u) || (!u.hp && !companions?.[u.slot] && h.slot!==u.slot)) continue
     const {slot,serial,merit,leaders,rescues,stands,victories=0,escorts=0}=u
+    if(b.journey?.legion.tested(u)){
+      rows.push([slot,serial,merit,leaders,rescues,stands,victories,escorts,true])
+      continue
+    }
     rows.push(leaders||rescues||stands||victories||escorts ?
       [slot,serial,merit,leaders,rescues,stands,victories,escorts] : [slot,serial,merit])
   }

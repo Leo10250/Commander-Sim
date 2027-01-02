@@ -7,6 +7,7 @@ import { say } from '../i18n'
 import { companyFigure } from './basinArt'
 import { cargo, convoyResult, otherHolder, raidForecast } from './convoyIntel'
 import { localSeat } from './playerColors'
+import { postedLeader } from './reinforcementText'
 import { townName } from './frontierText'
 import { icon } from './icons'
 
@@ -30,7 +31,7 @@ export function raidOffer(r:RivalView,c:IronConvoy,surface:Surface,f?:Frame){
   const a=r.raider
   if(!a||r.raid)return ''
   const title=say('Captain '+a.name,'队长 '+a.name)
-  const reason=a.reason==='busy'?say('Already on duty. Free the captain first.','另有任务，请先让队长归队。'):
+  const reason=a.reason==='busy'?(f&&postedLeader(f,a.slot,a.name))??say('Already on duty. Free the captain first.','另有任务，请先让队长归队。'):
     a.reason==='wounded'?say('Wounded under fire. Drive the enemy back or heal the captain.','负伤遇袭，先击退敌军或治疗队长。'):
     a.reason==='few'?say('Needs 5 free soldiers nearby. Guards stay home.','需有 5 名空闲士兵在附近，守军留守。'):
     a.reason==='squad'?say('Recall a squad to free a slot.','需先召回一支小队。'):''

@@ -4,7 +4,8 @@ import { orderSiege } from './captainSiege'
 import { orderOffensive, recallOffensive } from './offensive'
 import { orderTide, regroupAtFlag } from './tide'
 import { orderInitiative, recallRelief } from './initiative'
-import { RELIEF_RESERVE } from './initiativeTypes'
+import { RELIEF_RESERVE, watchKey } from './initiativeTypes'
+import { freeForRoad } from './roadVigil'
 import type { Basin } from './basin'
 import type { BannerOrder, BannerPost, BannersView } from './bannerRules'
 import type { Companion } from './fellowship'
@@ -226,7 +227,7 @@ export class KingdomBanners implements BannersView {
       if(p.town>=0){
         if(alarms)this.prepare(p,alarms.has(p.town))
         else p.resting=this.resting?.[p.town]??true
-      }
+      }else if(alarms)p.calls=this.companyCalls(p,alarms.has(p.town))
       view.available+=p.stationed-p.guards
     }
     view.active ||= view.marching+view.joined>0
@@ -556,10 +557,49 @@ export class KingdomBanners implements BannersView {
   // can complete a column earlier. Danger resets the assembly clock.
   private readyAtHome(p:BannerPost){
     const a=this.b.journey?.conquest?.rival?.initiative
-    return a&&p.captainSlot!==undefined&&this.mine(this.b.units(0)[p.captainSlot])&&a.orders[p.town]!=='hold'&&
+    return a&&p.captainSlot!==undefined&&this.mine(this.b.units(0)[p.captainSlot])&&a.orders[watchKey(this.b,p.town)]!=='hold'&&
       !a.active.some(r=>!r.side&&r.home===p.town)?RELIEF_RESERVE:0
   }
+  private watchOfficer(p:BannerPost){
+    const b=this.b,j=b.journey!,v=j.conquest?.rival
+    if(p.town<0||p.captainSlot!==undefined||!j.memory||!v?.initiative||v.trial)return
+    const active=v.initiative.active.find(r=>!r.side&&r.home===p.town&&(r.commander??0)===b.game.seatId)
+    if(active)return {slot:active.slot,serial:active.serial,name:active.name}
+    const t=b.frontier!.towns[p.town],roster=b.units(0)
+    return j.legion.watchOfficer(p.slots.map(i=>roster[i]).filter(u=>freeForRoad(b,u)&&
+      this.stationed(u)&&!this.tactics.directive(u)&&!b.frontier!.view.comrades?.[u.slot]&&dist2(u,t)<480**2))
+  }
+  // A deliberate call can release a company without changing any standing
+  // order. The last sentries stay even when their own captain is leaving.
+  private companyCalls(p:BannerPost,alarm:boolean){
+    const b=this.b,j=b.journey!,companies=j.legion.view?.companies
+    if(!companies?.length||j.conquest?.rival?.trial)return
+    const roster=b.units(0),spare=p.stationed-(p.returning?.count??0)-p.guards
+    const calls:NonNullable<BannerPost['calls']>=[]
+    for(const c of companies){
+      const head=c.captain
+      if(!head||!p.slots.includes(head.slot))continue
+      const captain=roster[head.slot]
+      if(head.serial!==captain.serial||!this.mine(captain)||!this.stationed(captain))continue
+      const ready=(u:Infantry)=>freeForRoad(b,u)&&this.stationed(u)&&!this.tactics.directive(u)&&
+        !u.swing&&u.stun<=0&&u.slot!==p.captainSlot&&!b.frontier!.view.comrades?.[u.slot]
+      const blocked=this.threatened(p.town,alarm)?'danger':supplyBlocked(this,p.town)?'road':
+        spare<1?'watch':!ready(captain)||j.pass?.staging&&p.town===1?'busy':undefined
+      const slots:number[]=[]
+      if(!blocked){
+        slots.push(head.slot)
+        for(const m of c.members){
+          if(slots.length>=spare)break
+          if(m.slot!==head.slot&&p.slots.includes(m.slot)&&roster[m.slot].serial===m.serial&&ready(roster[m.slot]))slots.push(m.slot)
+        }
+      }
+      calls.push({name:head.name,serial:head.serial,slots,blocked})
+    }
+    return calls.length?calls:undefined
+  }
   private prepare(p:BannerPost,alarm:boolean){
+    p.calls=this.companyCalls(p,alarm)
+    p.watchOfficer=this.watchOfficer(p)
     p.reliefReserve=Math.min(p.stationed-p.guards,this.readyAtHome(p))
     const id=p.town,free=p.stationed-p.guards-p.reliefReserve
     p.resting=this.resting?.[id]??(this.b.game.partner?true:undefined)
@@ -707,6 +747,15 @@ export class KingdomBanners implements BannersView {
     this.refresh()
     if(!this.commandPosts.length&&!this.b.journey!.unliving.hasMobile)return false
     const {action}=order
+    if(action==='callCompany'){
+      const post=this.commandPosts.find(p=>p.town===order.town)
+      const call=post?.calls?.find(c=>c.serial===order.serial)
+      if(!post||!call||call.blocked||!call.slots.length||call.slots.length!==order.count)return false
+      this.mobilize(call.slots.map(slot=>this.b.units(0)[slot]))
+      sendCompany(this.b,this,post.town,call.slots)
+      this.refresh()
+      return true
+    }
     if(action==='offensive')return orderOffensive(this.b,order)
     if(action==='tide')return order.regroup?regroupAtFlag(this.b,order.town):orderTide(this.b,order.town)
     if(action==='stance'||action==='recallRelief')return orderInitiative(this.b,order)

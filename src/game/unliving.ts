@@ -211,11 +211,12 @@ export class Unliving {
     const v=b.journey!.legion.view, captain=!u.side && v?.captain===u.slot?v:undefined
     const k=b.journey!.guilds?.member(u)
     const officer=k?.officer?b.journey!.guilds.memory(k):undefined
-    const name=entrusted??captain?.name??officer?.name
+    const company=!u.side?v?.companies?.find(c=>c.captain?.serial===u.serial&&c.captain.slot===u.slot):undefined
+    const name=entrusted??captain?.name??company?.captain?.name??officer?.name
     // Ordinary undead crumble. Named veterans still leave their one memory.
     if((this.converted(u)||u.kind==='graveKnight')&&!name)return
-    const g=this.remember(u,u.kind,{name,captain:u.captain,drill:captain?.drills[0]??officer?.drill??(entrusted?'sky':undefined),
-      town:k?.town,color:captain?.color,
+    const g=this.remember(u,u.kind,{name,captain:u.captain,drill:captain?.drills[0]??company?.drill??officer?.drill??(entrusted?'sky':undefined),
+      town:k?.town??company?.home,color:captain?.color??company?.color,
       serial:u.serial,side:u.side,gear:b.teams[u.side].gear??0})
     if(q?.bell!==undefined)this.raise(g,g,false,q.bell)
   }

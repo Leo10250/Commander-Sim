@@ -42,6 +42,8 @@ export type BannerPost = {
   center:Vec
   captain?:string
   captainSlot?:number
+  watchOfficer?:{slot:number;serial:number;name:string}
+  calls?:{name:string;serial:number;slots:number[];blocked?:'danger'|'road'|'watch'|'busy'}[]
   reliefReserve?:number
   drill:number // fraction to next local batch
   nextBatch:number
@@ -75,6 +77,7 @@ export type BannerOrder =
   | {action:'tide';town:number;regroup?:boolean}
   | import('./offensive').OffensiveOrder
   | {action:'stance';town:number;order:import('./initiativeTypes').StandingOrder}
+  | {action:'callCompany';town:number;serial:number;count:number}
   | {action:'recallRelief';town:number}
   | {action:'raid';wagon:number;standing:boolean;bend?:RaidBend}
   | import('./captainSiege').SiegeOrder

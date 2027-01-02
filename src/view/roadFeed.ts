@@ -61,7 +61,7 @@ function siegeEcho(e:RoadRecord,s:Extract<RoadRecord,{kind:'captainSiege'}>){
 // their dispatch with the actual outcome instead of announcing it twice.
 function sameResult(e:RoadRecord,r:InitiativeReport){
   if(r.side||!('town' in e)||r.town!==e.town||Math.abs(e.at-r.at)>180)return false
-  const left=r.event==='wounded'||r.event==='withdraw'
+  const left=r.event==='fallen'||r.event==='wounded'||r.event==='withdraw'
   if(r.crisis==='road')return e.kind==='reinforce'&&e.state==='clear'&&(left||r.event==='held')
   return e.kind==='front'&&e.state==='held'&&(left||r.event==='held')||
     e.kind==='territory'&&e.flag!=='ours'&&(left||r.event==='lost')
@@ -124,7 +124,7 @@ export class RoadFeed {
   }
   get dispatch(){return this.side[0]}
   consequence(r:InitiativeReport):'held'|'lost'|undefined{
-    if(r.side||r.event!=='wounded'&&r.event!=='withdraw')return
+    if(r.side||r.event!=='fallen'&&r.event!=='wounded'&&r.event!=='withdraw')return
     for(let i=this.entries.length-1;i>=0;i--){
       const e=this.entries[i]
       if(e.at<r.at-180)break
@@ -290,13 +290,13 @@ export class RoadFeed {
           event.kind==='supplyCrew'&&(event.phase==='delivered'||event.phase==='loaded'&&event.paid>0)||
           event.kind==='farm'&&['pick','raise','feed','eggs','sell','meal'].includes(event.task))continue
       if(event.kind==='enemyCompany'){
-        // The dossier keeps every observation. Interrupt play only for
-        // a personal loss or the return of a recognized standard.
+        // Introduce the officer once. A personal loss still takes priority.
         if(event.event==='slain'||event.event==='returned'){
           this.pending=this.pending.filter(e=>e.kind!=='enemyCompany'||e.color!==event.color)
           this.pending.unshift(event)
           this.remaining=0
-        }
+        }else if(event.event==='sighted'||event.event==='inherited'||event.event==='recognized')
+          this.pending.push(event)
         continue
       }
       if(event.kind==='occupation'){

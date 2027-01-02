@@ -137,6 +137,13 @@ export function fieldReports(f:Frame,watching?:string):FieldReport[]{
           hit?say('Troops taking damage','部队受伤'):units.length?units.length+say(' troops at risk',' 名士兵遇险'):say('Town at risk','城镇遇险')})
     }
   }
+  // A general alarm and an officer report can cover the same battle.
+  // Keep the shared camera on the square and identify our relief column.
+  for(const r of war?.rival?.initiative?.active??[]){
+    if(r.side||r.crisis!=='town'||r.phase!=='battle')continue
+    for(const alarm of list)if(alarm.town===r.town&&alarm.contact&&dist2(r.point,alarm.destination)<460**2)
+      alarm.title=r.name+' · '+alarm.title
+  }
   return list.sort((a,c)=>c.priority-a.priority)
 }
 

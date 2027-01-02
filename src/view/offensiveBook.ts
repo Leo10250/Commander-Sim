@@ -4,7 +4,7 @@ import { say } from '../i18n'
 import { companyBadge,companyHue,companyName } from './companyIdentity'
 import { crown } from './icons'
 import { flankStatus,mainStatus,offensiveResult,reliefStatus,wingStatus } from './offensiveText'
-import { postName } from './reinforcementText'
+import { postName, postedLeader } from './reinforcementText'
 
 const name=()=>say('The Great Offensive','全面攻势')
 
@@ -20,7 +20,14 @@ export function offensiveBlock(f:Frame,o:Offensive):string|undefined{
     say('Needs two free squads · '+slots+' available. Recall '+(slots?'one squad':'two squads')+' in Tab or wait for orders to finish.',
       '两位队长需要两个空闲分队，现有 '+slots+' 个。按 Tab 召回 '+(2-slots)+' 个分队，或等当前任务结束。'):
     say('Two squads are available. Waiting for the captains to confirm.','两个分队已空出，请等队长确认准备就绪。')
-  if(o.reason==='busy')return say('Wait for the captains to recover or finish their orders.','请等队长恢复或完成当前任务。')
+  if(o.reason==='busy'){
+    for(const c of f.basin!.journey!.standard?.companies??[]){
+      if(!c.captain||c.color!==o.leadColor&&c.color!==o.supportColor)continue
+      const hint=postedLeader(f,c.captain.slot,c.captain.name)
+      if(hint)return hint
+    }
+    return say('Wait for the captains to recover or finish their orders.','请等队长恢复或完成当前任务。')
+  }
   if(o.reason==='few')return say('Gather 12 for the siege, 6 for support and 12 free troops to follow you.',
     '攻城需 12 人，支援需 6 人，另需 12 名可随你出征的士兵。')
 }

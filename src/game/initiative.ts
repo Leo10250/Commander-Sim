@@ -4,7 +4,7 @@ import { advanceSupport } from './armySupport'
 import { TYPES, type Dispatch } from './content'
 import type { RivalView } from './rivalEconomy'
 import type { Initiative, InitiativeReport, Response, ResponseEvent, ResponseOption, ResponseReason } from './initiativeTypes'
-import { FORCED_MARCH } from './initiativeTypes'
+import { FORCED_MARCH, watchKey } from './initiativeTypes'
 import { dist2, type Side, type Vec } from './model'
 import { waypoint } from './map'
 import { freeForRoad, sendDetachment } from './roadVigil'
@@ -49,7 +49,8 @@ function opposition(b:Basin,side:Side,p:Vec,range:number){
   let n=Number(!!hero.hp&&!hero.back&&near(hero))
   for(const u of b.units(opponent))if(u.hp&&!u.captive&&!u.recovering&&near(u))n++
   for(const m of b.creatures)if(m.hp&&!m.militia?.friendly&&!m.hardware&&!m.divinity&&!m.citadel&&
-    (m.kind==='invader'||m.kind==='chief'||m.kind==='raider'||m.kind==='zombie')&&near(m))n++
+    (m.undead?!m.undead.ally&&!['anchor','wagon','standard'].includes(m.undead.role):
+      m.kind==='invader'||m.kind==='chief'||m.kind==='raider'||m.kind==='zombie')&&near(m))n++
   return n
 }
 
@@ -61,16 +62,19 @@ function localOptions(b:Basin,a:Initiative){
   const alarms=new Set(j.conquest!.fronts.map(c=>c.town))
   for(const p of f.horde?.packs??[])if(p.count)alarms.add(p.to)
   for(const post of army.commandPosts){
-    const home=post.town,t=towns[home],slot=post.captainSlot,name=post.captain
+    const home=post.town,t=towns[home],acting=post.watchOfficer
+    const slot=post.captainSlot??acting?.slot,name=post.captain??acting?.name
     if(!t||slot===undefined||!name||!holdsTown(b,t)||!ownsFighter(b,slot))continue
-    const order=a.orders[home]??'protect',captain=roster[slot]
+    const order=a.orders[watchKey(b,home)]??'protect',captain=roster[slot]
+    if(acting&&(captain.serial!==acting.serial||army.tactics.directive(captain)))continue
     const block=order==='initiative'&&army.support?.blocks.find(q=>q.town===home&&!q.patrol)
     if(!alarms.size&&!block)continue
     const spare=army.surplus(post).map(i=>roster[i]).filter(u=>freeForRoad(b,u)&&!u.swing&&u.stun<=0&&dist2(u,t)<480**2)
     // The captain counts as one of the usual sentries. Leave a volunteer in
     // their place, even if some of the other soldiers are still walking home.
-    const n=Math.min(16,post.stationed-(post.returning?.count??0)-post.guards,spare.length)
-    const units=[captain,...spare.slice(0,Math.max(0,n-1))]
+    const present=post.stationed-(post.returning?.count??0)
+    const n=Math.min(acting?Math.floor(present/2):16,16,present-post.guards,spare.length)
+    const units=[captain,...spare.filter(u=>u!==captain).slice(0,Math.max(0,n-1))]
     const reason=order==='hold'?'orders':post.reason==='danger'||alarms.has(home)||t.danger?'home':
       !group||!freeForRoad(b,captain)||!army.stationed(captain)||dist2(t,captain)>480**2?'busy':n<4?'watch':undefined
     const offer=(town:number,target:Vec,crisis:'road'|'town')=>{
@@ -78,7 +82,8 @@ function localOptions(b:Basin,a:Initiative){
       options.push({side:0,name,home,town,crisis,units,order,target:xy(target),group,
         foes:opposition(b,0,target,450),allies,reason})
     }
-    for(const id of alarms)if(id!==home&&towns[id]&&holdsTown(b,towns[id]))offer(id,towns[id],'town')
+    for(const id of alarms)if(id!==home&&towns[id]&&holdsTown(b,towns[id])&&
+      !(acting&&a.active.some(r=>!r.side&&r.crisis==='town'&&r.town===id)))offer(id,towns[id],'town')
     if(block)offer(home,block,'road')
   }
   return options
@@ -186,8 +191,10 @@ export function orderInitiative(b:Basin,o:Extract<BannerOrder,{action:'stance'|'
   const j=b.journey!,a=j.conquest?.rival?.initiative
   if(!a)return false
   if(o.action==='recallRelief')return recallRelief(b,o.town)
-  if(!j.banners!.commandPosts.some(p=>p.town===o.town&&p.captainSlot!==undefined&&ownsFighter(b,p.captainSlot)))return false
-  a.orders[o.town]=o.order
+  const post=j.banners!.commandPosts.find(p=>p.town===o.town)
+  const slot=post?.captainSlot??post?.watchOfficer?.slot
+  if(slot===undefined||!ownsFighter(b,slot))return false
+  a.orders[watchKey(b,o.town)]=o.order
   if(o.order==='hold')recallRelief(b,o.town)
   a.next=b.game.tick
   j.banners!.refresh()
@@ -273,7 +280,10 @@ function track(b:Basin,a:Initiative,r:Response){
       record(b,a,{...r,lastSeenAt:r.seen},'missing')
     }
   }
-  if(!up)return finish(b,a,r,'wounded')
+  if(!up){
+    const fallen=!r.side&&!b.frontier!.view.comrades?.[r.slot]&&(captain.serial!==r.serial||!captain.hp)
+    return finish(b,a,r,fallen?'fallen':'wounded')
+  }
   if(!q||captain.group!==r.group)return finish(b,a,r,'overridden')
   const j=b.journey!,v=j.conquest!.rival!,f=b.frontier!,town=f.towns[r.town],home=f.towns[r.home]
   const wagon=r.wagon!==undefined?v.convoys?.find(c=>c.id===r.wagon):undefined

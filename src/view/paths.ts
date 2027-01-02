@@ -24,7 +24,7 @@ import { cargoAnchor, cargoGuide } from './cargoArt'
 import { escortCue } from './escort'
 import { apron, LAND_SCALE } from './terrain'
 import { mapFog } from './mapFog'
-import { chronicle } from './legionBook'
+import { chronicle, firstStandard } from './legionBook'
 import { companyHue } from './companyIdentity'
 import { sharedLegion, supportRoutes } from './legionSupport'
 import { offensiveBlock } from './offensiveBook'
@@ -497,7 +497,8 @@ export class Paths {
   // histories and scroll position while the armies move underneath it.
   private switchLegion(peer:boolean){
     if(this.record!=='legion'||!this.f)return
-    const own=this.f.basin!.journey!.standard||tideDebrief(this.f)
+    const j=this.f.basin!.journey!
+    const own=j.standard||tideDebrief(this.f)||j.memory&&j.seat>=0
     if(peer?!sharedLegion(this.f):!own)return
     this.peerBook=peer
     this.refreshOrders()
@@ -508,7 +509,8 @@ export class Paths {
     const f=this.f!,j=f.basin!.journey!,l=j.standard,tide=tideDebrief(f)
     const partner=sharedLegion(f)
     const page=this.book.querySelector<HTMLElement>('.legion-record')!
-    if(this.record==='rival'&&!j.conquest?.rival||this.record==='legion'&&!l&&!tide&&!partner){
+    const own=l||tide||j.memory&&j.seat>=0
+    if(this.record==='rival'&&!j.conquest?.rival||this.record==='legion'&&!own&&!partner){
       this.page()
       this.notify(say('This mission has ended. See History for the outcome.','任务已结束，可在「历程」中查看结果。'))
       return
@@ -523,8 +525,8 @@ export class Paths {
       this.rivals=report.routes
       html=report.html
     }else{
-      this.peerBook=!!partner&&(this.peerBook||!l&&!tide)
-      const toggle=partner&&(l||tide)?`<div class="legion-owner" role="group" aria-label="${say('Commander','指挥官')}">
+      this.peerBook=!!partner&&(this.peerBook||!own)
+      const toggle=partner&&own?`<div class="legion-owner" role="group" aria-label="${say('Commander','指挥官')}">
         <button data-legion-owner="local" aria-pressed="${!this.peerBook}" style="--flag:${playerColor(localSeat(f)).ink}">${say('My legion','我的军团')}</button>
         <button data-legion-owner="partner" aria-pressed="${this.peerBook}" style="--flag:${playerColor(partnerSeat(f)).ink}">${say('Co-ruler’s legion','共治者军团')}</button>
       </div>`:''
@@ -532,7 +534,7 @@ export class Paths {
       else{
         this.bannerAt=l?.story.at(-1)?.at??-1
         this.trigger.classList.remove('unread')
-        html=toggle+(tide&&!l?.companies?.length?'<div class="company-book">'+tideBook(f,tide)+'</div>':'')+(l?chronicle(f,l):'')
+        html=toggle+(tide&&!l?.companies?.length?'<div class="company-book">'+tideBook(f,tide)+'</div>':'')+(l?chronicle(f,l):tide?'':firstStandard(f))
       }
     }
     if(live&&this.lastOrders===html)return
@@ -575,7 +577,7 @@ export class Paths {
     const temples=this.list.some(t=>t.kind==='gods')
     const crafts=this.list.some(t=>t.kind==='army')
     const available:Record<Page,boolean>={trails:true,history:!!j.opening,rival:!!j.conquest?.rival,wealth:!!j.wealth,
-      legion:!!l||!!sharedLegion(f)||!!tideDebrief(f),walking:index>=0,harvest:fleet>=0,gods:temples,army:crafts}
+      legion:!!l||!!sharedLegion(f)||!!tideDebrief(f)||!!j.memory&&j.seat>=0,walking:index>=0,harvest:fleet>=0,gods:temples,army:crafts}
     if(!available[to])return
     this.cityReview=undefined
     if(to!=='legion'||this.record!==to||this.attackReady)this.peerBook=to==='legion'&&!this.attackReady&&!!this.pinned?.startsWith('partner-company/')

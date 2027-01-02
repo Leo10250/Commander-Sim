@@ -8,7 +8,7 @@ import { advanceCompanies, companyOf, inheritCompany, leaveCompany, restoreMembe
 import { advanceMemorials, rankName, type TownMemorial } from './memorial'
 
 export type Drill='iron'|'sky'|'root'|'mountain'|'oath'
-export type Deed='block'|'impale'|'rush'|'sky'|'giant'|'rescue'
+export type Deed='block'|'impale'|'rush'|'sky'|'giant'|'rescue'|'line'
 export type Lieutenant={slot:number;serial:number;name:string;role:Kind;merit:number;rescues:number;frosthaven?:boolean}
 export type FieldDecision='press'|'regroup'|'withdraw'
 export type LegionSpark=Vec & {
@@ -21,6 +21,7 @@ export type LegionView={
   carried?:boolean; origin?:number; first:Drill; previous:string[]; cause:Deed; sounded?:number
   lieutenant?:Lieutenant
   companies?:MilitaryCompany[]
+  muster?:{present:number;veteran:boolean;waiting?:'win'|'flag'}
   memorials?:TownMemorial[]
   story: {kind:LegionSpark['kind']|'stolen'|'returned'|'released'; at:number; name:string; drill?:Drill; town?:number; mentor?:string; decision?:FieldDecision}[]
 }
@@ -28,10 +29,10 @@ export type LegionView={
 const at=(p:Vec)=>({x:p.x,y:p.y})
 const names=['Rowan','Iris','Bryn','Sorrel','Oswin','Aster','Thane','Lark','Hazel','Noll','Cedric','Fenn']
 const front=(u:Infantry)=>['shield','armored','pike','knight','drakeGuard'].includes(u.kind)
-const drillOf:Record<Deed,Drill>={block:'iron',rush:'iron',impale:'iron',sky:'sky',rescue:'root',giant:'mountain'}
+const drillOf:Record<Deed,Drill>={block:'iron',rush:'iron',impale:'iron',sky:'sky',rescue:'root',giant:'mountain',line:'iron'}
 const tradition:Partial<Record<Drill,Kind>>={iron:'pike',root:'healer',sky:'fireBow',mountain:'armored'}
 
-type Service={serial:number; from?:number; drills:Set<Drill>; blocks:number; sworn:boolean; next:number; alongside?:number; name?:string; frosthaven?:boolean; former?:ReturnType<typeof leaveCompany>}
+type Service={serial:number; from?:number; drills:Set<Drill>; blocks:number; sworn:boolean; next:number; alongside?:number; name?:string; tested?:boolean; frosthaven?:boolean; former?:ReturnType<typeof leaveCompany>}
 type Pulse=Vec & {at:number; captain:Infantry; serial:number; hit:Set<object>}
 
 // A single company can split across several fronts. Ranks drilled by the
@@ -68,7 +69,7 @@ export class Legion {
     return r
   }
   private eligible(u:Infantry){
-    return !u.side && !this.visiting(u) && u.hp>0 && !u.captive && !u.recovering && !u.duty && !TYPES[u.kind].air &&
+    return !u.side && !this.visiting(u) && u.hp>0 && !u.away && !u.captive && !u.recovering && !u.duty && !TYPES[u.kind].air &&
       !TYPES[u.kind].major && !machine(u.kind)
   }
   private nearby(p:Vec,r:number,group?:number){
@@ -85,7 +86,7 @@ export class Legion {
   }
   remembrance(name:string,kind:'stolen'|'returned'|'released'){
     const v=this.view
-    if(!v?.previous.includes(name))return
+    if(!v||!v.previous.includes(name)&&!v.companies?.some(c=>c.lineage.some(o=>o.name===name&&o.ended!==undefined)))return
     v.story.push({kind,name,at:this.now})
     if(v.story.length>16)v.story.splice(1,1)
   }
@@ -230,6 +231,43 @@ export class Legion {
     return life.name??=name??rankName(u.serial)
   }
   hometown(u:Infantry){return this.life(u).from}
+  tested(u:Infantry){
+    const r=this.service.get(u)
+    return r?.serial===u.serial&&!!r.tested
+  }
+  // A watch officer only commands surplus guards. They never take a
+  // companion's office, stipend or civic duties.
+  watchOfficer(ranks:Infantry[]){
+    const v=this.view
+    const officer=ranks.find(u=>u.slot===v?.captain||v?.companies?.some(c=>
+      c.captain?.slot===u.slot&&c.captain.serial===u.serial))??
+      ranks.find(u=>this.tested(u)||u.stands||u.rescues||u.victories&&u.merit>0)
+    if(!officer)return
+    const name=officer.slot===v?.captain?v.name:(this.life(officer).name??=rankName(officer.serial))
+    return {slot:officer.slot,serial:officer.serial,name}
+  }
+  // A fighter can hold the line without landing a killing blow. Only count
+  // action under fire on this life. Never pay extra merit for taking damage.
+  private fieldService(){
+    const j=this.b.journey!
+    if(!j.memory||j.conquest?.rival?.trial||this.now%30)return
+    const candidates:Infantry[]=[]
+    for(const u of this.roster){
+      if(!this.eligible(u)||u.actionAt===undefined||this.now-u.actionAt>300||
+        u.struckAt===undefined||this.now-u.struckAt>300||this.b.frontier!.view.comrades?.[u.slot])continue
+      const r=this.life(u)
+      r.tested=true
+      if(!this.view)candidates.push(u)
+    }
+    if(this.view)return
+    // A group must have fought together. A solitary wound or a recruit
+    // walking past the fight cannot found a legion.
+    for(const u of candidates){
+      if(!candidates.some(v=>v!==u&&v.group===u.group&&dist2(u,v)<245**2))continue
+      this.feat(u,'line')
+      break
+    }
+  }
   officerName(u:Infantry){
     const life=this.life(u),v=this.view!
     if(life.name)return life.name
@@ -252,7 +290,7 @@ export class Legion {
       if(u===this.bearer||!this.eligible(u)||u.guard||u.slot===this.hero.slot)return false
       if(companyOf(v,u)?.primary===false)return false
       const life=this.life(u)
-      return life.sworn&&(u.merit>=3||u.rescues>0||u.stands>0||u.merit>0&&(life.alongside??0)>=60)
+      return life.sworn&&(life.tested||u.merit>=3||u.rescues>0||u.stands>0||u.merit>0&&(life.alongside??0)>=60)
     })
     const members=veterans.filter(u=>companyOf(v,u)?.primary)
     const pool=members.length?members:veterans
@@ -472,6 +510,7 @@ export class Legion {
     }
   }
   advance(){
+    this.fieldService()
     const v=this.view
     if(!v)return
     if(this.pulse)this.echoes(this.pulse)

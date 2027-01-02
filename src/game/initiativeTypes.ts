@@ -5,12 +5,14 @@ import type { Basin } from './basin'
 import type { Encounter, Lesson, Meeting } from './rivalry'
 
 export const RELIEF_RESERVE=5
+// In co-rule two different garrisons may serve the same town.
+export const watchKey=(b:Basin,town:number)=>b.game.partner&&!b.realms&&b.game.seatId?~town:town
 // Independent captains and rival columns on a clear road. The estimate
 // must agree with the movement step, including different troop speeds.
 export const FORCED_MARCH=2.1
 export type StandingOrder='hold'|'protect'|'initiative'
 export type Crisis='town'|'convoy'|'road'
-export type ResponseEvent='sent'|'contact'|'danger'|'held'|'lost'|'withdraw'|'recalled'|'overridden'|'wounded'|'declined'|'sighted'|'missing'|'succession'
+export type ResponseEvent='sent'|'contact'|'danger'|'held'|'lost'|'withdraw'|'recalled'|'overridden'|'wounded'|'fallen'|'declined'|'sighted'|'missing'|'succession'
 export type ResponseReason='watch'|'busy'|'late'|'outnumbered'|'home'|'orders'|'safe'
 export type ResponseOption={
   side:Side; name:string; home:number; town:number; crisis:Crisis; target:Vec

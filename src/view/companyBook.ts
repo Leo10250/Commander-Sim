@@ -80,14 +80,29 @@ function sharedBook(f:Frame,l:LegionView,drills:Record<Drill,string[]>,pinned?:s
     </div>`
 }
 
+function musterHint(l:LegionView){
+  const m=l.muster
+  if(m?.waiting==='flag')return say('Recover the standard or let the captain finish the current order.','找回军旗，或等队长完成当前任务。')
+  const first=!l.companies?.length
+  const progress=m&&(first||m.veteran)?' · '+Math.min(m.present,6)+'/6':''
+  const where=first?say('Gather the captain, a second proven fighter and four more soldiers.','首队需队长、另一名有实战资历的士兵和四名战友。'):
+    say('Gather six unassigned soldiers including a proven fighter.','下支战团需六名未编团士兵，其中一人要有实战资历。')
+  const win=m?.waiting==='win'?say('Win a battle with the newest company first. ','先让最新战团赢下一仗。'):''
+  const next=m&&!m.veteran?say(' A soldier who fights back under fire qualifies.','受击时出手即可获得资历，无需击杀敌人。'):''
+  return win+where+progress+next
+}
+
 export function companyBook(f:Frame,l:LegionView,drills:Record<Drill,string[]>,peer=false,pinned?:string){
   if(peer)return sharedBook(f,l,drills,pinned)
   const j=f.basin!.journey!,rival=j.conquest?.rival,siege=rival?.siege
   const tide=tideDebrief(f)
   const campaign=j.founded&&j.opening&&!rival?.trial
-  if(!l.companies?.length)return campaign?`<div class="company-book">${say(
-    'Gather seven free sworn soldiers with your captain. One veteran among them can help found a company.',
-    '让七名未受派遣的宣誓士兵在队长身边集结。其中有老兵即可组建战团。')}</div>`:''
+  if(!l.companies?.length)return campaign?`<div class="company-book">${musterHint(l)}</div>`:''
+  const hint=!campaign||l.fallen||tide||rival?.offensive||siege?.active||siege?.occupation&&!siege.occupation.outcome?'':
+    j.peaceAt!==undefined?say('The rival has fallen. Your companies can still defend towns and roads.','敌国已败，战团仍可守城和保护商路。'):
+    !siege?.towns.length?say('Scout a rival supply town on M to plan a siege.','按 M 侦察敌方补给城，寻找独立攻城的目标。'):
+    l.companies.length>1&&siege.towns.length<2?say('Scout a second rival supplier to plan a two-front attack.','再侦察一座敌方补给城，筹划双线进攻。'):
+    say('Tab → Army · Send a captain with 12 troops, including the captain.','Tab → 军队 · 集结含队长在内的 12 人，可独立攻城。')
   const opening=!tide&&!rival?.offensive&&siege?.brothers&&!siege.last&&!siege.active&&f.tick-l.companies[0].founded<30
   const order=opening&&siege.eyes?`<div class="company-brief">
     ${siege.stags?enemyBadge(0)+' '+say('Rurik’s Black Stags hold Westforge. Noll is badly wounded. Remember the antlers on the enemy banner if it changes hands.',
@@ -111,11 +126,12 @@ export function companyBook(f:Frame,l:LegionView,drills:Record<Drill,string[]>,p
     ${tide?tideBook(f,tide):rival?.offensive?offensiveBook(f,rival.offensive):''}
     <div class="company-caption">${opening?siege.stags?say('Banners of the Enemy','敌军战旗'):siege.price?say('The Price of Victory','胜利的代价'):siege.eyes?say('Through Their Eyes','身临其境'):siege.remembrance?say('In Their Memory','铭记英魂'):say('Brothers in Arms','并肩作战'):say('Company records','战团名册')}</div>
     ${order}
+    ${hint?'<p>'+hint+'</p>':''}
     ${siege?.occupation?defenseOrders(f,siege.occupation):''}
     ${enemyFiles(f,true)}
     ${l.companies.map(c=>colours(f,l,c,drills[c.drill],!!opening||!!rival?.offensive?.trial&&rival.offensive.phase==='ready')).join('')}
     <div class="company-key">${say('All troops → Choose a company　 0 · Select all','全军 → 选择战团　 0 · 全选')}<br>
       ${say('White stitches mark new captains. Gold studs mark victories.', '白线纪念传旗，金钉铭记胜利。')}
-      ${campaign&&l.companies.length<4?'<p>'+say('Win a battle with your newest company. Eight free soldiers, including a veteran, can then raise another banner together.', '让最新的战团赢得一场胜利。随后，八名未受派遣的士兵中有一位老兵，就能组建下一支战团。')+'</p>':''}</div>
+      ${campaign&&l.companies.length<4?'<p>'+musterHint(l)+'</p>':''}</div>
   </div>`
 }

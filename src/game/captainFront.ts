@@ -3,6 +3,7 @@ import type { RivalView } from './rivalEconomy'
 import type { Tide } from './tide'
 import type { Operation } from './offensive'
 import type { FrontierTown } from './frontier'
+import { watchKey } from './initiativeTypes'
 
 // Each player gets the same enemy, iron stock, soldiers and clock. Only
 // the orders issued to that player's own veterans change with the seat.
@@ -54,8 +55,11 @@ export function campaignView(b:Basin){
   const rival=war?.rival,a=rival?.initiative
   if(!b.game.partner||!war||!rival||!a)return war
   const ours=(r:{side:number;commander?:number})=>r.side===1||(r.commander??0)===b.game.seatId
-  const orders=Object.fromEntries(Object.entries(a.orders).filter(([id])=>
-    b.journey!.banners!.commandPosts.some(p=>p.town===Number(id)&&p.captainSlot!==undefined&&ownsFighter(b,p.captainSlot))))
+  const orders:typeof a.orders={}
+  for(const p of b.journey!.banners!.commandPosts){
+    const slot=p.captainSlot??p.watchOfficer?.slot,order=a.orders[watchKey(b,p.town)]
+    if(slot!==undefined&&ownsFighter(b,slot)&&order)orders[p.town]=order
+  }
   return {...war,rival:{...rival,initiative:{...a,orders,active:a.active.filter(ours),
     history:b.realms?a.history.filter(ours):a.history,experience:undefined}}}
 }

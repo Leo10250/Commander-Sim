@@ -936,6 +936,11 @@ export class Command {
       const report=(message:string)=>this.reportOrder(message)
       if(result!=='banners'&&f.partner&&(!f.heroes[0].hp||f.heroes[0].back))
         return report(say('Order rejected · Wait for recovery','军令未执行 · 请等统帅归队'))
+      if(o.action==='callCompany'){
+        if(result!=='banners')return report(say('Garrison changed · Check the company at its post','驻军有变 · 请查看驻地的战团人数和军情'))
+        this.chime(false)
+        return report(postName(f,o.town)+say(' · Company called · '+o.count,' · 已召集战团 '+o.count+' 人')+this.resumeHint())
+      }
       if(o.action==='siege'||o.action==='recallSiege'||o.action==='recallGuard'){
         const ok=result==='banners'
         const msg=!ok?say('Orders changed · Check the target and available troops','军情有变 · 请检查目标和可用兵力'):

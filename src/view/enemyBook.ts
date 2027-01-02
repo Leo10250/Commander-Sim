@@ -12,7 +12,8 @@ export function enemyNotice(f:Frame,e:EnemyReport):Notice{
   const place=e.town<0?say('In the field','野外'):postName(f,e.town)
   const captain=e.name??say('Unknown captain','队长未知')
   switch(e.event){
-    case 'sighted':return {art,title:unit,detail:say('Captain ','队长 ')+captain}
+    case 'sighted':return {art,title:unit,detail:say('Captain ','队长 ')+captain,extra:say('Remember this banner · P → Rival','记住这面战旗 · P → 敌情')}
+    case 'recognized':return {art,title:say(captain+' has returned','再次遇见 '+captain),detail:unit+' · '+say('The same captain still leads them','仍由上次见到的队长领军')}
     case 'slain':return {art,tone:'danger',title:say('The '+unit+' killed '+e.victim,unit+' 击杀了 '+e.victim),
       detail:place+' · '+captain,extra:say('Remember this banner · P → Rival','记住这面战旗 · P → 敌情')}
     case 'inherited':return {art,title:say(captain+' took the banner',captain+' 接过战旗'),detail:unit+' · '+e.previous+' → '+captain}
@@ -26,7 +27,7 @@ export function enemyNotice(f:Frame,e:EnemyReport):Notice{
 const veterans=(c:EnemySighting)=>say(c.veterans+(c.veterans===1?' veteran recognized':' veterans recognized'),'认出 '+c.veterans+' 名老兵')
 const doctrine=(color:number)=>[
   say('Town watch · Regroup outside the flag before a counterattack.','城镇守军 · 反攻前会在城外重整队形。'),
-  say('Field army · March with the main invasion.','野战军 · 随敌军主力出征。'),
+  say('Field army · Frontier patrols and royal invasions.','野战军 · 争夺边境，也随敌王出征。'),
   say('Road escort · Guard the iron wagons.','道路护卫 · 保护运铁车队。')
 ][color]
 

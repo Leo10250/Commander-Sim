@@ -71,6 +71,7 @@ export function initiativeNotice(f:Frame,e:InitiativeReport,result?:'held'|'lost
       extra:[reason,outcome].filter(Boolean).join(' · ')}
     case 'recalled':return {title:say(name+' recalled from '+site,name+' 已从'+site+'召回'),detail:cost}
     case 'overridden':return {title:name+say(' · New orders',' · 改派任务'),detail:site+' · '+cost}
+    case 'fallen':return {title:name+say(' fell at ',' 阵亡于')+site,detail:cost,tone:'danger',extra:outcome}
     case 'wounded':return {title:name+say(' wounded at ',' 负伤于')+site,detail:cost,tone:'danger',extra:outcome}
     case 'sighted':
     case 'succession':

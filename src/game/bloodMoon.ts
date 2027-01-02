@@ -1,5 +1,6 @@
 import type { Bell, Dead, DeadRole } from './afterlife'
 import type { Basin } from './basin'
+import { companyVictory } from './companies'
 import { DAY_SECONDS, PHASE_SECONDS } from './campaignTime'
 import { localEncounter } from './calendar'
 import type { WorldEvent } from './content'
@@ -187,6 +188,7 @@ export class BloodMoon {
     const v=this.v,b=this.b,t=v.moon!.town,bell=this.bell
     if(bell)this.withdraw(bell,this.source)
     if(state==='held'){
+      companyVictory(b,'defense',t,b.frontier!.towns[t])
       b.award(0,'survived',-v.moon!.at-1)
       b.teams[0].ward=Math.max(15,b.teams[0].ward)
     }

@@ -31,6 +31,10 @@ export function legionNews(f:Frame){
     say('You carry your co-ruler’s banner','你正扛着队友的军旗'),
     say('Find one of their soldiers to raise it','靠近队友的士兵传下军旗')]
   if(!l)return
+  const latest=l.story.at(-1)
+  if(latest?.kind==='stolen'&&f.tick-latest.at<300&&!l.carried&&!j?.partnerStandard)
+    return [latest.name+say(' now fights for the dead',' 已在黑旗下复生'),
+      l.fallen?say('P · Find the fallen banner','P · 寻找遗落的军旗'):say('P · Legion record','P · 查看军团战史')]
   if(l.fallen){
     if(j?.partnerStandard)return [title(l),say('Your partner carries the banner','队友正扛着军旗')]
     const v=f.basin?.journey?.conquest?.rival
@@ -41,7 +45,7 @@ export function legionNews(f:Frame){
     if(f.tick-l.fallen.at<390)return [title(l),say('P · Find the fallen banner','P · 寻找遗落的军旗')]
     return
   }
-  const e=l.story.at(-1)
+  const e=l.story.findLast(s=>(s.kind==='rise'||s.kind==='heir')&&f.tick-s.at<180)??l.story.at(-1)
   if(!e || f.tick-e.at>235)return
   if(e.kind==='heir'&&e.mentor)return
   if(e.kind==='heir' && (l.sounded??-1)<e.at && f.basin!.teams[0].horn>=100 && !f.heroes[0].horn)
@@ -97,10 +101,23 @@ const icon=(d:Drill)=>'<svg viewBox="0 0 13 11" shape-rendering="crispEdges" ari
   crest[d].map((row,y)=>row.split('').map((c,x)=>c==='.'?'':'<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="'+(c==='w'?'#fff8ce':c==='y'?'currentColor':'#ffbe4e')+'"/>').join('')).join('')+'</svg>'
 
 export const bannerDeed=(cause:Deed)=>({
+    line:say('held the line under fire','迎击强敌，稳住战线'),
     impale:say('broke a charge','击退冲锋'),block:say('caught the blows on a shield','举盾迎击'),
     rush:say('led the countercharge','率部反冲锋'),sky:say('struck a diving dragon','击中俯冲的飞龙'),
     giant:say('stood against a giant','迎战巨兽'),rescue:say('carried a soldier to safety','从战场救回伤兵')
 })[cause]
+
+export function firstStandard(f:Frame){
+  const j=f.basin!.journey!
+  const posts=j.banners?.posts.filter(p=>p.watchOfficer)??[]
+  return `<div class="company-book"><div class="company-caption">${say('The first standard','第一面军旗')}</div>
+    <p>${say('Keep a pair of ground soldiers together. If both fight under fire, one can raise the banner. A rescue or a shield stand can also earn it.',
+      '让两名普通地面士兵并肩作战。两人都在受击时出手，就有人能举起军旗。救回伤兵或举盾迎击也能立功。')}</p>
+    <p>${say('Once crowned, gather six soldiers including the captain and a second proven fighter. They can form a company at home or in the field.',
+      '立国后，队长、另一名有实战资历的士兵和四名战友可在驻地或野外组建战团。')}</p>
+    ${posts.map(p=>'<p>'+townName(f.basin!.frontier!.towns[p.town])+' · '+p.watchOfficer!.name+say(' leads the watch',' 率军守备')+'</p>').join('')}
+  </div>`
+}
 
 export function chronicle(f:Frame,l:LegionView,peer=false,pinned?:string){
   const towns=f.basin!.frontier!.towns
@@ -146,7 +163,7 @@ export function chronicle(f:Frame,l:LegionView,peer=false,pinned?:string){
   if(raids)story.unshift(say(`${raids.name} · Road raids · ${raids.victories} independent victories, ${raids.iron} iron seized, ${raids.losses} fallen. Enemy drafts lost ${raids.denied} knights.`,
     `${raids.name} · 商道伏击 · 独立获胜 ${raids.victories} 次，缴获 ${raids.iron} 铁料，阵亡 ${raids.losses} 人。敌军少征 ${raids.denied} 名骑士。`))
   const relief=rival?.initiative?.history.filter(e=>!e.side&&
-    ['held','lost','withdraw','recalled','overridden','wounded'].includes(e.event)).reverse()
+    ['held','lost','withdraw','recalled','overridden','wounded','fallen'].includes(e.event)).reverse()
   if(relief?.length)story.unshift(...relief.map(e=>{
     const n=initiativeNotice(f,e,roadFeed.consequence(e))
     return [n.title,n.detail,n.extra].filter(Boolean).join(' · ')

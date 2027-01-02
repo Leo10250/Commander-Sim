@@ -127,6 +127,7 @@ export function battleResult(f:Frame,c:Mission):BattleResult|undefined{
     const town=postName(f,c.town)
     const action=e.event==='held'?(e.crisis==='road'?say('Road cleared · ','商道畅通 · '):say('Held · ','守住 · '))+town:
       e.event==='lost'?say('Lost · ','失守 · ')+town:
+      e.event==='fallen'?say('Captain fell','队长阵亡'):
       e.event==='wounded'?say('Captain wounded','队长负伤'):
       e.event==='withdraw'?say('Withdrew','撤退'):undefined
     if(action)return result(e.at,action,e.left)

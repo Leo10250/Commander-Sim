@@ -24,7 +24,7 @@ const tradition:Drill[]=['iron','root','mountain','sky']
 const worthy=(u:Infantry)=>u.merit>=3||u.rescues>0||u.stands>0
 const score=(u:Infantry)=>u.merit+u.rescues*2+u.stands+u.hp/TYPES[u.kind].hp
 const best=(row:Infantry[])=>row.sort((a,b)=>score(b)-score(a)||a.slot-b.slot)[0]
-const free=(b:Basin,u:Infantry)=>(!b.game.partner||u.captain===b.game.seatId)&&!!u.hp&&!u.captive&&!u.duty&&!u.recovering&&!u.guard&&
+const free=(b:Basin,u:Infantry)=>(!b.game.partner||u.captain===b.game.seatId)&&!!u.hp&&!u.away&&!u.captive&&!u.duty&&!u.recovering&&!u.guard&&
   !b.frontier!.view.comrades?.[u.slot]&&!TYPES[u.kind].major&&!TYPES[u.kind].air&&u.slot!==b.game.heroes[0].slot
 
 export function companyOf(l:LegionView|undefined,u:Infantry){
@@ -181,19 +181,50 @@ export function advanceCompanies(b:Basin,l:LegionView){
     }
     raiseColors(b,c)
   }
-  if(!j.founded||j.conquest?.rival?.trial||!j.opening||l.captain<0||b.game.tick%60)return
+  if(!j.founded||j.conquest?.rival?.trial||!j.opening||b.game.tick%60)return
+  delete l.muster
   const captain=roster[l.captain]
-  if(!free(b,captain)||captain.group)return
-  const unbound=roster.filter(u=>free(b,u)&&!u.group&&!machine(u.kind)&&!companyOf(l,u)&&
-    !j.banners?.stationed(u)&&dist2(captain,u)<460**2)
+  const available=(u:Infantry)=>free(b,u)&&!u.group&&!machine(u.kind)
+  const veteran=(u:Infantry)=>worthy(u)||j.legion.tested(u)
+  // Membership does not issue a movement order. Guards can swear together
+  // at a post without being recalled to the hero or abandoning the town.
+  const unbound=roster.filter(u=>available(u)&&!companyOf(l,u))
   const home=(u:Infantry)=>j.legion.hometown(u)??l.origin??j.seat
   if(!l.companies?.length){
-    const sworn=unbound.filter(u=>l.members.includes(u.slot)&&u!==captain)
-    if(sworn.length<7||!sworn.some(worthy))return
-    const veteran=l.lieutenant?.slot
-    sworn.sort((a,z)=>Number(z.slot===veteran)-Number(a.slot===veteran)||score(z)-score(a))
-    foundCompany(b,l.color,home(captain),captain,l.name,sworn.slice(0,15))
+    if(!captain||!available(captain)){
+      l.muster={present:0,veteran:false,waiting:'flag'}
+      return
+    }
+    const sworn=unbound.filter(u=>l.members.includes(u.slot)&&u!==captain&&dist2(captain,u)<460**2)
+    l.muster={present:sworn.length+1,veteran:sworn.some(veteran)}
+    if(sworn.length<5||!l.muster.veteran)return
+    const deputy=l.lieutenant?.slot
+    sworn.sort((a,z)=>Number(z.slot===deputy)-Number(a.slot===deputy)||score(z)-score(a))
+    // Leave a cadre for the next standard instead of enrolling every veteran.
+    const size=Math.min(sworn.length,15,Math.max(11,sworn.length-6))
+    const next=sworn.findLast(u=>u.slot!==deputy&&veteran(u))
+    if(next&&size<sworn.length&&sworn.some(u=>u!==next&&veteran(u)))sworn.push(...sworn.splice(sworn.indexOf(next),1))
+    foundCompany(b,l.color,home(captain),captain,l.name,sworn.slice(0,size))
+    l.muster={present:sworn.length-size,veteran:sworn.slice(size).some(veteran),waiting:'win'}
     return
+  }
+  // A second company can assemble around its own veteran on the other
+  // frontier, even if the original captain is out on a siege.
+  const last=l.companies.findLast(c=>c.members.length)
+  const recruits=unbound.filter(u=>u.slot!==l.lieutenant?.slot)
+  if(last&&l.companies.length<4){
+    const leaders=recruits.filter(veteran).sort((a,z)=>score(z)-score(a))
+    const nearby=(leader:Infantry)=>recruits.filter(u=>dist2(leader,u)<460**2)
+    const leader=leaders.find(u=>nearby(u).length>=6)??leaders[0]
+    const row=leader?nearby(leader):recruits
+    l.muster={present:row.length,veteran:!!leader,waiting:last.victories?undefined:'win'}
+    if(last.victories&&leader&&row.length>=6){
+      const colors=[0,1,2,3].filter(color=>!l.companies!.some(c=>c.color===color))
+      const color=colors.includes(affinity(leader))?affinity(leader):colors[0]
+      row.sort((a,z)=>Number(affinity(z)===color)-Number(affinity(a)===color))
+      foundCompany(b,color,home(leader),leader,j.legion.officerName(leader),row.filter(u=>u!==leader).slice(0,15))
+      delete l.muster
+    }
   }
   // A captured hometown remains on the colours and in the memorials.
   // An heir can bring fellow townspeople until the original flag returns.
@@ -204,21 +235,14 @@ export function advanceCompanies(b:Basin,l:LegionView){
     const towns=b.frontier!.towns,origin=towns[c.home],birth=j.legion.hometown(leader)
     if(origin&&!holdsTown(b,origin)&&birth!==undefined&&birth!==c.home&&towns[birth]&&holdsTown(b,towns[birth]))
       c.rebuildingFrom=birth
-    if(c.members.length>=16||!free(b,leader)||leader.group)continue
+    if(c.members.length>=16||!available(leader))continue
+    // Keep enough soldiers for a 12-person siege before reserving a cadre.
+    if(c===last&&c.members.length>=12&&l.muster?.veteran)continue
     const near=unbound.filter(u=>!companyOf(l,u)&&dist2(leader,u)<210**2)
     const recruit=near.find(u=>j.legion.hometown(u)===c.home)??
       (c.rebuildingFrom===undefined?undefined:near.find(u=>j.legion.hometown(u)===c.rebuildingFrom))
     if(recruit)enlist(b,c,recruit)
   }
-  const last=l.companies.findLast(c=>c.members.length)
-  if(!last?.victories||l.companies.length>=4)return
-  const recruits=unbound.filter(u=>!companyOf(l,u)&&u.slot!==l.lieutenant?.slot)
-  const leader=best(recruits.filter(worthy))
-  if(!leader||recruits.length<8)return
-  const available=[0,1,2,3].filter(color=>!l.companies!.some(c=>c.color===color))
-  const color=available.includes(affinity(leader))?affinity(leader):available[0]
-  recruits.sort((a,z)=>Number(affinity(z)===color)-Number(affinity(a)===color))
-  foundCompany(b,color,home(leader),leader,j.legion.officerName(leader),recruits.filter(u=>u!==leader).slice(0,15))
 }
 
 export function companyHistory(b:Basin,guard:MilitaryCompany,hunters:MilitaryCompany){
