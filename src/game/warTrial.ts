@@ -262,7 +262,7 @@ export function deployTrial(g:Battle,trial:Trial) {
   }
   if(trial==='rescue')return j.citadel.trial('exodus')
   if(trial==='veyr')return j.hunt.trial()
-  if((trial==='teacher'||trial==='council'||trial==='fronts'||trial==='bloodMoon'||trial==='breach') && j.opening){
+  if((trial==='teacher'||trial==='council'||trial==='fronts'||trial==='bloodMoon'||trial==='longNight'||trial==='breach') && j.opening){
     // Local playtest checkpoint. Resolve the first raid through the normal
     // town and combat rules, leaving the next recruitment order untouched.
     const f=b.frontier!,t=f.towns[0],h=g.heroes[0]
@@ -302,7 +302,7 @@ export function deployTrial(g:Battle,trial:Trial) {
       if(trial!=='council'){
         // Same two oaths and troops as the regular campaign. Put the
         // column a short march from Ashwick and leave its defense to you.
-        const moon=trial==='bloodMoon'
+        const moon=trial==='bloodMoon'||trial==='longNight'
         j.found(kindIndex[moon?'healer':'orcHunter'])
         for(const [i,kind] of (['knight','shield','archer','orcHunter','archer','pike','healer','orcHunter','knight','shield'] as const).entries())
           j.join(ground(b,{x:t.x-32*(i%5),y:t.y+62+34*Math.floor(i/5)}),kind)
@@ -330,6 +330,11 @@ export function deployTrial(g:Battle,trial:Trial) {
           escort.forEach((kind,n)=>j.join(ground(b,{x:h.x-90+16*(n%4),y:h.y-140+n*20}),kind))
         }else if(moon){
           Object.assign(h,{x:orchard.x,y:orchard.y})
+          if(trial==='longNight'){
+            const u=j.unliving
+            u.mobilize()
+            for(let i=0;i<5;i++)u.remember(ground(b,{x:orchard.x-245+i*12,y:orchard.y-30+i*15}),i%2?'orc':'shield',{side:i%2?-1:1})
+          }
           j.unliving.moon(8,orchard.id)
         }else{
           const origin=f.towns.filter(q=>q.orcs&&q.population>6).sort((a,c)=>dist2(a,orchard)-dist2(c,orchard))[0]

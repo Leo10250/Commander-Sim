@@ -223,7 +223,13 @@ export class Encounters {
   }
   // Duels between independent factions never award either army a kill.
   clash(m: Mob, amount: number, source?:Vec) {
-    if (!m.hp || m.cityGuard!==undefined) return
+    if (!m.hp) return
+    if(m.cityGuard!==undefined){
+      const attacker=source as Mob|undefined
+      if(!attacker||!this.b.journey?.unliving.expanding||attacker.undead?.ally||
+          !attacker.undead&&this.b.frontier?.horde?.destination(attacker)===undefined&&
+          !(m.cityPatrol&&this.post(attacker)!==undefined&&(attacker.kind==='chief'||attacker.kind==='invader')))return
+    }
     if(m.hybrid&&this.b.journey)amount=this.b.journey.guilds.damage(m,amount,false)
     if(m.divinity&&this.b.journey)amount=this.b.journey.gods.damage(m,amount,source??m,false)
     if(m.hardware&&this.b.journey){

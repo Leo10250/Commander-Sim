@@ -11,7 +11,7 @@ import { ground } from './raids'
 import { contact } from './rampart'
 import { publicDefenses } from './raidStrength'
 
-type Opponent=Fighter|Infantry|Dead|Structure
+type Opponent=Fighter|Infantry|Mob|Structure
 export type CityRaid=Vec & {
   realm:Side; target:number; state:'march'|'fight'|'return'
   count:number; departed:number; arrived?:number
@@ -21,11 +21,13 @@ export type CityWatch={
   answered:Partial<Record<Side,number>>
   attacks:Record<number,{realm:Side;ready:number}>
   stepped?:number
+  patrol?:{target:number;until:number;at?:number}
+  retry?:number
 }
 
 const strength=(t:FrontierTown)=>t.city?.kind==='citadel'?12:8
 const roster=(b:Basin,t:FrontierTown)=>b.cityGuards?.filter(m=>m.hp&&m.cityGuard===t.id)??[]
-const inside=(m:Mob)=>m.cityRaid===undefined
+const inside=(m:Mob)=>m.cityRaid===undefined&&!m.cityPatrol
 const spot=(m:Mob,v:Opponent)=>'site' in v?contact(v,m):v
 const at=(v:Vec)=>({x:v.x,y:v.y})
 
@@ -133,7 +135,8 @@ function strike(b:Basin,m:Mob,v:Opponent,power:number){
   else if('formation' in v)b.fight.hurt(v,power,m)
   else if('life' in v){
     if(b.game.hitHero(v,m,power+5,4)==='parry')b.wild.stagger(m)
-  }else b.journey!.unliving.damage(v,power,m)
+  }else if(v.undead?.ally)b.journey!.unliving.damage(v as Dead,power,m)
+  else b.wild.clash(v,power,m)
 }
 
 function act(b:Basin,t:FrontierTown,m:Mob,order:Vec,foes:Opponent[],returning=false){
@@ -202,6 +205,43 @@ function expedition(b:Basin,t:FrontierTown,raid:CityRaid,men:Mob[],foes:Opponent
   }
 }
 
+// Neutral cities can clear a dangerous trading road without declaring
+// war on either ruler. A patrol spends real guards and leaves no colony.
+function patrol(b:Basin,t:FrontierTown,men:Mob[],hostiles:Mob[]){
+  const v=t.city!.watch!,now=b.game.tick,f=b.frontier!,dead=b.journey!.unliving
+  if(!v.patrol&&now>=(v.retry??65*60)&&!t.danger&&!v.raids.length&&men.length>=7&&
+    !hostiles.some(m=>dist2(m,t)<400**2)){
+    v.retry=now+75*60
+    const target=f.towns.filter(q=>q.id>1&&q.owner===-1&&dist2(t,q)<2700**2&&
+      (q.orcs||dead.occupied(q))).sort((a,c)=>dist2(a,t)-dist2(c,t))[0]
+    if(target){
+      v.patrol={target:target.id,until:now+70*60}
+      for(const m of men.slice(3))m.cityPatrol=true
+    }
+  }
+  const p=v.patrol
+  if(!p)return
+  const goal=f.towns[p.target],party=men.filter(m=>m.cityPatrol)
+  if(!party.length){delete v.patrol;return}
+  if(goal.owner!==-1||!goal.orcs&&!dead.occupied(goal)||v.raids.length||t.danger||
+    hostiles.some(m=>dist2(m,t)<350**2))p.until=now
+  if(now<p.until){
+    if(!party.some(m=>dist2(m,goal)<145**2)||hostiles.some(m=>dist2(m,goal)<245**2)||
+      f.horde?.guarded(goal.id)||b.wilderness[goal.wild]?.guards)delete p.at
+    else if(now-(p.at??=now)>=6*60){
+      if(goal.orcs)goal.orcs=false
+      else dead.parish.dislodge(goal.id)
+      goal.changed=now
+      p.until=now
+    }
+  }
+  for(const m of party){
+    const back=now>=p.until
+    act(b,t,m,back?t:goal,hostiles,back)
+    if(back&&dist2(m,t)<145**2){delete m.cityPatrol;delete m.citySwing}
+  }
+}
+
 export function advanceCityWatch(b:Basin,t:FrontierTown){
   const city=t.city
   if(!city||!independentCity(t))return
@@ -217,6 +257,12 @@ export function advanceCityWatch(b:Basin,t:FrontierTown){
     fronts[id]=opponents(b,id)
     foes.push(...fronts[id])
     sortie(b,t,id,war.since,men)
+  }
+  if(b.journey?.unliving.expanding){
+    // The city protects its own gate regardless of a human treaty.
+    const hostiles=b.creatures.filter(m=>m.hp&&(m.undead||m.kind==='invader'||m.kind==='chief'||m.hybrid&&b.frontier?.horde?.destination(m)!==undefined))
+    patrol(b,t,men,hostiles)
+    foes.push(...hostiles)
   }
   for(const m of men)if(inside(m))act(b,t,m,post(b,t,m.id%strength(t)),foes)
   for(const raid of v.raids)expedition(b,t,raid,men,fronts[raid.realm])

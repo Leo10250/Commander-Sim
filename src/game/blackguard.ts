@@ -151,7 +151,8 @@ export class Blackguard {
       for(const v of b.frontier?.view.folk??[])if(v.hp&&v.posted&&dist2(v,p)<=r*r&&
         b.realms?.owner(b.frontier!.towns[v.home])===rival)visit(v,dist2(v,p))
     }
-    if(ally)for(const v of cityHostiles(b,0,m.undead.captain))if(dist2(v,p)<=r*r)visit(v,dist2(v,p))
+    const watch=ally?cityHostiles(b,0,m.undead.captain):this.u.expanding?b.cityGuards:undefined
+    for(const v of watch??[])if(v.hp&&dist2(v,p)<=r*r)visit(v,dist2(v,p))
     for(const v of b.creatures){
       if(!v.hp||Math.abs(v.x-p.x)>r||dist2(v,p)>r*r)continue
       if(v.undead&&!ally)continue
@@ -159,6 +160,8 @@ export class Blackguard {
       visit(v,dist2(v,p))
     }
     if(!ally){
+      if(this.u.expanding)for(const v of b.frontier?.view.folk??[])
+        if(v.hp&&v.posted&&dist2(v,p)<=r*r)visit(v,dist2(v,p))
       for(const v of j.stand.friends)if(v.hp&&dist2(v,p)<=r*r)visit(v,dist2(v,p))
       for(const k of j.guilds.view.members){
         const v=k.resident
@@ -169,7 +172,7 @@ export class Blackguard {
   }
 
   private seek(m:Dead,s:Mind,r:number,station?:Vec){
-    if(s.target&&'cityGuard' in s.target&&s.target.cityGuard!==undefined&&
+    if(m.undead.ally&&s.target&&'cityGuard' in s.target&&s.target.cityGuard!==undefined&&
       !hostileGuard(this.b,s.target,0,m.undead.captain))delete s.target
     if(s.scan>this.now&&(!s.target||s.target.hp>0&&dist2(m,s.target)<(r+48)**2&&
         (!station||dist2(station,s.target)<=watchRadius**2)))return s.target
@@ -200,7 +203,7 @@ export class Blackguard {
     if(!hp)return false
     if(isTraveller(v)){
       const rival=enemyKingdom(b,m)
-      if(!v.posted||rival===undefined||b.realms?.owner(b.frontier!.towns[v.home])!==rival)return false
+      if(!v.posted||m.undead.ally&&(rival===undefined||b.realms?.owner(b.frontier!.towns[v.home])!==rival))return false
       v.hp=Math.max(0,v.hp-Math.round(power*.62))
       return v.hp<hp
     }
@@ -503,7 +506,8 @@ export class Blackguard {
     const rush=(s.rush??0)>this.now
     const reach=air?368:archer?TYPES[kind].reach:role==='caller'?224:role==='king'?(rush?87:248):
       role==='knight'?66:role==='giant'?(d.rank===2?82:103):role==='ghoul'?34:TYPES[kind].attack==='heal'?36:TYPES[kind].reach+7
-    const catchUp=d.ally&&(station?dist2(m,station)>watchRadius**2:order!=='charge'&&dist2(m,goal)>530**2)
+    const catchUp=d.ally?(station?dist2(m,station)>watchRadius**2:order!=='charge'&&dist2(m,goal)>530**2):
+      d.escort!==undefined&&!!station&&dist2(m,station)>156**2
     const mark=d.command?.post&&pursuit.get(d.command.post)
     const call=mark??escort?.focus
     const aim=call?.hp&&(mark||dist2(m,this.b.game.heroes[0])<=400**2)?this.focusPoint(m,call):undefined

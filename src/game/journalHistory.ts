@@ -17,10 +17,10 @@ const tagged = new Set(['front','moon','territory','defense','muster','siege','h
   'gear','occupation','captainSiege','captainRaid','marshalMarch','rivalSupply','reinforce','roadStorm',
   'mountainRoad','robbery','convoy','family','steward','guards','ally','vigil','recovery','changed','escort'])
 const kinds = new Set<string>([...events,'world','player','kingdoms','era','invasion','scene',
-  'disaster','order','strike','cast','enchanted','hurt','bossHit','draft','unknown'])
+  'disaster','order','strike','cast','enchanted','hurt','bossHit','draft','necromancy','unknown'])
 const codes = new Set<string>([...phases,...blockedBy,...KINDS,...BEASTS,...EVENTS,...ORDERS,...WEAPONS,...magic,
   ...Object.keys(SITES),'ours','free','ally','orc','rival','dead','light','heavy','rush','bash','hero','unit',
-  'world','pass','mine','gate','marshal','muster','watch','busy','late','outnumbered','orders'])
+  'world','pass','mine','gate','marshal','muster','watch','busy','late','outnumbered','orders','loaded','delivered','intercepted','raised','sortie','conquered','liberated','retreated','battlefront'])
 const measures = new Set((
   'seat town from count losses gain rank id size flagIndex sent left foes damage healed start armorCount reserve '+
   'army available planned capacity wave food iron towns era held danger troops stationed assigned marching '+
@@ -29,7 +29,7 @@ const measures = new Set((
   'damageTaken peakArmy mobilize availableRanks passArmy enemyLosses homeHp defender width height '+
   'troopDamage personalDamage hits firstContact regionTick bossHp rosterIn rosterOut peaceAt foundedAt '+
   'hostiles strongEnemies rivalSeconds threatSeconds nearRaidSeconds seconds gearDamage squad route denied '+
-  'people slots waveLimit firstRival wolfHuntSeconds drakeHuntSeconds'
+  'blackBells deathHosts raisedTroops hearseLoad orcTowns graves grave side waveLimit people slots firstRival wolfHuntSeconds drakeHuntSeconds'
 ).split(' '))
 const labels = new Set(['state','foe','order','unit','gear','weapon','source','target','region','cause','event','armor','familiar','flag','item'])
 

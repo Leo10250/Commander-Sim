@@ -81,6 +81,56 @@ test('a fight on the road does not consume the last warning at the square',()=>{
   assert.equal(a.update(f,false),undefined)
 })
 
+test('live camera holds the battlefield across hits, then pans as the line advances',()=>{
+  const f=fronts().frame(),v=f.basin!.frontier!,town=v.towns[1]
+  const onRoad={x:town.x+180,y:town.y}
+  const party={...onRoad,from:2,to:1,count:6,progress:0,fighting:true,contact:{...onRoad}}
+  v.horde!.packs=[party]
+  const a=new FieldReports()
+  a.update(f,false)
+  assert.deepEqual(a.center,onRoad)
+  for(let i=0;i<12;i++){
+    f.tick+=3
+    party.contact.x=town.x+(i%2?160:80)
+    assert.equal(a.update(f,false)?.contact?.x,party.contact.x)
+    assert.deepEqual(a.center,onRoad)
+  }
+  party.progress=.1
+  f.tick+=3
+  assert.equal(a.update(f,false)?.contact,town)
+  assert.ok(a.center!.x<onRoad.x&&a.center!.x>=onRoad.x-15)
+  const paused=a.center!.x
+  a.update(f,false)
+  assert.equal(a.center!.x,paused)
+  a.dismiss()
+  assert.equal(a.center,undefined)
+  a.track('orc/1')
+  assert.equal(a.update(f,false)?.contact,town)
+  assert.deepEqual(a.center,{x:town.x,y:town.y})
+})
+
+test('changing disaster priorities do not interrupt an active shot or block manual tracking',()=>{
+  const f=fronts().frame(),v=f.basin!,town=v.frontier!.towns[1],a=new FieldReports()
+  v.frontier!.horde!.packs=[{x:town.x,y:town.y,from:2,to:1,count:6,progress:0,fighting:true,contact:town}]
+  town.danger=false
+  assert.equal(a.update(f,false)?.key,'orc/1')
+  v.event={name:'storm',stage:1,serial:107,startedAt:f.tick,active:true,left:60,route:0,warning:2,duration:60,
+    points:[{x:town.x,y:town.y}]}
+  town.danger=true
+  f.tick+=6
+  const storm=fieldReports(f)[0].key
+  assert.ok(storm.startsWith('event/'))
+  assert.equal(a.update(f,false)?.key,'orc/1')
+  a.track(storm)
+  assert.equal(a.update(f,false)?.key,storm)
+  a.pin()
+  town.danger=false
+  assert.equal(a.update(f,false)?.key,storm)
+  v.event.active=false
+  assert.equal(a.update(f,false)?.key,'orc/1')
+  assert.equal(a.pinned,false)
+})
+
 test('disasters ignore empty terrain and warn of a local injury ahead of an exposed supply road',()=>{
   const {frame}=fronts(),f=frame(),v=f.basin!,town=v.frontier!.towns[1]
   const e:WorldEvent=v.event={name:'storm',stage:1,serial:107,startedAt:f.tick,active:true,left:60,route:0,warning:2,duration:60,

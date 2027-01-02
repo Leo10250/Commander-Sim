@@ -15,7 +15,7 @@ export const startsRival=(trial:string):trial is RivalStart=>rivalStarts.some(t=
 export const townStarts=['aldric','ashwick','homecoming','settlements','apprentices','connected',...passStarts,...rivalStarts] as const
 export type TownStart=typeof townStarts[number]
 export const startsTown=(trial?:string):trial is TownStart=>townStarts.some(t=>t===trial)
-export const campaignStarts=['invasion','assault','titans','titanSiege','titanRelief','banners','fronts','bloodMoon','rescue','veyr','breach','skyguard','gauntlet','allies','onslaught',...townStarts] as const
+export const campaignStarts=['invasion','assault','titans','titanSiege','titanRelief','banners','fronts','bloodMoon','longNight','rescue','veyr','breach','skyguard','gauntlet','allies','onslaught',...townStarts] as const
 export const campaignTrial=(id:string|null):id is typeof campaignStarts[number]=>campaignStarts.some(k=>k===id)
 export type WorldTrial=typeof worldStarts[number]|'courier'|'succession'|typeof campaignStarts[number]
 export const worldTrial=(id:string|null):id is WorldTrial=>campaignTrial(id)||id==='courier'||id==='succession'||worldStarts.some(k=>k===id)

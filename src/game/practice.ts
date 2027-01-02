@@ -528,11 +528,18 @@ export class Practice {
         const supplier=need&&b.frontier.towns.filter(q=>q.culture===need&&q.owner===-1&&
           !q.orcs&&seen.known(q)&&this.inReach(q)&&distance(q)<3000**2)
           .sort((a,c)=>distance(a)-distance(c))[0]
-        const target = supplier??b.frontier.towns.filter(q=>q.wild>=0 && q.owner!==1 && this.inReach(q) &&
+        // A fallen market can threaten the next supplier. Divert a real
+        // company only when no royal offensive needs it, on known roads.
+        const towns=b.frontier.towns,dead=b.journey?.unliving
+        const frontier=dead?.expanding&&b.strengths[1]>=26?towns.filter(q=>
+          q.owner===-1&&(q.orcs||dead.occupied(q))&&this.inReach(q)&&seen.known(q)&&
+          towns.some(home=>home.owner===1&&dist2(home,q)<3300**2))
+          .sort((a,c)=>Number(dead.occupied(c))-Number(dead.occupied(a))||distance(a)-distance(c))[0]:undefined
+        const target = frontier??supplier??towns.filter(q=>q.wild>=0 && q.owner!==1 && !q.city?.watch && this.inReach(q) &&
           distance(q)<3000**2 && (q.culture!=='orc' || b.strengths[1]>=28))
           .sort((a,c)=>distance(a)-distance(c))[0]
         if (target) {
-          cmd.dispatch={x:target.x,y:target.y,slot:1,share:b.strengths[1]<28?50:30,op:'create'}
+          cmd.dispatch={x:target.x,y:target.y,slot:1,share:frontier||b.strengths[1]<28?50:30,op:'create'}
           this.lastSquad=tick
           return
         }

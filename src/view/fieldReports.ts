@@ -13,6 +13,7 @@ const point=({x,y}:Vec)=>({x,y})
 const falling=(p:number)=>say('Falling ','占领中 ')+Math.max(1,Math.floor(p*100))+'%'
 
 export function bearing(h:Vec,p:Vec){
+  if(dist2(h,p)<65**2)return say('Here','已抵达')
   const angle=(Math.round(Math.atan2(p.y-h.y,p.x-h.x)*4/Math.PI)+8)%8
   return ['→','↘','↓','↙','←','↖','↑','↗'][angle]+' '+Math.ceil(Math.sqrt(dist2(h,p))/10)
 }
@@ -38,7 +39,7 @@ export function markAlarm(g:CanvasRenderingContext2D,a:FieldReport,xScale:number
 
 // The alert may name our town in fog. Only a current witness can supply
 // a camera position or the position of a column on its way there.
-export function fieldReports(f:Frame):FieldReport[]{
+export function fieldReports(f:Frame,watching?:string):FieldReport[]{
   const b=f.basin,j=b?.journey,v=b?.frontier,list:FieldReport[]=[]
   if(!b||!j?.opening||!v||f.outcome!==null||b.gauntlet)return list
   const fighting=say('In combat','交战中')
@@ -75,7 +76,8 @@ export function fieldReports(f:Frame):FieldReport[]{
     list.push({key:'moon/'+moon.at,title:defend(id),town:id,destination:town,
       contact:up&&moon.remaining&&seen(town)?town:undefined,priority:moon.siege?105:up?85:32,
       detail:t('blood')+' · '+(moon.siege?falling(moon.siege):up?moon.remaining+say(' undead',' 名亡军'):
-        Math.ceil((moon.rises-f.tick)/60)+say('s to rise',' 秒后降临'))})
+        Math.ceil((moon.rises-f.tick)/60)+say('s to rise',' 秒后降临'))+
+        (moon.echoes?say(' · '+moon.echoes+' more fronts opened',' · 另有 '+moon.echoes+' 处起兵'):'')})
   }
   const army=war?.invasion
   const targets=new Set((war?.fronts??[]).filter(a=>a.foe==='rival').map(a=>a.town))
@@ -94,12 +96,17 @@ export function fieldReports(f:Frame):FieldReport[]{
       origin:seen(active?.center)?active.center:undefined,contact,priority:progress?110:contact?90:active?34:22})
   }
   for(const bell of j.afterlife?.bells??[]){
-    if(bell.state!=='blight'||!own(bell.town)||bell.town===moon?.town)continue
-    const town=v.towns[bell.town]
+    if(bell.state!=='blight'||bell.town<0||bell.town===moon?.town)continue
+    const town=v.towns[bell.town],local=own(bell.town)
+    // Scouts can witness an independent siege. Never imply that the
+    // other kingdom's garrison is ours to order around.
+    if(!local&&(!seen(town)||town.owner===0||!bell.siege))continue
     const clash=b.creatures.find(m=>m.hp&&m.undead&&m.hit&&dist2(town,m)<400**2&&seen(m))
-    if(!bell.siege&&!clash)continue
-    list.push({key:'bell/'+bell.id,title:defend(bell.town),detail:say('Undead','亡灵')+' · '+(bell.siege?falling(bell.siege/240):fighting),
-      town:bell.town,destination:town,contact:bell.siege&&seen(town)?town:clash,priority:bell.siege?104:80})
+    const key='bell/'+bell.id
+    // Let the usual witness timeout bridge gaps between hits at a live siege.
+    if(!bell.siege&&!clash&&watching!==key)continue
+    list.push({key,title:local?defend(bell.town):say('Siege · ','围城 · ')+name(bell.town),detail:say('Undead','亡灵')+' · '+(bell.siege?falling(bell.siege/240):fighting),
+      town:bell.town,destination:town,contact:bell.siege&&seen(town)?town:clash,priority:!local?15:bell.siege?104:80})
   }
   for(const source of v.towns)for(const raid of source.city?.watch?.raids??[]){
     if(raid.realm!==(j.realms?.captain??0)||raid.state==='return'||!own(raid.target))continue
@@ -136,6 +143,19 @@ export function fieldReports(f:Frame):FieldReport[]{
 export type CameraReason='march'|'near'|'busy'|'dismissed'|'shown'|'finished'
 type Window={until?:number;last?:Vec;at?:number;dismissed?:boolean;reason?:CameraReason;atSquare?:boolean}
 
+// The 352 x 184 inset sees roughly 530 x 340 world units. Keep the ground
+// still while blows trade places inside the middle half of the picture.
+// Only the camera eases. Commands still use the latest witnessed contact.
+function frameClash(contact:Vec,center:Vec|undefined,ticks:number):Vec{
+  if(!center)return point(contact)
+  const dx=contact.x-center.x,dy=contact.y-center.y
+  const edge=Math.max(Math.abs(dx)/132,Math.abs(dy)/85)
+  if(edge<=1)return center
+  const dt=Math.min(6,ticks)
+  const step=Math.min((1-1/edge)*(1-Math.exp(-dt/8)),dt*5/Math.hypot(dx,dy))
+  return {x:center.x+dx*step,y:center.y+dy*step}
+}
+
 // One viewer, one cutaway. Do not store the selection in the simulation,
 // the journal pin or the other player's frame.
 export class FieldReports{
@@ -146,10 +166,14 @@ export class FieldReports{
   private selected?:string
   private locked?:string
   current?:FieldReport
+  center?:Vec
   changes:{at:number;key:string;reason:CameraReason}[]=[]
   get pinned(){return !!this.locked}
   get tracked(){return this.rows.find(a=>a.key===this.selected)}
-  get alert(){return this.tracked??this.current??this.rows[0]}
+  get alert(){
+    // A new capture can still sound the alarm without stealing the shot.
+    return this.tracked??(this.rows[0]?.priority>=100?this.rows[0]:this.current??this.rows[0])
+  }
   get marker(){return this.tracked??this.alert}
   replayable(key:string){
     const w=this.windows.get(key)
@@ -167,20 +191,26 @@ export class FieldReports{
     if(w)w.dismissed=true
     this.locked=undefined
     this.current=undefined
+    this.center=undefined
   }
   update(f:Frame,busy:boolean){
     if(this.round!==f.round||this.tick>f.tick){
       this.windows.clear()
       this.selected=this.locked=undefined
+      this.current=undefined
     }
+    const watching=this.current?.key,elapsed=f.tick-this.tick
     this.round=f.round;this.tick=f.tick
     this.changes=[]
-    this.rows=fieldReports(f)
+    this.rows=fieldReports(f,watching)
     if(!this.tracked)this.selected=undefined
     if(!this.rows.some(a=>a.key===this.locked))this.locked=undefined
     this.current=undefined
     for(const key of this.windows.keys())if(!this.rows.some(a=>a.key===key))this.windows.delete(key)
-    for(const a of this.rows){
+    // Pick the most urgent front when cutting in. After that, a change of
+    // casualties or risk at another front should not cut the same shot short.
+    const rank=(a:FieldReport)=>a.key===this.locked?3:a.key===this.selected?2:a.key===watching?1:0
+    for(const a of [...this.rows].sort((a,b)=>rank(b)-rank(a))){
       const w:Window=this.windows.get(a.key)??{}
       this.windows.set(a.key,w)
       if(a.contact){
@@ -196,7 +226,7 @@ export class FieldReports{
       const locked=this.locked===a.key
       if(locked&&!a.contact)this.locked=undefined
       const reason:CameraReason=!a.contact?'march':w.dismissed?'dismissed':
-        !locked&&dist2(a.contact,f.heroes[0])<=470**2?'near':
+        !locked&&dist2(a.contact,f.heroes[0])<=(a.key===watching?390:470)**2?'near':
         !locked&&w.until!==undefined&&w.until<=f.tick?'finished':
         busy||this.current||(!locked&&this.locked)?'busy':'shown'
       if(reason!==w.reason)this.changes.push({at:f.tick,key:a.key,reason})
@@ -205,6 +235,8 @@ export class FieldReports{
       this.current=a
       w.until??=f.tick+8*60
     }
-    return this.current
+    const shot=this.current
+    this.center=shot?.contact?frameClash(shot.contact,shot.key===watching?this.center:undefined,elapsed):undefined
+    return shot
   }
 }

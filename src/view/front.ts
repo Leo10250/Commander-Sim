@@ -261,7 +261,7 @@ export class Front {
     const wagon=raid&&v.journey?.conquest?.rival?.convoys?.find(c=>c.id===raid.wagon&&onRoad(c)&&visibility(f,0,c)===2)
     const cart=wagon&&convoyPosition(wagon,f.tick)
     const fallen=captain&&'handoff' in captain&&typeof captain.handoff==='number'
-    const g=this.g, lead=field?field.contact:pin?(pin.slot===undefined?pin.point:f.armies[0][pin.slot]):after?after.point:
+    const g=this.g, lead=field?this.fields.center:pin?(pin.slot===undefined?pin.point:f.armies[0][pin.slot]):after?after.point:
       captain?fallen?captain.point:f.armies[0][captain.slot]:q?.banner?.planted!==undefined ? q : q?.center
     if(!lead)return
     // Frame the encounter around the allied captain. Only bring a rival

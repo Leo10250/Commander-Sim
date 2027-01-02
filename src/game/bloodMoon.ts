@@ -20,6 +20,7 @@ export type MoonView = {
   ends:number
   remaining:number
   siege:number
+  echoes?:number
 }
 
 const night = 40 * 60
@@ -48,7 +49,7 @@ export class BloodMoon {
     if(!q)return
     const {x,y}=this.towns[q.town],active=this.now>=q.rises
     return {name:'blood',serial:-q.at-1,route:0,stage:this.b.stage,active,points:[{x,y}],
-      warning:(q.rises-q.at)/60,duration:night/60,left:((active?q.ends:q.rises)-this.now)/60,
+      warning:(q.rises-q.at)/60,duration:(q.ends-q.rises)/60,left:((active?q.ends:q.rises)-this.now)/60,
       startedAt:active?q.rises:undefined,remaining:active?q.remaining:undefined}
   }
 
@@ -88,21 +89,81 @@ export class BloodMoon {
     this.silent=false
     this.first=false
     const rises=this.now+delay*60
-    v.moon={town:target.id,at:this.now,rises,ends:rises+night,remaining:0,siege:0}
+    v.moon={town:target.id,at:this.now,rises,ends:rises+night+(this.u.expanding?20*60:0),remaining:0,siege:0}
     game.asCaptain(this.defender??game.seatId,()=>j.report({kind:'moon',state:'warning',town:target.id}))
   }
 
+  // Secondary fronts resolve in the same simulation as the local defense.
+  // A victory at home never ends a siege in a different kingdom.
+  private echoes?:{bell:Bell;source:Bell;until:number}[]
+  private awakenFronts(until:number,local:number){
+    const sources=this.v.bells.filter(t=>t.state==='black')
+    const targets=this.towns.filter(t=>t.id>1&&t.id!==local&&t.owner!==0&&
+      !this.v.bells.some(p=>p.town===t.id))
+    const scores=targets.map(t=>{
+      const source=sources.reduce((p,q)=>dist2(t,p)<dist2(t,q)?p:q)
+      const fallen=this.v.graves.filter(g=>!g.claimed&&dist2(t,g)<500**2).length
+      const score=Math.sqrt(dist2(t,source))-Math.min(7,fallen)*460-(t.orcs||t.owner===1?650:0)
+      return {t,source,score}
+    }).sort((a,c)=>a.score-c.score)
+    for(const {t,source} of scores.slice(0,Math.min(2,sources.length))){
+      const bell=this.raiseHost(t,source)
+      this.echoes??=[]
+      this.echoes.push({bell,source,until})
+    }
+  }
+  private withdraw(bell:Bell,source?:Bell){
+    if(bell.state!=='blight')return
+    const v=this.v,b=this.b
+    v.bells=v.bells.filter(p=>p!==bell)
+    b.bites=b.bites.filter(q=>q.bell!==bell.id)
+    const column=this.u.hostiles.filter(m=>m.undead.home===bell.id)
+    const survivors=column.filter(m=>this.u.expanding&&m.undead.memory&&source?.state==='black')
+    for(const m of column){
+      this.u.guard.interrupt(m)
+      if(survivors.includes(m)||m.undead.role==='standard'&&survivors.some(k=>k.id===m.undead.leader))continue
+      this.u.emit('burn',m,m,0,49,39)
+      b.wild.retireRoamer(m)
+    }
+    if(source&&survivors.length){
+      this.u.parish.transfer(survivors,source)
+      this.u.recordFront('retreated',source,survivors.length,undefined,bell.town)
+    }
+  }
+  private otherSieges(){
+    if(!this.echoes?.length||this.now%6)return
+    this.echoes=this.echoes.filter(({bell,source,until})=>{
+      const party=this.u.hostiles.filter(m=>m.undead.home===bell.id&&m.undead.role!=='standard')
+      if(!party.length||this.now>=until||source.state!=='black'||this.towns[bell.town].owner===0){
+        this.withdraw(bell,source)
+        return false
+      }
+      this.u.parish.siege(bell,party)
+      return bell.state==='blight'
+    })
+  }
+
   private rise(t:FrontierTown,source:Bell){
-    const u=this.u,q=this.v.moon!
+    const q=this.v.moon!
     this.v.blood=q.ends
-    const bell=this.bell=u.parish.bell(t,t.id,t.wild<0?undefined:t.wild)
-    bell.known=true
+    this.bell=this.raiseHost(t,source)
+    this.bell.known=true
+    if(this.u.expanding){
+      this.awakenFronts(q.ends,t.id)
+      q.echoes=this.echoes?.length
+    }
+  }
+
+  private raiseHost(t:FrontierTown,source:Bell){
+    const u=this.u,bell=u.parish.bell(t,t.id,t.wild<0?undefined:t.wild)
     // Each surviving bell has a real settlement level. The summoner can
     // raise battlefield casualties during the siege, including defenders.
     const roles:DeadRole[]=['giant','caller','revenant','revenant','ghoul','ghoul','ghoul','ghoul']
     if(source.level>=2)roles.push('giant','revenant')
     if(source.level>=3)roles.push('giant')
+    if(u.expanding)roles.push('revenant','revenant','ghoul','ghoul')
     const direction=facing(t,source)
+    let caller:Dead|undefined
     for(const [i,role] of roles.entries()){
       // The inner ring is the marked, haunted square. Its larger outer
       // host still has to break gates and contend with any watchtowers.
@@ -110,22 +171,21 @@ export class BloodMoon {
       const r=i===0||i===2||i===4||i===5?134:role==='caller'?401:300+23*(i%3)
       const p={x:t.x+Math.cos(a)*r,y:t.y+Math.sin(a)*r}
       const m=u.spawn(role,p,bell.id)
+      if(role==='caller')caller=m
+      if(caller&&u.expanding&&(i===3||i===6||i===7)){
+        m.undead.escort=caller.id
+        Object.assign(m,{x:caller.x+Math.cos(i*2.4)*47,y:caller.y+Math.sin(i*2.4)*47})
+      }
       m.undead.pause=this.now+48
       u.emit('raise',m,m,0,54,role==='giant'?89:41)
     }
+    u.recordFront('battlefront',bell,roles.length,undefined,source.town)
+    return bell
   }
 
   private finish(state:Exclude<MoonReport['state'],'warning'>){
     const v=this.v,b=this.b,t=v.moon!.town,bell=this.bell
-    if(bell && bell.state==='blight'){
-      v.bells=v.bells.filter(p=>p!==bell)
-      b.bites=b.bites.filter(q=>q.bell!==bell.id)
-      for(const m of this.u.hostiles)if(m.undead.home===bell.id){
-        this.u.guard.interrupt(m)
-        this.u.emit('burn',m,m,0,49,39)
-        b.wild.retireRoamer(m)
-      }
-    }
+    if(bell)this.withdraw(bell,this.source)
     if(state==='held'){
       b.award(0,'survived',-v.moon!.at-1)
       b.teams[0].ward=Math.max(15,b.teams[0].ward)
@@ -150,6 +210,7 @@ export class BloodMoon {
       b.game.asCaptain(seat,()=>this.advance())
       return
     }
+    this.otherSieges()
     if(!q){
       // The first defense must finish before this can become a decision.
       // An unattended market can last indefinitely. Don't let it block

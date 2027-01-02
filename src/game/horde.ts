@@ -157,7 +157,8 @@ export class Horde {
       for (const target of this.towns) {
         // A sovereign garrison is not an undefended village. After a
         // conquest the new ruler must provide their own watch.
-        if (independentCity(target) || target.orcs || b.journey?.unliving?.occupied(target) || this.bands.some(a => a.to === target.id)) continue
+        const contested=independentCity(target)||b.journey?.unliving?.occupied(target)
+        if (contested&&(dawn||!b.journey?.memory)||target.orcs||this.bands.some(a=>a.to===target.id&&a.from!==a.to))continue
         // The scripted first defense has its own expedition. Let the
         // settlement have a quiet season before it becomes a target again.
         if(b.journey?.memory && target.owner===0 && (!b.journey.founded ||
@@ -177,6 +178,10 @@ export class Horde {
            !target.danger && !this.packs.some(p=>this.towns[p.to].owner===0)){
           score-=target.id===j.seat?1600:3100
         }
+        if(!dawn&&b.journey?.memory){
+          if(b.journey.unliving.occupied(target))score-=1950
+          else if(target.owner===1)score-=1550
+        }
         if(refugeRaid)score-=9000
         if (dawn) {
           const refuge = this.towns[1], distance = Math.sqrt(dist2(target, refuge))
@@ -189,7 +194,7 @@ export class Horde {
       }
     }
     if (from && to){
-      if(!dawn&&b.journey?.memory&&to.owner!==-1)this.plan(b,from,to)
+      if(!dawn&&b.journey?.memory&&(to.owner!==-1||to.city||b.journey.unliving.occupied(to)))this.plan(b,from,to)
       else this.send(b,from,to,dawn)
     }
   }
@@ -419,6 +424,7 @@ export class Horde {
       wild.progress = 0
     }
     t.owner = -1
+    b.journey?.unliving?.parish.dislodge(t.id)
     t.orcs = true
     t.changed = now
     t.recruits = t.enlisted = 0
@@ -512,6 +518,7 @@ export class Horde {
     const foes: Victim[] = [...defenders,...(b.journey?.stand.defenders(t.id)??[]), ...b.game.fighters, ...(b.frontier!.view.folk ?? []), ...(b.journey?.unliving?.hostiles??[])]
     for (const h of b.game.heroes)
       for (const u of b.units(h.side)) if (u.hp && !TYPES[u.kind].air) foes.push(u)
+    if(b.journey?.memory&&b.cityGuards)foes.push(...b.cityGuards)
     // Local archers can thin the pack before it reaches the square.
     for (const guard of defenders) {
       if ((this.volleys.get(guard) ?? 0) > now || !b.wild.free(guard)) continue
@@ -640,7 +647,7 @@ export class Horde {
     }
     if (b.game.tick >= this.nextMarch) {
       this.muster(b)
-      this.nextMarch = b.game.tick + (b.journey?.memory?145:32) * seconds
+      this.nextMarch = b.game.tick + (b.journey?.memory?68:32) * seconds
     }
     this.report(b.game.tick)
   }

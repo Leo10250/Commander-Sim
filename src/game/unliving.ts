@@ -1,8 +1,9 @@
+import { diagnostics } from './diagnosticHooks'
 import { stream } from './atlas'
 import type { Infantry } from './army'
 import type { Basin } from './basin'
 import type { Bell, Dead, DeadRole, Grave, Memory, Rite, RiteCue, UnlivingView } from './afterlife'
-import { boundCaller, graveRole, mobileDead } from './afterlife'
+import { boundCaller, graveRole, hearseCapacity, mobileDead } from './afterlife'
 import { Blackguard, type Escort } from './blackguard'
 import { BloodMoon } from './bloodMoon'
 import { EternalCrown, riteTargets } from './eternalCrown'
@@ -54,6 +55,19 @@ export class Unliving {
     this.eclipse=new BloodMoon(b,this)
   }
   private get now(){return this.b.game.tick}
+  get expanding(){return !!this.b.journey?.memory||this.view.capacity!==undefined}
+  // Create the retinue after the save graph is seeded. Loading an older
+  // campaign must not add guards to a caller who already lost them.
+  mobilize(){
+    if(this.view.capacity!==undefined)return
+    this.view.capacity=hearseCapacity
+    const host=this.hostiles,caller=host.find(m=>m.undead.role==='caller'&&m.undead.home===0)
+    if(!caller||caller.undead.born!==0||host.some(m=>m.undead.escort===caller.id))return
+    for(let i=0;i<5;i++){
+      const soldier=this.spawn(i===4?'giant':'revenant',offset(caller,i*2.4,i<3?54:125),0)
+      if(i<3)soldier.undead.escort=caller.id
+    }
+  }
   private get hero(){return this.b.game.heroes[0]}
   get hostiles(){return this.b.creatures.filter((m):m is Dead=>!!m.hp && !!m.undead)}
   mobile(m:Dead){
@@ -113,6 +127,11 @@ export class Unliving {
     if(list.length>=132)list.shift()
     list.push(cue)
     return cue
+  }
+  recordFront(state:'loaded'|'intercepted'|'delivered'|'raised'|'conquered'|'liberated'|'sortie'|'retreated'|'battlefront',
+    bell:Bell, count:number, grave?:Grave, from?:number){
+    diagnostics.get(this.b.game)?.add('events',{tick:this.now,kind:'necromancy',state,town:bell.town,id:bell.id,
+      count,grave:grave?.id,side:grave?.side,unit:grave?.kind,from})
   }
   news(kind:string,name?:string){
     if(this.now<this.newsUntil && kind==='found')return
@@ -217,10 +236,13 @@ export class Unliving {
     if(!this.bury(g))return
     return this.rise(g,p,ally,home)
   }
+  reinforce(g:Grave,p:Vec,home:number){return this.rise(g,p,false,home)}
   // Once delivered there is no grave on the ground to take a second time.
   private rise(g:Grave,p:Vec,ally:boolean,home:number){
     const role=graveRole(g)
     const m=this.spawn(role,p,home,ally,g)
+    const bell=!ally&&this.view.bells.find(t=>t.id===home)
+    if(bell)this.recordFront('raised',bell,1,g)
     this.emit('raise',m,m,0,45,role==='dragon'?83:39,ally)
     if(g.name && !g.vesper){
       this.b.journey!.legionFor(g).remembrance(g.name,ally?'returned':'stolen')
@@ -260,16 +282,17 @@ export class Unliving {
     }
     const nearby=dist2(m,b.game.nearestHero(0,m))<640**2
     if(d.role==='wagon'){
-      const w=this.cargo.get(m.id)
+      const w=this.cargo.get(m.id),home=v.bells.find(t=>t.id===d.home)
+      if(home?.state==='black'&&this.expanding)home.rebuild=this.now+45*60
       for(const [i,g] of (w?.load??[]).entries()){
         const p=offset(m,i*2.39,48)
         this.view.graves.push({...g,...p,at:this.now,claimed:undefined})
+        if(home)this.recordFront('intercepted',home,1,g)
         this.emit('sever',m,p,0,32,34,true)
       }
       if(w?.stop)delete w.stop.claimed
       this.cargo.delete(m.id)
       if(nearby){
-        const home=v.bells.find(t=>t.id===d.home)
         if(home){
           home.known=true
           if(!home.id)v.anchorKnown=true
@@ -365,12 +388,12 @@ export class Unliving {
     if(!this.b.wild.free(m) || this.now<w.next)return
     if(t.state!=='black'){m.hp=0;return}
     if(w.stop && !v.graves.includes(w.stop))delete w.stop
-    if(!w.stop && w.load.length<5){
+    if(!w.stop && w.load.length<(this.view.capacity??5)){
       let cost=Infinity
       for(const g of v.graves){
         if(g.claimed!==undefined)continue
         const score=dist2(m,g)/(g.name?9:1)
-        if(score<cost && (!w.load.length||score<280**2)){cost=score;w.stop=g}
+        if(score<cost && (!w.load.length||score<(this.expanding?520:280)**2)){cost=score;w.stop=g}
       }
       if(w.stop)w.stop.claimed=m.id
     }
@@ -384,14 +407,16 @@ export class Unliving {
       if(this.bury(g)){
         this.emit('siphon',g,m,0,34,23)
         w.load.push(g)
+        this.recordFront('loaded',t,w.load.length,g)
         d.cargo=w.load.length
-        w.next=this.now+43
+        w.next=this.now+(this.expanding?28:43)
       }
       delete w.stop
     }else if(w.load.length){
       t.souls+=w.load.length
       this.emit('build',m,t,0,56,99)
       const pile=w.load.splice(0)
+      this.recordFront('delivered',t,pile.length)
       this.parish.deliver(t,pile,(g,p)=>this.rise(g,p,false,t.id))
       d.cargo=0
       w.next=this.now+119
@@ -477,6 +502,10 @@ export class Unliving {
     if(v.anchor===undefined)this.retreat=false
   }
   advance(){
+    if(this.b.journey?.memory&&this.view.capacity===undefined){
+      if(this.now<=2)this.mobilize()
+      else this.view.capacity=hearseCapacity
+    }
     const v=this.view,game=this.b.game,host=this.hostiles,root=v.bells[0]
     if(this.b.journey?.opening)this.eclipse.advance()
     if(!root)return
@@ -514,6 +543,14 @@ export class Unliving {
         if(!knight?.hp)m.hp=0
         else if(dist2(knight,m)>88**2)this.walk(m,knight,110)
         continue
+      }
+      if(d.escort!==undefined){
+        const caller=host.find(c=>c.id===d.escort&&c.hp&&c.undead.home===d.home)
+        if(caller){
+          this.guard.act(m,offset(caller,m.id*2.4,50),caller)
+          continue
+        }
+        delete d.escort
       }
       const goal=this.parish.goal(m,t)
       if(d.role==='king' && this.retreat && this.b.wild.free(m)){

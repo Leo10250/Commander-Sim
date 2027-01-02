@@ -231,6 +231,10 @@ export class CampaignDiagnostics extends JournalHistory {
       merchants:wagons.length,foreign:wagons.filter(w=>foreignWagon(w,towns)).length,
       loaded:wagons.filter(w=>w.load).length,raidable:wagons.filter(w=>raidWagon(market,w,towns,j.relics.view.bow.merchant)).length,
       hostiles:hostile.length,strongEnemies:hostile.filter(m=>m.max>=400).length,
+      blackBells:j.unliving.view.bells.filter(t=>t.state==='black').length,
+      deathHosts:hostile.filter(m=>m.undead).length,raisedTroops:hostile.filter(m=>m.undead?.memory).length,
+      hearseLoad:hostile.reduce((n,m)=>n+(m.undead?.cargo??0),0),graves:j.unliving.view.graves.length,
+      orcTowns:towns.filter(t=>t.orcs).length,
       wildGuards:b.wilderness.reduce((n,w)=>n+w.guards,0),
       foundedAt:j.founded?j.foundedAt:undefined,peaceAt:j.peaceAt,
     },tick)!

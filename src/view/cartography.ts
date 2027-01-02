@@ -761,7 +761,7 @@ export class CampaignMap {
       const pos=this.xy(point)
       this.labels.push({x:pos.x-42,y:pos.y-(pos.y+42<h?20:42),w:84,h:62})
     }
-    const label = selected ? townName(selected)+(selected.city&&selected.owner===-1?' · '+townOwner(selected,v.journey):'') :
+    const label = selected ? townName(selected)+(selected.blackBell||selected.city&&selected.owner===-1?' · '+townOwner(selected,v.journey):'') :
       wild>=0 ? rankedName(places[wild].kind) : p.order.scout ? say('Scout here', '在此侦察') :
       fire >= 0 ? say('Watchfire', '烽火台') :
       !visibility(f,s,q) ? say('Uncharted', '未知区域') : targetLabel(v,s,q)
@@ -786,7 +786,7 @@ export class CampaignMap {
     for(const town of v.frontier?.towns??[]){
       if(!town.city||town===selected||town===seat||!knownTown(f,town,s))continue
       const status=cityAlert(town,v.journey)
-      const name=townName(town)+(status||town.orcs?' · '+townOwner(town,v.journey):'')
+      const name=townName(town)+(status||town.orcs||town.blackBell?' · '+townOwner(town,v.journey):'')
       this.label(town,name,chartTownColor(f,town),20,'pin',cityAnchor(f,town,w,h))
     }
     for(const mark of assignments)if(mark!==assignment)
@@ -860,7 +860,7 @@ export class CampaignMap {
     }
     for (const town of v.frontier?.towns ?? [])
       if (!town.city && town !== keep && town !== selected && town !== seat && visibility(f,s,town) && !sources.some(r=>r.town===town.id) && !assignments.some(m=>m.point===town))
-        this.label(town, townName(town), chartTownColor(f,town), 16)
+        this.label(town, townName(town)+(town.blackBell?say(' · Black Bell',' · 丧钟'):''), chartTownColor(f,town), 16)
     for (const [i, b] of v.sites.entries()) {
       const seen = visibility(f,s,b)
       if (!seen || q.site === i || chartTown(v, i, -1) || (w < 700 && i > 5 && (seen === 1 || !disputed(b)))) continue

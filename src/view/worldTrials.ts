@@ -20,7 +20,7 @@ function scene(mode:WorldTrial){
   if(cached)return cached
   const g=canvas(392,96),rand=random(334)
   const ink='#11122b',light='#ffffd4'
-  const dark=['five','lost','bones','echoes','veyr','bloodMoon'].includes(mode)
+  const dark=['five','lost','bones','echoes','veyr','bloodMoon','longNight'].includes(mode)
   const hot=startsRival(mode)||titanDemo(mode)||['highway','freeport','sunbird','patrol','fronts','skyguard','gauntlet','onslaught'].includes(mode)
   const [sky,haze,mist,far,pine,stream,sun]=dark?['#131436','#50589e','#f7999c','#593e7d','#242449','#405599','#71ffcd']:
     hot?['#49275c','#ff673e','#ffdc7e','#a64558','#431e46','#b6424c','#ffce43']:
@@ -207,7 +207,7 @@ function scene(mode:WorldTrial){
   gradient.addColorStop(0,sky);gradient.addColorStop(.6,haze);gradient.addColorStop(1,mist)
   g.fillStyle=gradient;g.fillRect(0,0,392,96)
   for(let i=0;i<140;i++)rect(g,i%2?mist:light,rand()*392,rand()*43,1,1)
-  for(const r of [43,32,23])oval(g,mode==='bloodMoon'?(r===23?'#ff5558':'#ff45454d'):r===23?light:sun+'30',255,34,r,r)
+  for(const r of [43,32,23])oval(g,mode==='bloodMoon'||mode==='longNight'?(r===23?'#ff5558':'#ff45454d'):r===23?light:sun+'30',255,34,r,r)
   for(let i=0;i<45;i++)rect(g,mist+'66',rand()*392,9+rand()*42,5+rand()*31,1)
   for(let k=0;k<2;k++)for(let i=0;i<392;i++){
     const h=Math.abs(Math.sin(i*.037+k*4))**2*14+Math.sin(i*.018)*9+rand()*3
@@ -494,6 +494,7 @@ export function worldLobby(mode:WorldTrial){
     banners:[say('Call the banners','召集各军'),say('Your soldiers live in their towns. Open Tab → Army to choose captains and call them to you, or place a rally flag on the map. Press Tab to resume and watch the columns march. Send them home to travel with your party again.','士兵平时驻守家乡。按 Tab → 军队，任命队长、召集各军，或在地图上设置集结点。再按 Tab 继续，观看各路军队行军。遣返军队后可带同伴继续冒险。')],
     breach:[say('Break the siege line','攻破防线'),say('You carry Sunfall and Phoenix Plate. March east until you see the camp. Press 3 to charge and cover the rams with J. Keep ground soldiers in the ring while you strike the camp.','你身穿不死鸟战甲，手持落日巨剑。向东发现主营后按 3 冲锋，用 J 掩护冲车。让地面士兵留在圆环内，趁机攻击主营。')],
     fronts:[say('Two fronts','两线作战'),say('Orcs are marching on Ashwick. Press Tab to send a squad to defend it while you lead the rest toward the rival camp. If your own camp falls, the kingdom falls.','兽人正在进军灰木村。按 Tab 派出小队驻守，亲率余部攻打敌营。主营失守则王国灭亡。')],
+    longNight:[say('The Long Night','长夜围城'),say('Hold Ashwick. Another host will rise beyond your borders. Break through the escort and stop the summoner before the fallen join its ranks.','守住灰木村。远方也会有亡军起兵。突破近卫，打断召唤师，别让阵亡者变成它的援军。')],
     bloodMoon:[say('Blood Moon','血月'),say('The dead are coming for Ashwick. Hold the square or send a squad with Tab. If it falls, clear the dead and silence the bell.','亡者正逼近灰木村。亲自守卫广场或按 Tab 派兵。若失守，消灭亡者并让黑钟沉寂。')],
     rescue:[say('Walking Citadel','行走巨城'),say('You steer the Walking Citadel. Press F to send the crew on a rescue patrol. Recall them through Tab. Open P → K to check the horn.','你在掌舵。按 F 派出救援队，在 Tab 中召回巨城。按 P → K 查看号角。')],
     veyr:[say('Death King Veyr','死王维尔'),say('Approach Veyr to the east. Face his strike and tap K on gold. Defeat him for the Crown of Blades.','向东接近维尔。面向他的攻击，在金光亮起时轻按 K。击败他夺取万剑王冠。')],

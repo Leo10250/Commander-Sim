@@ -306,11 +306,14 @@ export class FieldIntel {
       }
       if(flag && !visibleFlag(flag))delete b.journey.localFlag
       if(b.journey.companyFlags)b.journey.companyFlags=b.journey.companyFlags.filter(visibleFlag)
+      // Remember the flag last witnessed by this viewer. Do not reveal a
+      // distant conquest (or liberation) through the map or town tooltip.
+      const bells=b.journey.afterlife?.bells
       v.towns=v.towns.map(t=>{
-        if(live(t))return this.towns[t.id]=t
+        if(live(t))return this.towns[t.id]={...t,blackBell:bells?.some(k=>k.town===t.id&&k.state==='black')}
         const memory=this.towns[t.id]
         const loss=lost?.find(p=>p.town===t.id)
-        const last={...(memory??t),owner:memory?.owner??-1,orcs:memory?.orcs,scorched:memory?.scorched,
+        const last={...(memory??t),owner:memory?.owner??-1,orcs:memory?.orcs,blackBell:memory?.blackBell,scorched:memory?.scorched,
           rank:memory?.rank??0,population:memory?.population??0,danger:false}
         if(t.city){
           // A demand or truce reaches our court even after the scout leaves.
@@ -322,7 +325,7 @@ export class FieldIntel {
           if(!terms)last.city.annexed=true
           if(terms&&!s)last.city.relations[seat]={...terms}
         }
-        if(loss)return this.towns[t.id]={...last,owner:loss.flag==='rival'?1:-1,orcs:loss.flag==='orc'}
+        if(loss)return this.towns[t.id]={...last,owner:loss.flag==='rival'?1:-1,orcs:loss.flag==='orc',blackBell:loss.flag==='dead'}
         return last
       })
       v.wagons=v.wagons.filter(live)

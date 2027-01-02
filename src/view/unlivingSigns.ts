@@ -70,7 +70,18 @@ export function crownLine(f:Frame){
   const home=a.bells.find(t=>near(t) && t.state==='black')
   if(home && !home.id && a.anchor!==undefined)return [say('The Hollow King','空心王'),say('Break the anchor to end his reign','击碎命匣，阻止重生')]
   if(local.some(m=>m.undead!.role==='dragon'))return [say('Hollow Vesper','空骸维斯帕'),say('Get behind the sweeping breath','绕到龙息后方')]
-  if(local.some(m=>m.undead!.role==='wagon'))return [say('Black hearse','灵车'),say('Intercept it before the bell tolls','截住灵车，阻止亡者复生')]
+  const cart=local.find(m=>m.undead!.role==='wagon')
+  if(cart){
+    const count=cart.undead!.cargo??0
+    return [say('Black hearse','灵车')+' · '+count+'/'+(a.capacity??5),count?
+      say('Break the cart to recover the fallen','击毁灵车，夺回阵亡者的遗骸'):say('Intercept it before the bell tolls','截住灵车，阻止亡者复生')]
+  }
+  const march=home?.lastMarch
+  if(march&&f.tick-march.at<35*60){
+    const target=b.frontier?.towns[march.to]
+    return [say('The bell sent ','丧钟派出 ')+march.count+say(' troops',' 名亡军'),
+      target&&visibility(f,0,target)?say('Marching on ','正向这里进军 · ')+townName(target):say('Clear the square to cut off reinforcements','清除广场守军，夺回丧钟，截断增援')]
+  }
   const siege=a.bells.find(t=>near(t)&&t.state==='blight')
   if(siege)return [siege.town>=0?townName(b.frontier!.towns[siege.town]):black(),say('Hold the square · Stop the dead','守住广场，击退亡军')]
   if(home && !home.id && a.hunt)return [say('The last hunt','终猎'),say('P   Follow the king beyond the bell','P   追踪远征途中的空心王')]
@@ -105,7 +116,10 @@ export function unliving(f:Frame){
       '跟随灵车，夺取丧钟或拾取空心王的永恒王冠，决定亡者的命运。摧毁命匣，阻止他重生。')
   const hint=c.path==='sealed'?cast(f):a.relic?say('Walk over the crown','走近拾取王冠'):a.choice!==undefined?options(f):a.anchorKnown && a.anchor!==undefined?
     say('Break the anchor','打碎命匣'):say('Hunt the Hollow King','追猎空心王')
-  return {title,story,mark,hint,place:target,radius:89,status:c.stage?crownProgress(c):say('On the road','寻找灵车')}
+  const occupied=f.basin!.frontier?.towns.filter(t=>t.blackBell).length??0
+  const war=occupied?say('Last seen under black bells: '+occupied+'. Destroy loaded hearses and retake their squares to cut off reinforcements. ',
+    '已探明亡灵占城 '+occupied+' 座。截杀载满遗骸的灵车，夺回丧钟，切断增援。'):''
+  return {title,story:war+story,mark,hint,place:target,radius:89,status:c.stage?crownProgress(c):say('On the road','寻找灵车')}
 }
 
 const height:Record<DeadRole,number>={ghoul:20,revenant:29,knight:44,wagon:43,standard:52,anchor:56,caller:43,king:80,giant:107,dragon:105}
@@ -134,9 +148,10 @@ export function deadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     if(z<.67)continue
     const title=k==='king'?say('Hollow King','空心王')+' '+['','I','II','III'][d.rank??1]:
       k==='giant'?say('Bone giant','骸骨巨人'):k==='dragon'?d.shattered?say('Rebuilding','重组中'):d.memory?.vesper?say('Hollow Vesper','空骸维斯帕'):say('Bone wyrm','骨龙'):
-      k==='anchor'?say('Soul anchor','命匣'):k==='wagon'?say('Hearse','灵车')+' · '+(d.cargo??0)+'/5':
+      k==='anchor'?say('Soul anchor','命匣'):k==='wagon'?say('Hearse','灵车')+' · '+(d.cargo??0)+'/'+(a.capacity??5):
       k==='standard'?say('Black standard','黑旗'):k==='knight'?d.memory?.name??say('Death knight','死亡骑士'):
-      k==='caller'?say('Summoner','召唤师'):undefined
+      k==='caller'?say('Summoner','召唤师')+(!d.ally&&a.capacity?say(' · Guard ',' · 近卫 ')+
+        f.basin!.creatures.filter(c=>c.hp&&c.undead?.escort===m.id&&dist2(c,m)<210**2&&visibility(f,0,c)===2).length:''):undefined
     if(title)label(m,title,ink,lift+7/z)
   }
   if(a.relic && visibility(f,0,a.relic)===2)label(a.relic,crownName(),'#ffe889',61)
@@ -145,7 +160,8 @@ export function deadSigns(g:CanvasRenderingContext2D,f:Frame,screen:(p:Vec)=>Vec
     if(t.state==='blight' && t.siege)label(t,say('Falling','沦陷')+' · '+Math.floor(t.siege*100/240)+'%','#ffb1a0',136)
     if(t.state==='black' && z>.72){
       const camp=f.basin!.frontier?.towns[t.town]?.culture==='orc'
-      label(t,black()+' '+['','I','II','III'][t.level]+say(' · Bones ',' · 骨骸 ')+t.bones+(camp?'/3':'/5'),'#c4fff1',196)
+      label(t,black()+' '+['','I','II','III'][t.level]+say(' · Bones ',' · 骨骸 ')+t.bones+(camp?'/3':'/5')+
+        (t.reserve?say(' · Reserves ',' · 预备 ')+t.reserve:''),'#c4fff1',196)
     }
     if(a.choice===t.id)label(t,options(f),'#ffe086',125)
   }

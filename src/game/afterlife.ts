@@ -4,6 +4,7 @@ import type { Drill } from './legion'
 import type { CrownView } from './eternalCrown'
 
 export type DeadRole='ghoul'|'revenant'|'knight'|'caller'|'king'|'giant'|'dragon'|'wagon'|'anchor'|'standard'
+export const hearseCapacity=10
 export type Memory={
   id:number; kind:Kind; gear:number; side:Owner; name?:string; drill?:Drill; town?:number
   color?:number; serial?:number; vesper?:boolean; captain?:Side
@@ -19,13 +20,15 @@ export function graveRole(g:Grave):DeadRole {
 export type DeadMark={
   role:DeadRole; home:number; ally:boolean; born:number; memory?:Memory; captain?:Side
   rank?:number; moving?:boolean; cast?:number; shattered?:number; cargo?:number; broken?:boolean
-  leader?:number; pause?:number
+  leader?:number; pause?:number; escort?:number
   command?:{order:Order;post?:Vec}
 }
 export type Dead=Mob & {undead:DeadMark}
 export type Bell=Vec & {
   id:number; town:number; state:'blight'|'black'|'free'|'bound'; at:number
   level:number; souls:number; bones:number; known:boolean; siege?:number; wild?:number; captain?:Side
+  source?:number; reserve?:number; relief?:number; next?:number; rebuild?:number
+  lastMarch?:{at:number;count:number;to:number}
 }
 export function boundCaller(m:Dead,bells:Bell[]){
   if(m.undead.role==='caller')return bells.find(t=>t.id===m.undead.home&&t.state==='bound')
@@ -39,6 +42,7 @@ export type UnlivingView={
   bells:Bell[]; graves:Grave[]; allies:Dead[]; cues:RiteCue[]; crown:CrownView
   /** Snapshot of actual army capacity, irrespective of first-life slots. */
   ranks?:{used:number;limit:number;summoned:number}
+  capacity?:number
   king?:number; anchor?:number; anchorKnown:boolean; returns:number; rebirth?:number
   relic?:Vec; choice?:number; target?:number; hunt?:Vec
   moon?:import('./bloodMoon').MoonView

@@ -588,6 +588,7 @@ export type Mob = Vec & {
   militia?: { town:number; slot:number; friendly:boolean }
   cityGuard?: number
   cityRaid?: Side
+  cityPatrol?: true
   citySwing?: number
   undead?: import('./afterlife').DeadMark
   citadel?:'body'|'left'|'right'

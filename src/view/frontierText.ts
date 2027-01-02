@@ -104,11 +104,12 @@ export function otherSiteColor(v:BasinView,site:number) {
   if(seat!==undefined)return playerColor(seat).base
 }
 export function townColor(p:FrontierTown,j?:JourneyView) {
+  if(p.blackBell)return '#d4a0ff'
   if(independentCity(p))return civicColor(p,j)
   const seat=j?.company||j?.realms ? townSeat(p,j) : undefined
   return seat!==undefined?playerColor(seat).ink:p.orcs?'#ff9555':p.owner===-1?'#ffdb8a':p.owner===0?'#80ecff':'#ff947a'
 }
-export const townOwner=(p:FrontierTown,j?:JourneyView)=>independentCity(p)?cityStatus(p,j):
+export const townOwner=(p:FrontierTown,j?:JourneyView)=>p.blackBell?say('Black Bell','亡灵占领'):independentCity(p)?cityStatus(p,j):
   p.orcs?say('Orc horde','兽人部落'):p.owner===-1?p.city?say('Unclaimed','无主'):say('Independent','独立'):
   otherTown(p,j)?j?.realms?.mode==='war'?say('Rival player','敌对玩家'):say('Partner kingdom','友方王国'):
   p.owner===0?(j?realmName(j):say('Your kingdom','你的王国')):j?.heart?crownName(j.heart.rival):say('Rival empire','敌方帝国')

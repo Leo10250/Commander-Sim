@@ -33,7 +33,7 @@ export type FrontierTown = Vec & {
   alarm:number; changed:number; built:number; recruits:number; enlisted:number
   arrived:number; source:number; received:FrontierWagon['kind']; visits:number
   quarter?:Culture; founded?:number; origin?:number
-  orcs?:boolean; scorched?:boolean; royalCamp?:true
+  orcs?:boolean; blackBell?:boolean; scorched?:boolean; royalCamp?:true
   sanctuary?:number; salvage?:Vec
 }
 export type FrontierWagon = Vec & {

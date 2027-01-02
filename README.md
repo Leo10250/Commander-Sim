@@ -20,11 +20,11 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**IV.5.4 · What is at risk?** is playable locally in solo, shared and separate kingdoms. Leo found raids easy to ignore, hard to locate and rarely worth watching. The current objective and coronation progress now stay in view. Click a warning to track the destination, then press **M** to see the approach. Distant fighting and disasters can open a live view when someone can see the danger.
+**IV.5.5 · Who inherits the battlefield?** is playable locally in solo, shared and separate kingdoms. Leo wanted distant wars to change the world and found the live view jumped between soldiers. The inset now holds one fight and pans as the front moves. Try `?world=fronts` to watch the raid. Summoners now travel with guards. A hearse can bring ten casualties back from a battle. A captured bell can send the survivors of one war into the next. Orcs, the rival and independent city watches fight over the same ground while you are away.
 
-In an ordinary campaign, finish the first town building. Orcs can now call on nearby stockades and meet on the road. Try intercepting one column or trusting the town to hold. For a quick test of the warning and camera, open `?world=fronts` on the local server.
+Try `?world=longNight` on the local server. Hold Ashwick or break through to the summoner. A second siege can continue beyond the frontier even after you win at home. In a regular campaign, scout the same road twice and watch for violet flags. Try breaking a loaded hearse before it reaches a bell.
 
-**Question for play.** Can you tell when to leave your own quest to help, and when your preparations have bought you the freedom to keep going? IV.5.5 remains a proposal for factions growing and conquering beyond your sight. [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
+**Question for play.** Did a war you missed change where you could travel? Could a timely interception or a well-defended town keep one defeat from feeding the next? [Current direction and test plan](docs/campaign-recovery.zh-CN.md) · [Investigation](docs/world-threat-investigation.zh-CN.md) · [Original review](docs/coop-design-review.zh-CN.md)
 
 **Chapter V direction** — The finale combines a war among kingdoms, hard choices about what to save and extraordinary powers earned through the campaign. Players who build and sustain towns can wield supernatural powers of their own. In separate kingdoms, both rulers can pursue different and even incompatible endings. [The Last War](CAMPAIGN.md#chapter-v--the-last-war)
 

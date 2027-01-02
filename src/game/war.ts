@@ -129,7 +129,7 @@ export class War {
     }else if('id' in v){
       if('formation' in self){
         if(b.wild.damage(v,damage,self.side,false,false,self))self.merit+=2
-      }else if(v.undead)b.wild.clash(v,damage,self)
+      }else if(v.undead||v.cityPatrol)b.wild.clash(v,damage,self)
       else return false
     }else{
       const result=b.game.hitHero(v,self,damage,3)
@@ -179,6 +179,7 @@ export class War {
     for(const h of b.game.fighters)if(dist2(h,home)<=reach**2)consider(h)
     b.game.army.nearby(home,reach,consider)
     for(const m of b.creatures)if(m.undead && dist2(m,home)<reach**2)consider(m)
+    if(style==='stockade')for(const m of b.cityGuards??[])if(m.cityPatrol&&dist2(m,home)<reach**2)consider(m)
     const pack=targets.length||style==='stockade' ? b.wild.militia(guard.place) : []
     return this.turn(style,self,guard,guard,home,pack,targets,(p,speed)=>{
       const k=Math.min(1,(reach+70)/Math.max(1,Math.sqrt(dist2(home,p))))
