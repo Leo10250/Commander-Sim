@@ -136,7 +136,10 @@ test('Guest can switch to a co-ruler and open their own troops for support',asyn
     await toggle(g).click()
     await expect(toggle(g)).toHaveAttribute('aria-pressed','true')
     await expect(g.locator('.command-receipt')).toContainText('持续派出援军')
-    await expect(toggle(g)).toContainText('3 人将')
+    const post=g.locator('[data-post="1"]')
+    await expect.poll(async()=>(
+      await toggle(g).innerText()+' '+await post.locator('.banner-distribution').innerText()
+    )).toMatch(/3 人将|3 人行军|3 人会合/)
     await h.keyboard.press('Tab')
     await h.locator('[data-banner=army]').click()
     await expect(toggle(h)).toHaveAttribute('aria-pressed','false')

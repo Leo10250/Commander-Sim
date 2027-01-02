@@ -56,14 +56,13 @@ test('Mac launcher keeps both players and room signaling on one private origin',
   await act(host, 'start').click()
   for (const page of [host, guest]) {
     await stage(page, 'game')
-    // The game stage starts before the first authoritative army snapshot.
-    await expect(page.locator('[data-force-menu] b')).toHaveText('2')
-    await expect(page.locator('[data-order=follow]')).toHaveAttribute('aria-pressed', 'true')
+    // The first authoritative campaign snapshot marks a commander with no followers.
+    await expect(page.locator('#hud')).toHaveClass(/\balone\b/)
     await expect(page.locator('body')).toHaveAttribute('data-ice', '[]')
   }
-  await guest.keyboard.press('2')
-  await expect(guest.locator('[data-order=hold]')).toHaveAttribute('aria-pressed', 'true')
-  await expect(host.locator('[data-order=follow]')).toHaveAttribute('aria-pressed', 'true')
+  await guest.locator('#open-map').click()
+  await expect(guest.locator('#overview')).toBeVisible()
+  await expect(host.locator('#overview')).toBeHidden()
   expect(outside).toEqual([])
   const local = 'ws://' + origin.host + '/rooms/peerjs'
   expect(sockets.length).toBeGreaterThanOrEqual(2)

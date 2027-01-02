@@ -84,8 +84,12 @@
 #road-modal #office [data-art] img {width:100%;height:100%}
 #road-modal #office header button {font-size:1em;padding:.4em .8em}
 #road-modal #office .work-tabs {gap:.18em;padding:3px;background:#0b1524;border-radius:var(--tile-radius)}
-#road-modal #office .work-tabs:has([data-office=local]) {grid-template-columns:1fr 1.5fr 1fr;order:-1}
-#road-modal #office .work-tabs:has([data-office=local]):has(.explore) {grid-template-columns:1fr 1.5fr 1fr 1fr}
+#road-modal #office .work-tabs:has([data-office=local]) {
+  grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);order:-1
+}
+#road-modal #office .work-tabs:has([data-office=local]):has(.explore) {
+  grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) repeat(2,minmax(0,1fr))
+}
 #road-modal #office header {order:-2}
 #field-orders #road-modal #office .work-tabs button {border:none;font-size:.95em}
 #field-orders #road-modal #office .work-tabs [aria-pressed=true] {background:var(--active);color:var(--active-ink)}

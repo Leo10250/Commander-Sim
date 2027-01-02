@@ -42,11 +42,14 @@ test('scouting the rival camp reveals shield status and the health of visible ou
   expect(await page.locator('#toast').evaluate(el=>el.getBoundingClientRect().bottom <
     document.querySelector('.fighter')!.getBoundingClientRect().top)).toBe(true)
   await shot(page,'siege-f')
+  const talent=page.locator('#armory.quick-skills:not([hidden]) [data-kit=close]')
+  if(await talent.isVisible())await talent.click()
   await page.keyboard.press('3')
   // A kill can advance the era before the last post falls. A solo game
   // pauses on the civilization vote, so choose Later and let combat resume.
   const later=page.locator('button[data-civ=later]')
   await expect.poll(async()=>{
+    if(await talent.isVisible())await talent.click()
     if(await later.isVisible())await later.click()
     return page.evaluate(()=>!!window.observedBattle?.exposed?.[1]||window.observedBattle?.camps?.[1]===0)
   },{timeout:42000,intervals:[150,250,450]}).toBe(true)

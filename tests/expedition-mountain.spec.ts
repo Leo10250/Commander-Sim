@@ -162,7 +162,7 @@ test('Two allied kingdoms see the actual last blow, establish different sites an
       await expect(p.locator('.pass-card')).toContainText(p===h?'Where should the trading post stand?':'锻炉')
       await p.locator('.pass-card [data-pass="forge/'+(p===h?12:1)+'"]').click()
       await expect(p.locator('#road-use')).toContainText(/Visit Frosthaven|重返霜港村/)
-      await p.keyboard.press('f')
+      await p.locator('#road-use').click()
       const option=p.locator('#road-modal [data-option]').filter({hasText:/Visit Frosthaven|重返霜港村/}).first()
       const travel=p.locator('.pass-card [data-pass=friends]')
       await expect(option.or(travel).first()).toBeVisible()

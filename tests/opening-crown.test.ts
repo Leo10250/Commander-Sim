@@ -177,7 +177,7 @@ test('Even the only available rite previews a named loss and can be declined wit
   assert.equal(only.id,'rite:crown:true')
   assert.equal(only.confirm,only.label)
   assert.match(only.context!,/Rowan.*III/)
-  assert.match(only.context!,/Esc/)
+  assert.match(only.context!,/decide later/i)
   assert.deepEqual(graves,[captain])
   const recruit=dead.remember(h,'pike')
   const [raise,release]=offers()
@@ -206,7 +206,7 @@ test('Bell previews show both rewards, keep the target and cost nothing until on
     for(const [i,a] of choices.entries()){
       assert.deepEqual(a.message,{type:'rite',round:g.round,expect:bell.id,mercy:!!i,...(!i?{convert:true}:{})})
       assert.equal(a.confirm,a.label)
-      assert.match(a.context!,/Esc/)
+      assert.match(a.context!,/decide later/i)
       assert.match(a.detail!,i?/\+5/:/\+1/)
     }
     const team=frame.basin!.teams[0]

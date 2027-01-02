@@ -151,7 +151,7 @@
   .armory-options>div+div { padding-top:9px }
   .loadout .plan-note { padding:5px 10px }
   .guide .content{padding:12px 18px;gap:12px}
-  .manual-body{height:min(465px,calc(100dvh - 250px))}
+  .manual-body{height:min(485px,calc(100dvh - 226px))}
 }
 @media(max-width:860px) {
   .guide .guide-layout {grid-template-columns:1fr}

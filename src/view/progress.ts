@@ -212,7 +212,7 @@ export class Progress {
       const current=v.buildings[index]
       const keep=v.sites[current.site]?.name==='keep'
       const hint=keep ? (editing>=0 ? removeHere() : t('removePlot')) :
-        editing>=0 ? say('F here to remove or at a new plot to replace · X cancels','原地按 F 拆除，移至新地块按 F 改建 · X 取消') :
+        editing>=0 ? say('F · Remove here or replace at a new plot','原地按 F 拆除，移至新地块按 F 改建') :
         say('Replace or demolish','改建或拆除')
       this.put('[data-act=edit] span',join(t(current.kind),hint))
     }

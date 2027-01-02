@@ -75,6 +75,18 @@
     left:calc(var(--safe-l) + 116px);right:calc(var(--safe-r) + 6px)
   }
 }
+@media(pointer:coarse) and (orientation:portrait) and (max-width:360px) {
+  #hud.basin-hud:not(.campaign):has([data-act=edit]:not([hidden])) + #reward-ticker {
+    --reward-bottom:calc(var(--fighter-top,120px) + var(--orders-height,108px) + 9px);
+    left:calc(var(--safe-l) + 108px)
+  }
+  #app #hud.basin-hud:not(.campaign,.constructing):has([data-act=edit]:not([hidden])) + #reward-ticker > div:only-child {
+    flex-direction:row;gap:4px;padding:2px 4px;font-size:11px;line-height:1.1
+  }
+  #app #hud.basin-hud:not(.campaign,.constructing):has([data-act=edit]:not([hidden])) + #reward-ticker > div:only-child > span {
+    padding-left:0
+  }
+}
 @media(min-width:740px) and (max-height:540px) {
   /* The compact layout docks building controls along the left edge. */
   #app #hud.basin-hud:not(.campaign,:has(#lineage:not([hidden]))) + #reward-ticker {
@@ -155,6 +167,15 @@
   #reward-ticker > div {padding-block:4px;max-width:min(100%,60vw);font-size:13px}
   #app:has(#reward-ticker > div + div) #hud.adventuring #field-orders #road-receipt:not(.alarm) {
     top:118px
+  }
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-width:620px) {
+  #app #hud.basin-hud:not(.campaign,.constructing):has([data-act=edit]:not([hidden])) + #reward-ticker {
+    left:auto;right:calc(var(--safe-r) + 6px);width:30vw;
+    top:calc(var(--safe-t) + 47px);
+  }
+  #app #hud.basin-hud:not(.campaign,.constructing):has([data-act=edit]:not([hidden])) + #reward-ticker > div {
+    max-width:100%;font-size:11px;line-height:1.05;gap:0;padding-block:1px;
   }
 }
 @media(max-height:540px) and (pointer:fine) {

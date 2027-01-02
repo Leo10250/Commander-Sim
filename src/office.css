@@ -387,7 +387,7 @@
   #hud:has(.rally-alarm:not([hidden])) #office :is(footer,.work-banner:not(:has(button))) { display:none }
   #hud:has(.rally-alarm:not([hidden])) #office .work-bottom { min-height:78px }
 }
-@media (min-width:740px) and (max-height:639px) and (pointer:fine) {
+@media (min-width:740px) and (max-height:660px) and (pointer:fine) {
   #app #hud.basin-hud.constructing:not(.campaign):has(.rally-alarm:not([hidden])) {
     & .orders .garrison { gap:2px; padding-bottom:2px }
     & .orders .garrison button { min-height:30px }
@@ -398,9 +398,9 @@
     & #office :is(.work-site,.work-count,.work-links) button { padding-inline:2px }
     & #office header .work-count button { white-space:nowrap }
     & #office .work-policies button { min-height:36px; gap:0; padding-block:1px }
-    & #office .work-bottom { min-height:70px }
-    & #office .work-insight { padding-block:0 }
-    & #office .work-rows { min-height:46px }
+    & #office .work-bottom { flex-shrink:0; min-height:0 }
+    & #office .work-insight { padding-block:0; max-height:2.8em }
+    & #office .work-rows { min-height:28px }
   }
 }
 /* Keep every action clear of the guard strip. On a short laptop without

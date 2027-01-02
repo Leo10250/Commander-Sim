@@ -48,7 +48,7 @@ test('Ashwick remembers a local handoff and a new captain across separate sessio
   await bankTalents(page)
   await act('continueKingdom')
   await expect(prompt).toContainText('Visit')
-  await key('b')
+  await page.locator('#build-launch [data-office=open]').click()
   await expect(desk).toBeVisible()
   await key('c')
   await expect(desk.locator('.town-record')).toContainText('took charge')

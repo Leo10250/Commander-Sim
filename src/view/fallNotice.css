@@ -58,7 +58,7 @@
 @media (min-width:740px) and (max-height:660px) {
   /* A wounded major needs the centre above the fighter. Keep the takeover
      in the gap between the world alerts and the minimap, clear of Works. */
-  #fall-notice[data-active]:has(~ #hud.basin-hud:not(.campaign) #news.urgent:not([hidden])) > div {
+  #fall-notice[data-active]:has(~ #hud.basin-hud:not(.campaign) :is(#news.urgent,#threatened):not([hidden])) > div {
     left:calc(50% + 10dvh + var(--gap, 6px));
     top:max(50%,var(--height));
   }

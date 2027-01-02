@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Battle } from '../src/game/battle'
 import { defaultPlan } from '../src/game/content'
-import { tuskerReport } from '../src/game/vision'
+import { CELL, COLS, sight, tuskerReport } from '../src/game/vision'
 import { pack, unpackSolo } from '../src/game/wire'
 import { councilTown, townName } from '../src/view/frontierText'
 import { siteName } from '../src/view/insight'
@@ -81,7 +81,12 @@ test('An unsigned offer is optional. A raid interrupts an escort, then the signe
   j.seat=o.town=0
   o.raid={x:500,y:700,at:f.tick,from:2,to:0,progress:.3,count:4,fighting:false}
   assert.equal(lead().urgent,true)
+  assert.equal(lead().place,towns[0])
+  assert.match(lead().hint,/from the frontier/)
+  sight(f,0)[Math.floor(o.raid.y/CELL)*COLS+Math.floor(o.raid.x/CELL)]=2
   assert.equal(lead().place,o.raid)
+  const origin=towns[o.raid.from]
+  sight(f,0)[Math.floor(origin.y/CELL)*COLS+Math.floor(origin.x/CELL)]=1
   assert.ok(lead().hint.includes(townName(towns[2])))
   o.raid.fighting=true
   assert.equal(lead().place,towns[0])

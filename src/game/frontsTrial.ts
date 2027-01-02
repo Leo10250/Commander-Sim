@@ -40,6 +40,11 @@ export function startDiversion(b:Basin,forgeId:number,sunderId:number,standard=f
     const hall=j.civilization.build(forge,'orcHunter')
     j.heart.homes.splice(j.heart.homes.indexOf(hall),1)
     j.civilization.court.abandon(hall)
+    // The Price of Victory rehearses the rival's counterattack. A roaming
+    // Hollow King can hit the observer and repeatedly halt the repair crew.
+    // Keep that separate front out of this checkpoint.
+    j.unliving.view.bells.length=0
+    b.creatures=b.creatures.filter(m=>!m.undead||m.undead.ally)
   }
 
   // The opening alien patrol otherwise abducts the commander during
