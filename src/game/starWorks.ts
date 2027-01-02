@@ -5,6 +5,9 @@ import { dist2, facing, type Vec } from './model'
 import type { StarAge } from './starAge'
 import { containStreet, fromStreet, toStreet, workSites } from './starStreet'
 import { ramparts } from './starWalls'
+import { incomeSeconds, maintainTown, note, operating, type DefenseEvent, type Front, type Site, type StarDefense } from './starDefense'
+import { advanceGuard } from './starGuard'
+import { townRaid } from './starRaids'
 import { bridge, plot } from './streetMap'
 import { healHero, maxHealth } from './vitals'
 import { stock, STORE_LIMIT } from './wealth'
@@ -24,16 +27,18 @@ export const projects = {
 
 type WorkEvent = 'built' | 'growth' | 'trained' | 'healed' | 'repelled' | 'raid' | 'lost' | 'saved'
   | 'siege' | 'strike' | 'breach' | 'restored'
-export type WorkLog = { at:number; event:WorkEvent; amount:number; kind?:WorkKind }
+export type WorkLog = { at:number; event:WorkEvent|DefenseEvent; amount:number; kind?:WorkKind; site?:Site; front?:Front }
+type ReportStats = {disabled:number;fixed:number;losses:number}
 type Totals = { population:number; trained:number; healed:number; repelled:number; lost:number; materials:number; saved:number; breaches:number }
-export type WorkRecap = Totals & { at:number; seconds:number; built:WorkKind[] }
+export type WorkRecap = Totals & ReportStats & { at:number; seconds:number; built:WorkKind[] }
 export type StarWorks = Totals & {
   auto:boolean; kit:number; nextKit:number; queue:WorkKind[]; done:WorkKind[]
   current?:{kind:WorkKind; start:number; end:number}
   nextRaid:number; raiders:number[]; fleeing:boolean; wallAt?:number
   gateHp:number; sieger?:number; gateStrike?:number; gateHitAt?:number; repairAt?:number
   triage:boolean; nextGrowth?:number; nextTraining?:number; nextHealing?:number
-  log:WorkLog[]; away?:Totals & {at:number; count:number}; recap?:WorkRecap
+  defense?:StarDefense
+  log:WorkLog[]; away?:Totals & ReportStats & {at:number; count:number}; recap?:WorkRecap
 }
 
 const second = 60
@@ -47,7 +52,7 @@ export const stockpile = {x:plot.x-12, y:bridge.y-5}
 const wardRadius = 260
 const barracks = workSites.find(site => site.kind === 'barracks')!
 const shrine = workSites.find(site => site.kind === 'shrine')!
-export const materialSeconds = (w:StarWorks) => w.done.includes('farm') ? 4 : 8
+export const materialSeconds = incomeSeconds
 
 function inTown(v:StarAge, position:Vec) {
   const p = toStreet(v,position)
@@ -109,8 +114,7 @@ export function worksOrder(b:Basin, v:StarAge, order:string) {
 }
 
 function record(w:StarWorks, at:number, event:WorkEvent, amount:number, kind?:WorkKind) {
-  w.log.unshift({at,event,amount,kind})
-  if (w.log.length > 14) w.log.pop()
+  note(w,{at,event,amount,kind})
 }
 
 function build(b:Basin, v:StarAge, w:StarWorks, now:number) {
@@ -125,10 +129,10 @@ function build(b:Basin, v:StarAge, w:StarWorks, now:number) {
     w.done.push(kind)
     delete w.current
     record(w,now,'built',1,kind)
-    if (kind === 'wall' && !w.raiders.length) w.nextRaid = Math.min(w.nextRaid,now+14*second)
+    if (kind === 'wall' && !w.defense && !w.raiders.length) w.nextRaid = Math.min(w.nextRaid,now+14*second)
     if (kind === 'farm') {
       // Preserve the fraction of the ongoing delivery already earned.
-      w.nextKit = now + Math.ceil((w.nextKit-now)/2)
+      w.nextKit = now + Math.ceil((w.nextKit-now)*incomeSeconds(w)/(incomeSeconds(w)+4))
       w.nextGrowth = now
     }
     if (kind === 'barracks') w.nextTraining = now
@@ -146,7 +150,7 @@ function build(b:Basin, v:StarAge, w:StarWorks, now:number) {
 
 function services(b:Basin, v:StarAge, w:StarWorks, now:number) {
   const h = b.game.heroes[0], j = b.journey!
-  if (w.nextGrowth !== undefined && now >= w.nextGrowth) {
+  if (w.nextGrowth !== undefined && now >= w.nextGrowth && operating(w,'farm')) {
     const town = b.frontier!.towns[j.seat], store = j.nations.view.stores[j.seat]
     const n = stock(store,'fruit')
     if (n < STORE_LIMIT) store.stock.fruit = n+1
@@ -157,14 +161,14 @@ function services(b:Basin, v:StarAge, w:StarWorks, now:number) {
     }
     w.nextGrowth = now + 30*second
   }
-  if (w.nextTraining !== undefined && now >= w.nextTraining) {
+  if (w.nextTraining !== undefined && now >= w.nextTraining && operating(w,'barracks')) {
     if (j.join(fromStreet(v,{x:barracks.x,y:barracks.y+24}),'mage')) {
       w.trained++
       record(w,now,'trained',1,'barracks')
       w.nextTraining = w.trained < 6 ? now+45*second : undefined
     } else w.nextTraining = now+5*second
   }
-  if (w.nextHealing !== undefined && now >= w.nextHealing) {
+  if (w.nextHealing !== undefined && now >= w.nextHealing && operating(w,'shrine')) {
     let amount = inTown(v,h) ? healHero(h,80) : 0
     for (const u of b.units(0)) {
       if (!u.hp || u.captive || u.away || u.recovering || !inTown(v,u)) continue
@@ -298,7 +302,8 @@ function travel(b:Basin, v:StarAge, w:StarWorks, now:number) {
   const d = dist2(h,v)
   if (!w.away && d > 450**2 && !inTown(v,h)) {
     const {population,trained,healed,repelled,lost,materials,saved,breaches} = w
-    w.away = {at:now,count:w.done.length,population,trained,healed,repelled,lost,materials,saved,breaches}
+    w.away = {at:now,count:w.done.length,population,trained,healed,repelled,lost,materials,saved,breaches,
+      disabled:w.defense?.disabled??0,fixed:w.defense?.fixed??0,losses:w.defense?.guard.losses??0}
   }
   if (w.away && (d < 330**2 || inTown(v,h))) {
     const start = w.away
@@ -311,6 +316,8 @@ function travel(b:Basin, v:StarAge, w:StarWorks, now:number) {
       population:w.population-start.population, trained:w.trained-start.trained,
       healed:Math.round((w.healed-start.healed)*10)/10, repelled:w.repelled-start.repelled, saved:w.saved-start.saved,
       lost:w.lost-start.lost, materials:w.materials-start.materials, breaches:w.breaches-start.breaches,
+      disabled:(w.defense?.disabled??0)-start.disabled,fixed:(w.defense?.fixed??0)-start.fixed,
+      losses:(w.defense?.guard.losses??0)-start.losses,
     }
   }
 }
@@ -320,13 +327,18 @@ export function advanceWorks(b:Basin, v:StarAge) {
   if (!w || b.game.outcome !== null) return
   const now = b.game.tick, h = b.game.heroes[0]
   w.triage = !!h.hp && h.hp < maxHealth(h)*.55
+  if(w.defense)maintainTown(b,v)
   build(b,v,w,now)
   // A raid arriving on the tick the east gate closes sees the finished ward.
   const p = w.current
   v.wallProgress = w.done.includes('wall') ? 1 :
     p?.kind === 'wall' ? Math.min(1,(now-p.start)/(p.end-p.start)) : 0
   services(b,v,w,now)
-  raid(b,v,w,now)
+  if(w.defense){
+    advanceGuard(b,v)
+    townRaid(b,v,w,now)
+  }
+  else raid(b,v,w,now)
   defend(b,v,w,now)
   travel(b,v,w,now)
 }

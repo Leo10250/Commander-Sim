@@ -177,10 +177,10 @@ export class Encounters {
     this.state.get(m)!.home=this.b.sites[site]
     return m
   }
-  stagger(m: Mob) {
+  stagger(m: Mob, seconds=.68) {
     if(m.undead)this.b.journey?.unliving.guard.interrupt(m as import('./afterlife').Dead)
     const state = this.state.get(m)
-    if (state) state.stun = Math.max(state.stun,.68)
+    if (state) state.stun = Math.max(state.stun,seconds)
   }
   free(m: Mob) {
     const state = this.state.get(m)

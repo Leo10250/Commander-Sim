@@ -18,7 +18,7 @@ export const towerTicks = buildSeconds.tower * 60
 export function guardStreet(b: Basin, v: StarAge) {
   const tick = b.game.tick
   if (!v.works && v.auto && v.mentorBy) v.towerAt ??= tick
-  if (v.towerAt === undefined || tick - v.towerAt < towerTicks) return
+  if (v.towerAt === undefined || tick - v.towerAt < towerTicks || v.works?.defense?.hp.tower === 0) return
   if (v.bolt && tick - v.bolt.tick < 54) return
   const tower = fromStreet(v, plot)
   if (!v.towerReady) {
@@ -74,7 +74,7 @@ export function containStreet(v: StarAge, pos: Vec, hostile=false) {
   if (v.works) for (const site of workSites) if (hasSite(v,site.kind)) skirt(p,site)
   if (v.wallProgress) {
     containWalls(p,v.wallProgress)
-    if (hostile) barGate(p,v.wallProgress,v.works?.gateHp===0)
+    if (hostile) barGate(p,v.wallProgress,v.works?.gateHp===0,v.works?.defense?.westHp===0)
   }
   const dy = p.y - bridge.y
   if (Math.abs(dy) > deck && Math.abs(p.x - bridge.x) < 85) {

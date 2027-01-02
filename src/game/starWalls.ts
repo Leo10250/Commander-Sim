@@ -28,10 +28,10 @@ const jamb = 6
 
 // Apply after the ordinary masonry pass, to hostile feet only. A unit
 // caught in the opening as its ward wakes stays on its side of the gate.
-export function barGate(p: Vec, progress: number, eastOpen = false) {
+export function barGate(p: Vec, progress: number, eastOpen = false, westOpen = false) {
   for (let i = 0; i < ramparts.length && wallProgress(i, progress) === 1; i++) {
     const w = ramparts[i], r = clearance(w)
-    if (eastOpen && w.name === 'east') continue
+    if ((eastOpen && w.name === 'east') || (westOpen && w.name === 'west')) continue
     const across = w.vertical ? 'x' : 'y', along = w.vertical ? p.y : p.x
     if (along < w.gap[0] || along > w.gap[1]) continue
     const offset = p[across] - w.line
@@ -43,7 +43,7 @@ export function barGate(p: Vec, progress: number, eastOpen = false) {
 
 // Test the actual line of attack, including diagonals and shots with both
 // ends outside. A broken ward opens only the space between the east jambs.
-export function wallBetween(from: Vec, to: Vec, progress: number, eastOpen = false) {
+export function wallBetween(from: Vec, to: Vec, progress: number, eastOpen = false, westOpen = false) {
   for (let i = 0; i < ramparts.length && wallProgress(i, progress) === 1; i++) {
     const w = ramparts[i]
     const across = w.vertical ? 'x' : 'y', along = w.vertical ? 'y' : 'x'
@@ -51,7 +51,8 @@ export function wallBetween(from: Vec, to: Vec, progress: number, eastOpen = fal
     if (a === b || a * b > 0) continue
     const u = from[along] + (to[along] - from[along]) * (a / (a - b))
     if (u < w.start || u > w.end) continue
-    if (eastOpen && w.name === 'east' && u >= w.gap[0] + jamb && u <= w.gap[1] - jamb) continue
+    if (((eastOpen && w.name === 'east') || (westOpen && w.name === 'west')) &&
+        u >= w.gap[0] + jamb && u <= w.gap[1] - jamb) continue
     return true
   }
   return false

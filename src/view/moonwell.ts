@@ -1,8 +1,10 @@
 import { Container, Sprite, Texture } from 'pixi.js'
 import { type StarAge } from '../game/starAge'
+import type { Mob } from '../game/content'
 import { buildSeconds } from '../game/buildCosts'
 import { bridge, field, flag, homes, lamps, plot, stall } from '../game/streetMap'
 import { farmSite, hasSite, streetUnits, toStreet } from '../game/starStreet'
+import { defenseSites, isGate } from '../game/starDefense'
 import { TILT, type Vec } from '../game/model'
 import { canvas, oval, rect, type Brush, type Pose } from './art'
 import { growthFX, growthKey, growthLand } from './streetGrowth'
@@ -12,6 +14,7 @@ import { post, tower } from './streetTower'
 import { streetHome } from './streetHomes'
 import { behindCover, revealBehind, streetDepth } from './streetDepth'
 import { clearLot, crewSite, gateGauge, WorkArt, workFX, workShadows } from './starWorkArt'
+import { DefenseArt, weathered } from './starDefenseArt'
 
 import { crop, farmLayers, loadMoonwell, scaffold } from './moonArt'
 export { loadMoonwell } from './moonArt'
@@ -122,6 +125,7 @@ export class Moonwell {
   private effects=canvas(650,424)
   private gate=canvas(312,102)
   private gateKey=''
+  private defense?:DefenseArt
   private last=-1
   private cutouts=new Map<string,{brush:Brush; source?:HTMLCanvasElement; positions?:string}>()
   private state=''
@@ -130,7 +134,7 @@ export class Moonwell {
     this.floor.addChild(this.ground,this.crops,this.orchard,this.water)
   }
 
-  draw(next:Draw,v:StarAge,actors:readonly Sprite[],ox:number,oy:number,z:number,tick:number,quiet:boolean,width:number,height:number,giant=0){
+  draw(next:Draw,v:StarAge,actors:readonly Sprite[],ox:number,oy:number,z:number,tick:number,quiet:boolean,width:number,height:number,giant=0,creatures:readonly Mob[]=[]){
     const k=streetUnits*z, baseX=ox+v.x*z-518*k,baseY=oy+v.y*TILT*z-334*k
     this.floor.visible=!(baseX+975*k<0||baseY+650*k<0||baseX+60*k>width||baseY+35*k>height)
     if(!this.floor.visible)return
@@ -255,13 +259,13 @@ export class Moonwell {
               rect(g,'#ffb6cc',u+1,a-1,2,1)
             }
           }
-          if(step>=2)for(let i=0;i<9;i++){
+          if(step>=2&&v.works?.defense?.hp.hall!==0)for(let i=0;i<9;i++){
             const d=(t*.41+i*.19)%1
             const x=493+cos(5*i+d*4)*(step===4?32:17),y=236-29*d
             rect(g,'#fff3b2',x-1,y,3,1)
             rect(g,'#ffffe0',x,y-1,1,3)
           }
-          if(v.tech.includes('bell')){
+          if(v.tech.includes('bell')&&v.works?.defense?.hp.hall!==0){
             const u=t%4
             if(u<1){
               g.globalAlpha=(1-u)*.6
@@ -311,6 +315,15 @@ export class Moonwell {
         const worker=resident('worker',side===1?'left':'right','hammer',Math.floor(t*11+side),level)
         local(worker,site.x+side*site.offset,site.y)
       }
+      const repair=v.works.defense?.repair?.site
+      if(repair){
+        const {x,y}=defenseSites[repair]
+        for(const side of [-1,1]){
+          const dx=isGate(repair)?(repair==='east'?-16:16):side*24
+          const worker=resident('worker',dx>0?'left':'right','hammer',Math.floor(t*11+side),level)
+          local(worker,x+dx,y+(isGate(repair)?side*16:5))
+        }
+      }
     }
     if(built&&!finished)for(const side of [-1,1]){
       const d=max(0,1-elapsed/80)
@@ -330,15 +343,17 @@ export class Moonwell {
         streetHome(fallback,p.kind,100,134,t)
         art=fallback.canvas
       }
-      cover(p.kind+p.x,art,p.x,p.y,p.width,0,true)
+      cover(p.kind+p.x,p.kind==='hall'?weathered(v,'hall',art):art,p.x,p.y,p.width,0,true)
     }
     if(built&&towerArt){
       const w=towerArt.width*126/towerArt.height
       if(finished){
-        cover('watch',towerArt,plot.x,plot.y,w,0,true)
-        const firing=v.bolt&&tick-v.bolt.tick<19
-        const archer=resident('archer','right',firing?'shoot':'idle',Math.floor(t*10),level,true)
-        put(archer.texture,plot.x+1,plot.y-69,archer.texture.width*archer.scale,.75,plot.y+.5)
+        cover('watch',weathered(v,'tower',towerArt),plot.x,plot.y,w,0,true)
+        if(v.works?.defense?.hp.tower!==0){
+          const firing=v.bolt&&tick-v.bolt.tick<19
+          const archer=resident('archer','right',firing?'shoot':'idle',Math.floor(t*10),level,true)
+          put(archer.texture,plot.x+1,plot.y-69,archer.texture.width*archer.scale,.75,plot.y+.5)
+        }
       }else{
         // Raise the actual finished masonry behind the scaffolding in courses.
         const rows=round(towerArt.height*min(1,Math.ceil(progress*24)/22))
@@ -366,7 +381,7 @@ export class Moonwell {
       layer.visible=!!farm
       if(!farm)return
       const seam=site.y-farm.rail.height*w/farm.rail.width
-      put(farm.bed,site.x,seam,w,1,0,true,false,layer)
+      put(layer===this.orchard?weathered(v,'farm',farm.bed):farm.bed,site.x,seam,w,1,0,true,false,layer)
       put(farm.rail,site.x,seam,w,0,site.y,true)
     }
     bed(this.crops,field,this.terrain.crop,141)
@@ -389,7 +404,10 @@ export class Moonwell {
     }
     put(this.effects.canvas,519,556,650,1,700)
     const w=v.works
-    if(w&&(w.sieger!==undefined||w.repairAt!==undefined)){
+    if(w?.defense){
+      this.defense??=new DefenseArt()
+      this.defense.draw(v,tick,quiet,giant,put,creatures)
+    }else if(w&&(w.sieger!==undefined||w.repairAt!==undefined)){
       const key=[w.gateHp,giant,w.repairAt===undefined?'':Math.ceil((w.repairAt-tick)/60)].join('/')
       if(this.gateKey!==key){
         gateGauge(this.gate,w,giant,tick)

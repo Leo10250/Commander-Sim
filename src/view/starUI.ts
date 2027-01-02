@@ -2,7 +2,7 @@ import { academyBonus, runeTime, runes, canStudy, recharge, researching, starDam
 import { getQuestHint } from '../game/starQuest'
 import { dist2, type Frame } from '../game/model'
 import { say } from '../i18n'
-import { moonTown, preloadDistrict, townWorks } from './starDistrict'
+import { moonTown, preloadDistrict, townWorks, townDefense } from './starDistrict'
 import { bindQueueDrag, paintPlans, worksDesk, workStatus, recapText, workEvent } from './starWorkUI'
 import { districtStep, loadMoonwell, streetQuality, streetView } from './moonwell'
 import { towerTicks } from '../game/starStreet'
@@ -11,6 +11,8 @@ import { icon } from './icons'
 import type { SkillBar } from './skills'
 import './star.css'
 import './starWorks.css'
+import { townTitle, type TownPage } from './starDefenseUI'
+import './starDefense.css'
 
 export type StarAction=StarOrder|'pause'|'resume'|'restart'
 const picture=(name:string)=>import.meta.env.BASE_URL+'star-age/'+name+'.png'
@@ -21,7 +23,7 @@ const eraName=(v:StarAge)=>v.era===1?say('Advance · Age I → II','文明晋升
 const planName=(v:StarAge)=>v.plan==='watch'?say('East gate','东门守阵'):say('High garden','高田药圃')
 const journal=(id:string,label:string,cls='',disabled=false)=>`<button type="button" data-star="${id}" class="${cls}" ${disabled?'disabled':''}>${label}</button>`
 
-function policySwitch(id:'auto'|'consent'|'construction',checked:boolean,title:string,description:string){
+function policySwitch(id:'auto'|'consent'|'construction'|'repair',checked:boolean,title:string,description:string){
   return `<label class="st-switch">
     <input type="checkbox" role="switch" data-star-${id} aria-label="${title}" ${checked?'checked':''}>
     <span><b>${title}</b><small>${description}</small></span>
@@ -45,7 +47,7 @@ export function starLobby(){
     <div class="wk-policies">${delegation(false)}${advancement(false)}</div>
     <div class="st-starts wk-start">
     <button data-act="start" data-star-start="lead">${face(0)}<span><b>${say('Plan your capital','规划王城')}</b>
-    <small>${say('Choose your first project. Turn on automatic building anytime to let the town take over.','由你决定先建什么。想交给王国时，随时可以开启「自动建设」。')}</small></span><span aria-hidden="true">→</span></button></div>
+    <small>${townDefense?say('Build, post guards and defend against raids while you explore.','安排建设，任命队长。你远征时，驻军会自主守城。'):say('Choose your first project. Turn on automatic building anytime to let the town take over.','由你决定先建什么。想交给王国时，随时可以开启「自动建设」。')}</small></span><span aria-hidden="true">→</span></button></div>
     <div class="st-foot"><span>${say('B Build   ·   V Town view   ·   O Council','B 建设　·　V 观城　·　O 议会与任务')}</span><span>${say('Local chapter · No saves','本地短篇　·　不读写存档')}</span></div>`
   return `<div class="st-scene"><img alt="" src="${picture('council')}">
     <div><small>${say('MAGIC   /   AGE I → AGE II','魔法文明　 /　 古代 → 工械时代')}</small>
@@ -278,7 +280,7 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
   }
   const spell=starSpell(skills,send)
   const open=()=>dialog.showModal()
-  let report=false, workKey='',firstFrame=true, noticeKey='',noticeEnd=0
+  let page:TownPage='works', workKey='',firstFrame=true, noticeKey='',noticeEnd=0
   const close=()=>{
     cancelDrag()
     if(frame.basin?.starAge?.phase==='festival')send('dismiss')
@@ -291,26 +293,31 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
     if(!(input instanceof HTMLInputElement))return
     if(input.hasAttribute('data-star-auto'))send(input.checked?'realm':'lead')
     if(input.hasAttribute('data-star-consent'))send(input.checked?'ratify':'hold')
+    if(input.hasAttribute('data-star-repair'))send(input.checked?'defense:auto':'defense:manual')
     if(input.hasAttribute('data-star-construction'))send(input.checked?'works:auto':'works:manual')
   }
-  const plans=(history=false)=>{
+  const plans=(tab:TownPage='works')=>{
     const v=frame.basin!.starAge!, w=v.works!
-    const key=[history,w.auto,...w.queue,w.current?.kind,w.done.length,w.kit,frame.tick].join('/')
+    const d=w.defense,g=d?.guard
+    const key=[tab,w.auto,...w.queue,w.current?.kind,w.done.length,w.kit,frame.tick,
+      w.nextRaid,d?.auto,d?.repair?.site,g?.count,g?.candidate,g?.captain,g?.mode].join('/')
     if(dialog.open&&dialog.querySelector('.wk-desk')&&workKey===key)return
     cancelDrag()
     const active=document.activeElement
-    const editing=dialog.open&&!!dialog.querySelector('.wk-desk')&&report===history
+    const editing=dialog.open&&!!dialog.querySelector('.wk-desk')&&page===tab
     const button=editing&&active instanceof HTMLButtonElement?active:undefined
     const row=button?.closest<HTMLElement>('[data-row]')?.dataset.row
-    const selector=editing&&active instanceof HTMLInputElement?'[data-star-construction]':
+    const selector=editing&&active instanceof HTMLInputElement?(tab==='defense'?'[data-star-repair]':'[data-star-construction]'):
       button?.dataset.project?`[data-project="${button.dataset.project}"]`:
       row?`[data-row="${row}"] [data-step="${button!.dataset.step}"]:enabled`:
       button?.dataset.star?'[data-star="'+button.dataset.star+'"]':''
     const scroll=editing?dialog.scrollTop:0
-    report=history
+    page=tab
     workKey=key
-    dialog.setAttribute('aria-label',history?say('Town report','城镇纪事'):say('Town construction','城镇建设'))
-    dialog.innerHTML=worksDesk(v,frame.tick,automaticBuilding(w.auto),history)
+    dialog.setAttribute('aria-label',townTitle(page))
+    const repairs=d?policySwitch('repair',d.auto,say('Automatic repairs','自动修复'),
+      say('Spend materials after battle, starting with the most damaged site.','战后自动消耗建材，优先修复受损最重的建筑。')):''
+    dialog.innerHTML=worksDesk(v,frame.tick,automaticBuilding(w.auto),page,repairs)
     if(!dialog.open){skills.close();send('pause');open()}
     if(selector){
       const focus=dialog.querySelector<HTMLElement>(selector)??(row&&(
@@ -319,7 +326,7 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
       if(focus)focus.focus({preventScroll:true})
     }
     dialog.scrollTop=scroll
-    if(!history){
+    if(tab==='works'){
       const content=dialog.firstElementChild
       const paint=()=>{
         if(dialog.open&&dialog.firstElementChild===content&&paintPlans(dialog,v.era))
@@ -375,9 +382,9 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
     if(!action||btn?.disabled)return
     if(!btn?.closest('.wk-queue,.wk-grid'))btn?.blur()
     const v=frame.basin!.starAge!
-    if(action==='works'||action==='history'){
-      if(action==='works'&&dialog.querySelector('.wk-records')&&v.works?.recap)send('works:read')
-      plans(action==='history')
+    if(action==='works'||action==='history'||(action==='defense'&&v.works?.defense)){
+      if(action!=='history'&&dialog.querySelector('.wk-records')&&v.works?.recap)send('works:read')
+      plans(action)
       return
     }
     if(action==='watch-town'){
@@ -422,14 +429,15 @@ function mount(root:HTMLElement,send:(o:StarAction)=>void,skills:SkillBar){
       const w=v.works
       if(firstFrame&&!w.auto&&!w.current&&!w.queue.length&&!w.done.length)plans()
       firstFrame=false
-      if(dialog.open&&dialog.querySelector('.wk-desk'))plans(report)
+      if(dialog.open&&dialog.querySelector('.wk-desk'))plans(page)
       const notice=find('.wk-notice'),launch=find('.wk-launch')
-      const news=w.log.find(e=>['raid','siege','breach','restored','lost','built','saved'].includes(e.event))
+      const news=w.log.find(e=>['raid','siege','breach','restored','lost','built','saved','alarm','assault','broken','disabled','plunder','held','escaped','fixed','rally'].includes(e.event))
       const recap=w.recap
       const home=recap&&(!news||recap.at>=news.at||f.tick-recap.at<360)
       const tag=home?'back'+recap.at:news?news.event+news.at:''
       if(tag!==noticeKey){
         noticeKey=tag
+        notice.dataset.star=w.defense&&!home&&news&&news.event!=='built'?'defense':'history'
         noticeEnd=home?recap.at+440:news?news.at+210:0
         notice.textContent=home?say('Welcome home · ','回城 · ')+recapText(recap):news?workEvent(news):''
       }

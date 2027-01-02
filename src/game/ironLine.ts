@@ -393,10 +393,13 @@ export class IronLine {
 
   private companiesOf(side:Side){
     const b=this.b,hero=b.game.armyLeader(side),team=b.teams[side]
+    const watch=!side && b.starAge?.works?.defense?.guard
     const groups=new Map<number,File[]>()
     for(const u of b.units(side)){
       if(!u.hp)continue
       if(!side&&b.game.partner&&u.captain!==b.game.seatId)continue
+      // The town watch has its own gate orders and coordinated volley.
+      if(watch && u.group===watch.id && watch.slots.includes(u.slot))continue
       // A formation's automatic countercharge can carry the entire rank
       // hundreds of units past an explicit Hold, or off the road home.
       if(!side&&b.game.partner&&!u.group){

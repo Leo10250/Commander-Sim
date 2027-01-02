@@ -2,11 +2,13 @@ import type { StarAge } from '../game/starAge'
 import { farmSite, hasSite, workSites } from '../game/starStreet'
 import { ramparts, wallTree } from '../game/starWalls'
 import { gateSite, gateBlow, gateMax, stockpile, type StarWorks, type WorkKind } from '../game/starWorks'
+import { operating } from '../game/starDefense'
 import { say } from '../i18n'
 import type { Vec } from '../game/model'
 import { canvas, oval, rect, type Brush } from './art'
 import { crop, scaffold } from './moonArt'
 import { drawStarWalls } from './starWalls'
+import { weathered } from './starDefenseArt'
 
 const {min,max,floor,round,sin,cos,PI}=Math
 type Cover=Parameters<typeof drawStarWalls>[0]
@@ -73,14 +75,14 @@ export class WorkArt{
     const w=v.works!
     if(w.kit>0)cover('stockpile',supplies(w.kit),stockpile.x,stockpile.y,28,0,true)
     if(hasSite(v,'wall'))drawStarWalls(cover,v.wallProgress??0,v.era,
-      !!w.raiders.length||w.wallAt!==undefined&&tick-w.wallAt<130,tick,!w.gateHp)
+      !!w.raiders.length||w.wallAt!==undefined&&tick-w.wallAt<130,tick,!w.gateHp,w.defense?.westHp===0,w.defense?.front)
     for(const p of workSites){
       if(!hasSite(v,p.kind))continue
       const art=projectArt(p.kind,v.era)
       if(!art)continue
       const job=w.current
       if(job?.kind!==p.kind){
-        cover(p.kind,art,p.x,p.y,p.width,0,true)
+        cover(p.kind,weathered(v,p.kind,art),p.x,p.y,p.width,0,true)
         continue
       }
       const step=min(23,max(0,floor(24*(tick-job.start)/(job.end-job.start))))
@@ -134,13 +136,16 @@ export function workFX(g:Brush,v:StarAge,tick:number){
     rect(g,'#ffedb1',x,y-3,1.5,1.5)
   }
   for(const p of workSites){
-    if(!w.done.includes(p.kind)||p.kind==='barracks')continue
+    if(!w.done.includes(p.kind)||p.kind==='barracks'||!operating(w,p.kind))continue
     for(let i=0;i<6;i++){
       const d=(time*.37+i*.17)%1,x=p.x+cos(i*3.65+time)*21,y=p.y-10-d*52
       rect(g,p.kind==='shrine'?'#78ffc9':'#e6a9ff',x,y,1.8,1.8)
       if(d>.3&&d<.55)rect(g,'#fffae8',x-1.5,y,5,1)
     }
   }
+  // The two-sided defense trial draws attack, breach and repair effects at
+  // the actual target, including buildings outside this east-facing canvas.
+  if(w.defense)return
   if(w.wallAt!==undefined&&tick>=w.wallAt&&tick-w.wallAt<52){
     const f=(tick-w.wallAt)/52
     for(let i=0;i<70;i++){

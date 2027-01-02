@@ -489,7 +489,8 @@ function drawWard(cover:Cover,w:Rampart,royal:boolean,alert:boolean,tick:number)
   cover('gate-'+w.name,art,w.vertical?w.line:mid,w.vertical?w.gap[1]:w.line+2,art.width/2,10,true)
 }
 
-export function drawStarWalls(cover:Cover,progress:number,era:1|2,alert=false,tick=0,eastOpen=false) {
+export function drawStarWalls(cover:Cover,progress:number,era:1|2,alert=false,tick=0,eastOpen=false,
+  westOpen=false,front?:'east'|'west') {
   const royal=era===2
   for(const [i,w] of ramparts.entries()){
     const fraction=wallProgress(i,progress)
@@ -510,6 +511,20 @@ export function drawStarWalls(cover:Cover,progress:number,era:1|2,alert=false,ti
         tower(side===-1?w.start:w.end,w.line,true)
       }
     }
-    if(w.name!=='east'||!eastOpen)drawWard(cover,w,royal,alert,tick)
+    const breached=w.name==='east'&&eastOpen || w.name==='west'&&westOpen
+    if(!breached)drawWard(cover,w,royal,alert&&(!front||front===w.name),tick)
+    else if(front){
+      // Charred sockets and fallen fragments remain where the ward snapped.
+      const debris=piece('broken-ward',56,36,g=>{
+        oval(g,'#30172d79',28,21,27,11)
+        for(let i=0;i<11;i++){
+          const x=6+(i*13)%43,y=8+(i*11)%21
+          rect(g,ink,x,y,6,5)
+          rect(g,i%3?'#605369':'#ca6346',x+1,y,4,4)
+          rect(g,i%3?'#b89e93':'#ffbd62',x+1,y,3,1)
+        }
+      })
+      for(const jamb of w.gap)cover('debris-'+w.name+jamb,debris,w.line,jamb,28,9,true)
+    }
   }
 }

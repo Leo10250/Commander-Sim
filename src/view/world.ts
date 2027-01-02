@@ -4,6 +4,7 @@ import { starTownArt, paintStarTown } from './starTown'
 import { districtFX, districtMap, districtProp, districtWidth, plazaY, starFigure, starSoldier } from './starDistrict'
 import { paintStarTrail } from './starTrail'
 import { Moonwell, streetCostume, streetQuality, streetFootman, streetFootScale, streetPersonHeight, streetUnits, streetView } from './moonwell'
+import { watchBadge } from './starDefenseArt'
 import { atlas, configureWorld, travelFactor } from '../game/atlas'
 import { passMarker } from './passScreen'
 import { homeCart } from '../game/mountainRoad'
@@ -694,6 +695,8 @@ export class World {
     // Only bodies reveal the roof above them. Badges, spell effects, and
     // markers still sort in the same pool but cannot create a cutaway.
     const streetActors: Sprite[] | undefined = star?.street ? [] : undefined
+    const guardDuty=star?.works?.defense?.guard
+    const sentries:{body:Sprite;captain:boolean}[]|undefined=guardDuty?.id?[]:undefined
     const nextActor = streetActors ? () => {
       const sprite = nextSprite()
       streetActors.push(sprite)
@@ -855,7 +858,7 @@ export class World {
         // Keep nearby offscreen guards in the badge selection as we pan.
         const x=ox+p.x*z,y=oy+p.y*z*TILT,pad=180*z
         if (x < -pad || y < -pad || x>this.width+pad || y>this.height+pad) continue
-        if(panorama&&star&&s===this.side&&!u.swing&&dist2(p,star)<165**2){
+        if(panorama&&star&&s===this.side&&!u.swing&&!guardDuty?.slots.includes(i)&&dist2(p,star)<165**2){
           if(onParade.some(other=>dist2(p,other)<44**2))continue
           onParade.push(p)
         }
@@ -958,6 +961,8 @@ export class World {
           s===1?i:undefined,
           frame,motion,dye,undying,
         )
+        if(s===0&&body&&sentries&&guardDuty&&u.hp>0&&u.group===guardDuty.id&&guardDuty.slots.includes(i))
+          sentries.push({body,captain:!!guardDuty.captain&&guardDuty.slots[0]===i})
         const peer=flags.peer&&dye===flags.peer.seat
         const legion=(peer?flags.peer:flags.own)?.legion
         const roster=peer?peerRoll:roll
@@ -1083,7 +1088,27 @@ export class World {
       }
       const sieger=star.works?.sieger
       const giant=sieger===undefined?undefined:creatures.find(m=>m.id===sieger)
-      this.moon.draw(nextSprite,star,streetActors,ox,oy,z,f.tick,reduced,this.width,this.height,giant?giant.hp/giant.max:0)
+      this.moon.draw(nextSprite,star,streetActors,ox,oy,z,f.tick,reduced,this.width,this.height,giant?giant.hp/giant.max:0,creatures)
+      // Pin badges only to rendered soldiers, never to their intended post.
+      const leader=sentries?.find(p=>p.captain)?.body
+      if(sentries)for(const {body,captain} of sentries){
+        const pin=nextSprite()
+        pin.texture=watchBadge(captain)
+        pin.tint=0xffffff
+        pin.alpha=1
+        pin.anchor.set(.5,1)
+        pin.scale.set(Math.max(.55,z*streetUnits*(captain?.65:.41)))
+        // When two guards fire shoulder to shoulder, keep the small shield
+        // clear of the captain's gold wings without moving either soldier.
+        let x=body.x
+        const room=14*z*streetUnits
+        if(!captain&&leader&&Math.abs(body.y-leader.y)<room&&Math.abs(x-leader.x)<room){
+          const side=x<leader.x?-1:1
+          x+=side*Math.min(room*.55,room-Math.abs(x-leader.x))
+        }
+        pin.position.set(Math.round(x),Math.round(body.y-(streetPersonHeight+4)*z))
+        pin.zIndex=this.height+3010
+      }
     }else if(this.moon)this.moon.floor.visible=false
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].visible = false
     this.figures.flush()

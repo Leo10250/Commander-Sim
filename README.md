@@ -20,9 +20,9 @@ Leave room for surprises. A sword found in a chest could change how you fight. A
 
 ## Current experiment
 
-**Local solo · Chapter II · [Phase 5B-1](CAMPAIGN.md#the-first-royal-work)**. Run `npm run kingdom` and [plan Redwake](http://127.0.0.1:5319/?world=starAge). Press **B** to queue projects. Click a card again to remove it, or drag a row to change the order. Build the walls first and press **V** to watch a giant attack the east gate. Campaign saves stay untouched.
+**Local solo · Chapter II · [Phase 5B-2](CAMPAIGN.md#the-first-royal-work)**. Run `npm run kingdom` and [defend Redwake](http://127.0.0.1:5319/?world=starAge). Press **B → Defence** to post soldiers from your own army, appoint their captain and choose who handles repairs. Watch the east and west gates with **V**, or ride out and read the report when you return. This chapter leaves campaign saves untouched.
 
-Leo wanted to rearrange work directly and saw enemies striking through walls. Raiders died too quickly to see what the gates did. Can you tell when the ward is about to break and decide whether to intervene? [Playtest guide](docs/civilization-research/phase-5b/README.md) · [Phase 5A](http://127.0.0.1:5319/?world=starAge&art=5a) · [Street rehearsal](http://127.0.0.1:5319/?world=street) · [Earlier rehearsal](http://127.0.0.1:5319/?world=firstAge)
+Leo couldn’t tell whether raiders were really stopped by walls. Now they strike wards and can disable buildings until someone repairs them. Will you trust your captain with the second wave while you take the remaining troops south? [Playtest guide](docs/civilization-research/phase-5b/README.md) · [Phase 5B-1](http://127.0.0.1:5319/?world=starAge&art=5b1) · [Phase 5A](http://127.0.0.1:5319/?world=starAge&art=5a) · [Street rehearsal](http://127.0.0.1:5319/?world=street) · [Earlier rehearsal](http://127.0.0.1:5319/?world=firstAge)
 
 **Chapter V direction** — The finale combines a war among kingdoms, hard choices about what to save and extraordinary powers earned through the campaign. Players who build and sustain towns can wield supernatural powers of their own. In separate kingdoms, both rulers can pursue different and even incompatible endings. [The Last War](CAMPAIGN.md#chapter-v--the-last-war)
 

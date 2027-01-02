@@ -150,7 +150,7 @@ export class Skirmish {
   starBlocked(a: Vec, p: Vec) {
     const v = this.b.starAge
     if (!v?.street || !v.works || !v.wallProgress) return false
-    return wallBetween(toStreet(v,a), toStreet(v,p), v.wallProgress, v.works.gateHp === 0)
+    return wallBetween(toStreet(v,a), toStreet(v,p), v.wallProgress, v.works.gateHp === 0, v.works.defense?.westHp === 0)
   }
   blocked(a: Vec, p: Vec, s: Side, ignore?: Structure, towerSite?: number) {
     if (s && this.starBlocked(a, p)) return true
